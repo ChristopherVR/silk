@@ -1,3 +1,4 @@
+import { fx } from './audio.ts';
 import type { Nav } from './input.ts';
 
 /** Names come from other players, so text only ever goes in through textContent. */
@@ -11,7 +12,10 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text
 export function button(text: string, cls: string, run: () => void, ...kids: Node[]): HTMLButtonElement {
   const b = el('button', `btn ${cls}`.trim(), text, ...kids);
   b.type = 'button';
-  b.onclick = run;
+  b.onclick = () => {
+    fx('ok');
+    run();
+  };
   return b;
 }
 
@@ -63,6 +67,7 @@ export function navigate(nav: Nav): boolean {
   const all = reachable(top.root);
   const now = all.find((e) => e === document.activeElement);
   if (nav === 'back' || nav === 'pause') {
+    if (top.back) fx('back');
     top.back?.();
     return true;
   }
@@ -80,6 +85,7 @@ export function navigate(nav: Nav): boolean {
     if (nav === 'left') now.stepDown();
     else now.stepUp();
     now.dispatchEvent(new Event('input'));
+    fx('move');
     return true;
   }
   const a = now.getBoundingClientRect();
@@ -99,6 +105,7 @@ export function navigate(nav: Nav): boolean {
       best = e;
     }
   }
+  if (best) fx('move');
   best?.focus();
   best?.scrollIntoView({ block: 'nearest' });
   return true;

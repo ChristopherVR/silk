@@ -2,16 +2,16 @@ import '@fontsource/limelight';
 import '@fontsource/ranchers';
 import './style.css';
 import { HEROES, HERO_IDS } from '../sim/data.ts';
-import { BOSSES } from '../sim/enemies/bosses.ts';
-import { LINES, NAMES, SCENES, sceneAt, talkFor } from '../sim/story.ts';
-import { DT, type BossKind, type HeroId } from '../sim/types.ts';
-import { SQUASH } from './art/ground.ts';
-import { audioState, playEvent, setTrack, startAudio, toggleMute } from './audio.ts';
+import { LINES, NAMES, cuesBetween, sceneAt, talkFor } from '../sim/story.ts';
+import { DT, type HeroId } from '../sim/types.ts';
+import { audioState, cue, muffle, setAir, setHeat, setTrack, startAudio, toggleMute } from './audio.ts';
+import { Foley, playEvent } from './foley.ts';
 import { Hud } from './hud.ts';
 import { NEUTRAL, endInputTick, joiners, padNav, pads, read, setMenus, startInput, type Device } from './input.ts';
 import { buildTitle, heroPicks, openControls, openSettings, sheet, type TitleChoice } from './menus.ts';
-import { Panels } from './panels.ts';
+import { Panels, type PanelKind } from './panels.ts';
 import { Renderer } from './renderer.ts';
+import { Score } from './score.ts';
 import { loadHero, loadStory, mergeStory, resetStory, saveHero, saveStory } from './saves.ts';
 import { Session, type Local, type View } from './session.ts';
 import { onSettings, settings } from './settings.ts';
@@ -96,6 +96,7 @@ function leave(why = ''): void {
   lastView = null;
   owner = null;
   speech.cut('');
+  foley = new Foley();
   renderer.reset();
   hud.show(false);
   history.replaceState(null, '', location.pathname);
@@ -129,7 +130,26 @@ function pause(): void {
   ], 'Back to it', () => void (paused = null));
 }
 
-function openPanel(l: Local, kind: 'lamp' | 'kit' | 'shop' | 'smith'): void {
+/** A keeper has fallen: let everyone here choose a trimming, one after another. */
+function offerTrims(view: View): void {
+  if (!session || view.fight === 'active' || view.scene || view.wipe || anyScreen()) return;
+  for (const l of session.locals) {
+    const p = view.players.find((o) => o.id === l.pid);
+    const key = p?.offer.join() ?? '';
+    if (!key) shown.delete(l.pid!);
+    if (!p || !key || p.hp <= 0 || shown.get(l.pid!) === key) continue;
+    // Let the applause finish first.
+    if ((applause ||= performance.now() + 1600) > performance.now()) return;
+    applause = 0;
+    shown.set(l.pid!, key);
+    return openPanel(l, 'trim');
+  }
+}
+let applause = 0;
+/** The last offer each player here was shown, so putting it off does not bring it straight back. */
+const shown = new Map<number, string>();
+
+function openPanel(l: Local, kind: PanelKind): void {
   if (!session || anyScreen()) return;
   owner = l.device;
   panels.open(session, l, kind);
@@ -236,7 +256,7 @@ function tick(s: Session): void {
   }
   s.step((l) => {
     if (panels.owner === l.pid || (talk && owner === l.device) || (paused && !s.online)) return NEUTRAL;
-    const i = read(l.device, l.now ? renderer.toScreen(l.now.x, l.now.y) : { x: 0, y: 0 }, SQUASH);
+    const i = read(l.device, l.now ? renderer.toScreen(l.now.x, l.now.y) : { x: 0, y: 0 });
     if (!sticky.has(l.device)) return i;
     if (!i.buttons) sticky.delete(l.device);
     return { ...i, buttons: 0 };
@@ -244,20 +264,23 @@ function tick(s: Session): void {
   endInputTick();
 }
 
-/** Which record suits this moment, and how fast to spin it. */
-function score(view: View): void {
-  if (view.scene) return setTrack(SCENES[view.scene.id]!.music);
-  if (view.wipe) return setTrack('');
-  if (view.fight !== 'active') return setTrack(view.zone);
-  const boss = view.enemies.find((e) => e.kind === view.arena);
-  setTrack(BOSSES[view.arena as BossKind].mini ? 'mini' : view.arena, 1 + ((boss?.phase ?? 1) - 1) * 0.045);
+const score = new Score();
+let foley = new Foley();
+/** Set the sound desk for this moment. */
+function mix(view: View, mine: number[], dt: number): void {
+  const desk = score.read(view, dt);
+  setTrack(desk.track, desk.speed);
+  setHeat(desk.heat);
+  setAir(desk.air);
+  muffle(anyScreen() && !talk);
+  foley.watch(view, mine, dt);
 }
 
 function hear(view: View, s: Session): void {
   for (const e of view.events) {
     renderer.react(e, view);
     hud.react(e, s, view);
-    playEvent(e);
+    playEvent(e, view);
     if (e.e === 'fight') {
       speech.cut(`go${1 + (view.tick % 3)}`);
     } else if (e.e === 'victory') speech.cut('win1');
@@ -281,6 +304,9 @@ function frame(now: number): void {
   const s = session;
   if (!s) {
     setTrack('title');
+    setHeat(0);
+    setAir('title');
+    muffle(false);
     renderer.drawTitle(dt);
     return;
   }
@@ -303,8 +329,13 @@ function frame(now: number): void {
   if (view.scene) {
     const { line } = sceneAt(view.scene.id, view.scene.t);
     if (line !== speech.current) speech.cut(line);
+    if (view.scene.id !== reel.id || view.scene.t < reel.t) reel = { id: view.scene.id, t: -1 };
+    // After a stall, a second's worth of missed sounds all at once would only be noise.
+    if (view.scene.t - reel.t < 60) cuesBetween(reel.id, reel.t, view.scene.t).forEach(cue);
+    reel.t = view.scene.t;
   } else if (!frozen) speech.update(dt);
-  score(view);
+  mix(view, s.locals.map((l) => l.pid), frozen ? 0 : dt);
+  offerTrims(view);
   panels.update(view);
   renderer.draw(view, s.locals.map((l) => l.pid), s.online, frozen ? 0 : dt);
   hud.subtitle(talk ? '' : speech.current, !!view.scene);
@@ -316,6 +347,8 @@ function frame(now: number): void {
     persist();
   }
 }
+/** How far the sounds of the running scene have been played. */
+let reel = { id: '', t: -1 };
 const skip = el('div', 'skip');
 document.querySelector('#hud')!.append(skip);
 

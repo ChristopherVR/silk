@@ -6,6 +6,8 @@ import { bot, duel, run } from './helpers.ts';
 const MET_AT: Record<BossKind, [level: number, sharp: number]> = {
   biglint: [1, 0], baron: [3, 0], snapper: [6, 1], marshal: [6, 1], mangle: [8, 1], kettle: [8, 1],
   crackjaw: [12, 2], jack: [15, 2], stitcher: [22, 3], mothking: [22, 3],
+  slump: [8, 1], humps: [8, 1], pinch: [8, 1], stag: [8, 1], comet: [8, 1],
+  tusk: [8, 1], cayenne: [8, 1], octavo: [8, 1], flora: [8, 1], lune: [8, 1],
 };
 const RUNS = 14;
 

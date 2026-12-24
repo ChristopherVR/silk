@@ -1,17 +1,19 @@
 import { addHazard, damageEnemy, emit, enemyPower, hitPlayer, isBoss, isTargetable, random, resolveSwing, setEnemy, shoot, stepPending, stepProjectile } from './combat.ts';
 import {
-  CHARM_SLOTS, DIFFICULTY, ITEM_IDS, MAX_ITEM, MAX_STAT, MAX_WEAPON, PLAYER, SCALE, SHOP, WEAPONS, derive, levelCost, swingOf, waxCost, waxFee,
+  CHARM_SLOTS, DIFFICULTY, ITEM_IDS, MAX_ITEM, MAX_STAT, MAX_WEAPON, PLAYER, SCALE, SHOP, TRIM_IDS, TRIM_MAX, WEAPONS, derive, levelCost, swingOf, waxCost, waxFee,
 } from './data.ts';
 import { onSummon, pinDamage, snareBoss, stepBoss, stepRite } from './enemies/boss.ts';
 import { BOSSES } from './enemies/bosses.ts';
+import { WEATHER } from './weather.ts';
 import { MOBS, stepMob } from './enemies/mobs.ts';
 import { dist, inArc, segmentDistance } from './math.ts';
 import { createPlayer, idlePlayer, isInvulnerable, isStanding, setState, stepPlayer, type PlayerEnv } from './player.ts';
 import { sceneTicks } from './story.ts';
+import { STOP_DEPTH, isPassing, isVoyage, setSail, stopOf } from './voyage.ts';
 import {
   Btn, DT, MAX_PLAYERS, type Act, type BossKind, type Campaign, type Enemy, type EnemyKind, type MobKind, type Player, type PlayerInput, type Profile, type World,
 } from './types.ts';
-import { LAMPS, ZONES, confine, lampAt, openMask, type Loot, type Zone } from './zone.ts';
+import { LAMPS, confine, lampAt, openMask, zoneById, type Loot, type Zone } from './zone.ts';
 
 export const LAMP_RANGE = 125;
 export const REACH = 88;
@@ -25,6 +27,8 @@ const DEPTH: Record<string, [number, number]> = {
 const PRIZES: Partial<Record<BossKind, Loot>> = {
   baron: { weapon: 'thorn', wax: 1 }, mangle: { weapon: 'pinking', wax: 2 }, kettle: { charm: 'whistle', wax: 2 }, jack: { weapon: 'crank', wax: 3 },
   stitcher: { wax: 5 }, mothking: { weapon: 'silver', charm: 'gauze', wax: 5 },
+  tusk: { charm: 'bosun', wax: 3 }, cayenne: { charm: 'chilli', wax: 3 }, octavo: { charm: 'pearl', wax: 3 }, flora: { charm: 'evergreen', wax: 3 }, lune: { charm: 'moonbeam', wax: 3 },
+  slump: { wax: 1 }, humps: { wax: 1 }, pinch: { wax: 1 }, stag: { wax: 1 }, comet: { wax: 1 },
   biglint: { charm: 'beeswax' }, snapper: { charm: 'tooth', wax: 1 }, marshal: { charm: 'medal', wax: 1 }, crackjaw: { charm: 'padding', wax: 2 },
 };
 /** Story bosses, the thread each guards and the scene that follows. */
@@ -33,7 +37,7 @@ const SPOILS: Partial<Record<BossKind, { flag: string; scene: string }>> = {
   jack: { flag: 'thread:green', scene: 'green' }, mothking: { flag: 'thread:silver', scene: 'silver' }, stitcher: { flag: 'ended', scene: 'ending' },
 };
 
-export const zoneOf = (w: { zone: string }): Zone => ZONES[w.zone]!;
+export const zoneOf = (w: { zone: string }): Zone => zoneById(w.zone)!;
 export const arenaOf = (w: { zone: string; arena: string }) => zoneOf(w).arenas.find((a) => a.id === w.arena) ?? null;
 export const struggleNeeded = (standing: number) => (standing > 1 ? PLAYER.struggle.party : PLAYER.struggle.solo);
 
@@ -53,7 +57,7 @@ function setFlag(w: World, flag: string): void {
 /** What stands within reach, most urgent first. The client uses it for prompts, the server to act. */
 export type Spot =
   | { what: 'chest'; id: string; ready: boolean } | { what: 'lever'; id: string } | { what: 'npc'; id: string }
-  | { what: 'exit'; to: string; lamp?: string; label: string; locked?: string } | { what: 'lamp'; id: string };
+  | { what: 'exit'; to: string; lamp?: string; label: string; needed: boolean; locked?: string } | { what: 'lamp'; id: string };
 export function spotNear(w: Pick<World, 'zone' | 'flags' | 'fight'> & { enemies: { hp: number; x: number; y: number }[] }, p: { x: number; y: number }): Spot | null {
   if (w.fight === 'active') return null;
   const z = zoneOf(w);
@@ -67,7 +71,7 @@ export function spotNear(w: Pick<World, 'zone' | 'flags' | 'fight'> & { enemies:
   const exit = z.exits.find((e) => near(e, 80));
   if (exit) {
     const barred = exit.needs && !exit.needs.every((f) => w.flags.includes(f));
-    return { what: 'exit', to: exit.to, label: exit.label, ...(exit.lamp ? { lamp: exit.lamp } : {}), ...(barred ? { locked: exit.locked ?? 'Shut.' } : {}) };
+    return { what: 'exit', to: exit.to, label: exit.label, needed: !!exit.needs, ...(exit.lamp ? { lamp: exit.lamp } : {}), ...(barred ? { locked: exit.locked ?? 'Shut.' } : {}) };
   }
   const lamp = z.lamps.find((l) => near(l, LAMP_RANGE));
   return lamp ? { what: 'lamp', id: lamp.id } : null;
@@ -78,14 +82,19 @@ export function spotNear(w: Pick<World, 'zone' | 'flags' | 'fight'> & { enemies:
 function createEnemy(w: World, kind: EnemyKind, x: number, y: number, minion = false): Enemy {
   const boss = isBoss({ kind }) ? BOSSES[kind as BossKind] : null;
   const def = boss ?? MOBS[kind as MobKind];
-  const [tough, hurt] = boss ? [1, boss.power] : (DEPTH[w.zone] ?? [1, 1]);
+  const stop = isVoyage(w.zone) ? STOP_DEPTH[stopOf(w.zone)]! : null;
+  // The further the story has come, the stronger the party opening the trunk.
+  const grown = stop ? Math.max(0, bossesBeaten(w.flags) - 1) : 0;
+  const base = stop ? (boss ? stop.boss : stop.mobs) : null;
+  const tough = (base ? base[0] : boss ? 1 : (DEPTH[w.zone]?.[0] ?? 1)) * (boss ? SCALE.heft : 1) * (1 + 0.16 * grown);
+  const hurt = (boss ? boss.power : 1) * (base ? base[1] : boss ? 1 : (DEPTH[w.zone]?.[1] ?? 1)) * (1 + 0.07 * grown);
   const hp = Math.round(def.hp * tough * DIFFICULTY[w.difficulty].hp * (1 + SCALE.loopHp * w.loop) * (minion ? 0.7 : 1));
   return {
     id: w.nextId++, kind, x, y, z: 0, dx: 0, dy: 1,
     hp, maxHp: hp, poise: def.poise, maxPoise: def.poise, poiseDelay: 0,
     state: 'sleep', t: 0, stun: 0, move: '', phase: 1, target: 0, bound: 0, radius: def.radius,
     homeX: x, homeY: y, tx: 0, ty: 0, pause: 30, power: hurt * enemyPower(w),
-    mem: { swings: {}, struck: [], cooldowns: {}, threat: {}, cuts: 0, held: 0, last: '', minion },
+    mem: { swings: {}, struck: [], cooldowns: {}, threat: {}, cuts: 0, held: 0, last: '', vz: 0, sx: 0, sy: 0, spike: 0, minion },
   };
 }
 onSummon((w, kind, x, y) => {
@@ -111,7 +120,9 @@ function populate(w: World): void {
     e.hp = e.maxHp = Math.round(e.maxHp * crowd);
     return e;
   });
-  for (const a of z.arenas) if (!has(w, `boss:${a.id}`)) w.enemies.push(createEnemy(w, a.id, a.x, a.y - a.r * 0.25));
+  // Keepers of the house fall once a story. Those in the trunk are there on every voyage.
+  const beaten = isVoyage(w.zone) ? 'run' : 'boss';
+  for (const a of z.arenas) if (!has(w, `${beaten}:${a.id}`)) w.enemies.push(createEnemy(w, a.id, a.x, a.y - a.r * 0.25));
   w.fight = 'none';
   w.arena = '';
   clearFloor(w);
@@ -137,7 +148,8 @@ export const campaignOf = (w: World): Campaign => ({ flags: [...w.flags], loop: 
 
 const SEATS = [[-60, 80], [60, 80], [-140, 40], [140, 40]] as const;
 function sendTo(w: World, p: Player, lampId: string): void {
-  const l = lampAt(lampId);
+  const { lamps } = zoneOf(w);
+  const l = lamps.find((o) => o.id === lampId) ?? lamps[0]!;
   const [dx, dy] = SEATS[p.slot]!;
   [p.x, p.y] = confine(zoneOf(w), l.x + dx, l.y + dy, PLAYER.radius, w.open, null);
   p.dx = 0;
@@ -172,7 +184,7 @@ function refresh(w: World, p: Player): void {
   const held = w.bags.get(p.id)!;
   held.rev++;
   const before = p.mods.hp;
-  p.mods = derive(p.hero, p.stats, held.bag);
+  p.mods = derive(p.hero, p.stats, held.bag, p.trims);
   p.mods.flasks = Math.max(1, p.mods.flasks + DIFFICULTY[w.difficulty].flasks);
   p.weapon = held.bag.weapon;
   p.charms = [...held.bag.worn];
@@ -191,12 +203,25 @@ function restore(p: Player): void {
   p.pending = null;
   p.kx = p.ky = 0;
   p.starch = p.sugar = 0;
+  p.linger = p.rush = p.counter = 0;
+  p.verve = 0;
+  p.recent = [];
   p.iframes = 30;
 }
 
-function enterZone(w: World, id: string, lampId: string): void {
+function enterZone(w: World, id: string, lampId = ''): void {
+  const wasAway = isVoyage(w.zone);
   w.zone = id;
-  w.open = openMask(ZONES[id]!, w.flags);
+  w.flags = w.flags.filter((f) => !isPassing(f));
+  if (wasAway && !isVoyage(id)) {
+    // Trimmings are only tacked on. They do not survive the journey home.
+    for (const p of w.players) {
+      p.trims = [];
+      p.offer = [];
+      refresh(w, p);
+    }
+  }
+  w.open = openMask(zoneOf(w), w.flags);
   populate(w);
   for (const p of w.players) {
     if (!isStanding(p)) restore(p);
@@ -206,6 +231,29 @@ function enterZone(w: World, id: string, lampId: string): void {
   }
   emit(w, { e: 'zone' });
   if (id === 'machine' && !has(w, 'seen:door')) startScene(w, 'door');
+}
+
+/** Open the trunk. */
+export function embark(w: World, stop = setSail(random(w))): void {
+  enterZone(w, stop);
+  for (const p of w.players) restore(p);
+  emit(w, { e: 'voyage', how: 'out' });
+}
+
+/** After a boss falls on a voyage, everyone picks one of three trimmings of their own. */
+function offerTrims(w: World): void {
+  for (const p of w.players) {
+    const pool = TRIM_IDS.filter((id) => p.trims.filter((t) => t === id).length < TRIM_MAX);
+    p.offer = [];
+    while (p.offer.length < 3 && pool.length) p.offer.push(...pool.splice(Math.floor(random(w) * pool.length), 1));
+  }
+}
+
+/** The way home from the third stop. */
+function finishVoyage(w: World): void {
+  setFlag(w, 'trunk:done');
+  for (const p of w.players) give(w, p, { wax: 4, buttons: 400 * DIFFICULTY[w.difficulty].buttons * (1 + 0.5 * w.loop) });
+  emit(w, { e: 'voyage', how: 'home' });
 }
 
 export function startScene(w: World, id: string): void {
@@ -319,6 +367,12 @@ export function applyAct(w: World, p: Player, act: Act): boolean {
       enterZone(w, lamp.zone, lamp.id);
       return true;
     }
+    case 'trim':
+      if (!p.offer.includes(act.id)) return false;
+      p.trims.push(act.id);
+      p.offer = [];
+      emit(w, { e: 'levelup', x: p.x, y: p.y, who: p.id });
+      break;
     case 'tier':
       // The room's first player is the host.
       if (w.players[0] !== p || !lit) return false;
@@ -334,6 +388,15 @@ export function applyAct(w: World, p: Player, act: Act): boolean {
 // ---------------------------------------------------------------- the tick
 
 function rest(w: World, p: Player, lamp: string): void {
+  if (isVoyage(w.zone)) {
+    // Each lamp on a voyage has one good rest in it. Nothing comes back, and nor do you.
+    if (!has(w, `lamp:${lamp}`)) {
+      setFlag(w, `lamp:${lamp}`);
+      for (const o of w.players) restore(o);
+    }
+    emit(w, { e: 'rest', who: p.id });
+    return;
+  }
   w.lamp = lamp;
   setFlag(w, `lamp:${lamp}`);
   for (const o of w.players) {
@@ -366,7 +429,14 @@ function interact(w: World, p: Player): void {
       emit(w, { e: 'talk', who: p.id, npc: at.id });
       break;
     case 'exit':
-      if (!at.locked) enterZone(w, at.to, at.lamp ?? ZONES[at.to]!.lamps[0]!.id);
+      if (at.locked) break;
+      if (at.to === 'trunk') {
+        embark(w);
+        break;
+      }
+      // Only the third keeper's door leads home with the voyage finished.
+      if (isVoyage(w.zone) && !isVoyage(at.to) && at.needed) finishVoyage(w);
+      enterZone(w, at.to, at.lamp);
       break;
     case 'lamp':
       rest(w, p, at.id);
@@ -480,7 +550,7 @@ function stepHazards(w: World): void {
     for (const p of w.players) {
       if (!isStanding(p) || h.struck.includes(p.id) || !inside(p, PLAYER.radius * 0.4)) continue;
       const from = h.x === h.x2 && h.y === h.y2 ? { x: h.x, y: h.y } : { x: p.x, y: p.y };
-      if (hitPlayer(w, p, { damage: h.damage, knock: lingering ? 60 : 320, ...from, parryable: false, enemy: 0 })) h.struck.push(p.id);
+      if (hitPlayer(w, p, { damage: h.damage, knock: lingering ? 60 : 320, ...from, parryable: false, enemy: 0, dull: lingering })) h.struck.push(p.id);
     }
     return h.life > 0;
   });
@@ -501,6 +571,7 @@ function stepFight(w: World): void {
     // Whoever followed you in goes home: a boss fight is between you and the boss.
     for (const m of w.enemies) {
       if (isBoss(m) || m.hp <= 0) continue;
+      m.mem.vz = m.mem.sx = m.mem.sy = 0;
       if (m.state !== 'sleep') emit(w, { e: 'poof', x: m.x, y: m.y });
       Object.assign(m, { x: m.homeX, y: m.homeY, z: 0, target: 0 });
       setEnemy(m, 'sleep');
@@ -518,11 +589,16 @@ function reap(w: World): void {
     setEnemy(e, 'dead');
     emit(w, { e: 'poof', x: e.x, y: e.y });
     const rate = DIFFICULTY[w.difficulty].buttons * (1 + 0.5 * w.loop);
+    for (const p of w.players) {
+      if (!p.mods.feast || !isStanding(p) || dist(p.x, p.y, e.x, e.y) > 420) continue;
+      p.hp = Math.min(p.mods.hp, p.hp + Math.round(p.mods.heal * p.mods.feast));
+      p.stamina = Math.min(p.mods.stamina, p.stamina + p.mods.stamina * p.mods.feast * 2);
+    }
     if (!isBoss(e)) {
       if (e.mem.minion) continue;
       // Full bounty for everyone, rolled separately: co-op should never mean competing for loot.
       for (const p of w.players) {
-        p.buttons += Math.round(MOBS[e.kind as MobKind].buttons * (DEPTH[w.zone]?.[0] ?? 1) * rate * p.mods.greed);
+        p.buttons += Math.round(MOBS[e.kind as MobKind].buttons * (isVoyage(w.zone) ? STOP_DEPTH[stopOf(w.zone)]!.mobs[0] : (DEPTH[w.zone]?.[0] ?? 1)) * rate * p.mods.greed);
         const roll = random(w) / p.mods.luck;
         if (roll < 0.035) give(w, p, { wax: 1 });
         else if (roll < 0.13) give(w, p, { item: ITEM_IDS[Math.floor(random(w) * ITEM_IDS.length)]! });
@@ -540,6 +616,7 @@ function reap(w: World): void {
     w.hazards = w.hazards.filter((h) => h.kind === 'mend');
     for (const m of w.enemies) if (m.mem.minion) m.hp = 0;
     setFlag(w, `boss:${kind}`);
+    if (isVoyage(w.zone)) setFlag(w, `run:${kind}`);
     for (const p of w.players) {
       if (!isStanding(p) || p.state === 'pinned') {
         setState(p, 'free');
@@ -548,6 +625,7 @@ function reap(w: World): void {
       }
       give(w, p, { ...PRIZES[kind], buttons: BOSSES[kind].buttons * rate });
     }
+    if (isVoyage(w.zone)) offerTrims(w);
     emit(w, { e: 'victory', boss: kind });
     if (!BOSSES[kind].mini) emit(w, { e: 'line', id: `${kind}_end` });
     const spoils = SPOILS[kind];
@@ -570,6 +648,12 @@ function stepWipe(w: World): void {
   }
   if (w.wipe < WIPE_TICKS) return;
   w.wipe = 0;
+  if (isVoyage(w.zone)) {
+    // Losing the voyage is the price here, so buttons come home with you.
+    for (const p of w.players) restore(p);
+    emit(w, { e: 'voyage', how: 'lost' });
+    return enterZone(w, 'box', 'box');
+  }
   // Souls tax: drop everything where you fell. Fail to fetch it and the old pile is gone.
   w.graves = w.players.filter((p) => p.buttons > 0).map((p) => ({ id: w.nextId++, player: p.id, zone: w.zone, x: p.x, y: p.y, amount: p.buttons }));
   for (const p of w.players) {
@@ -615,7 +699,7 @@ export function stepWorld(w: World, inputs: Map<number, PlayerInput[]>): void {
       resolveSwing(w, p);
       crackWalls(w, p);
       if (p.state === 'item' && p.t === PLAYER.item.at) useItem(w, p);
-      if (p.state === 'free' && input.buttons & ~before & Btn.Interact) interact(w, p);
+      if ((p.state === 'free' || p.state === 'sprint') && input.buttons & ~before & Btn.Interact) interact(w, p);
       // Someone opened a door: everyone has moved, so this tick's leftovers no longer apply.
       if (w.zone !== zone || w.scene) return;
     }
@@ -623,8 +707,9 @@ export function stepWorld(w: World, inputs: Map<number, PlayerInput[]>): void {
   }
 
   w.wind = { x: 0, y: 0 };
-  stepThreads(w);
   const z = zoneOf(w);
+  if (w.fight !== 'active' && !w.wipe) WEATHER[z.theme]?.(w);
+  stepThreads(w);
   const arena = arenaOf(w);
   for (const e of [...w.enemies]) {
     if (e.hp <= 0) e.t++;

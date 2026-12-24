@@ -1,4 +1,4 @@
-import { emit, explode, fire, hitPlayer, isBoss, random, setEnemy, strikeArc, strikeCircle } from '../combat.ts';
+import { SLIDE, addHazard, damageEnemy, emit, explode, fire, hitPlayer, isBoss, isTargetable, random, setEnemy, shove, strikeArc, strikeCircle } from '../combat.ts';
 import { angleDiff, clamp, dist, normalize } from '../math.ts';
 import { isStanding } from '../player.ts';
 import { DT, type Enemy, type MobKind, type Player, type World } from '../types.ts';
@@ -30,17 +30,80 @@ export const MOBS: Record<MobKind, MobDef> = {
   sock: def('Sock Eel', 66, 30, 32, 260, 460, 22, 20, 40, 10, 92, 34),
   popper: def('Hot Kernel', 26, 12, 24, 235, 520, 30, 12, 44, 4, 1, 80),
   cog: def('Loose Cog', 80, 60, 32, 330, 560, 18, 20, 30, 170, 70, 560),
+  // Out of the steamer trunk.
+  waddle: def('Tin Penguin', 56, 26, 27, 130, 560, 17, 18, 38, 46, 58, 400),
+  scarab: def('Nutmeg Beetle', 68, 34, 30, 95, 660, 19, 20, 46, 10, 74, 520),
+  puffer: def('Pin Puffer', 48, 22, 28, 120, 560, 13, 18, 50, 12, 80, 210),
+  sprout: def('Spitting Sprout', 44, 30, 26, 0, 640, 13, 16, 34, 40, 62, 600),
+  twinkle: def('Fallen Star', 50, 20, 26, 150, 540, 16, 18, 26, 42, 52, 330),
+  dummy: def('Practice Dummy', 400, 30, 30, 90, 0, 0, 0, 1, 1, 1, 0),
 };
 
+const GRAVITY = 1150;
+
+/** Being thrown about: rising, falling, sliding, and bowling into friends and walls. True while off the ground. */
+function stepThrown(w: World, e: Enemy, zone: Zone): boolean {
+  const m = e.mem;
+  const aloft = m.vz !== 0 || (e.state === 'stagger' && e.z > 0);
+  if (aloft) {
+    m.vz -= GRAVITY * DT;
+    e.z += m.vz * DT;
+    // Whatever it was doing, it is not doing it up there. It gets its bearings back on the ground.
+    e.t = 0;
+    if (e.z <= 0) {
+      e.z = m.vz = 0;
+      if (m.spike) {
+        const hurt = m.spike;
+        m.spike = 0;
+        emit(w, { e: 'boom', x: e.x, y: e.y });
+        for (const o of w.enemies) if (!isBoss(o) && isTargetable(o) && dist(o.x, o.y, e.x, e.y) < 120 + o.radius) damageEnemy(w, o, hurt, 20, null);
+      }
+    }
+  }
+  const speed = Math.hypot(m.sx, m.sy);
+  if (speed < 40) {
+    m.sx = m.sy = 0;
+    return aloft;
+  }
+  const [x, y] = [e.x + m.sx * DT, e.y + m.sy * DT];
+  [e.x, e.y] = confine(zone, x, y, e.radius, w.open, null);
+  if (speed > 260 && Math.hypot(e.x - x, e.y - y) > 1.5) {
+    // Splat.
+    m.sx = m.sy = 0;
+    e.stun += 20;
+    emit(w, { e: 'splat', x: e.x, y: e.y });
+    damageEnemy(w, e, 14, 0, null);
+    return aloft;
+  }
+  if (speed > 220) {
+    for (const o of w.enemies) {
+      if (o === e || isBoss(o) || !isTargetable(o) || o.mem.sx || o.mem.sy || dist(o.x, o.y, e.x, e.y) > e.radius + o.radius + 6) continue;
+      const [nx, ny] = normalize(o.x - e.x + m.sx * 0.01, o.y - e.y + m.sy * 0.01);
+      damageEnemy(w, o, 14, 10, null);
+      shove(o, nx, ny, speed * 0.7);
+      m.sx *= 0.6;
+      m.sy *= 0.6;
+      emit(w, { e: 'splat', x: o.x, y: o.y });
+    }
+  }
+  m.sx *= SLIDE;
+  m.sy *= SLIDE;
+  return aloft;
+}
+
 /**
- * Seven habits:
+ * Twelve habits:
  *  lint pounces, moths keep their distance and dive-dust, peg crabs block the front,
  *  soldiers hold a line and shoot, sock eels travel under the floor, kernels blow up
- *  (on each other too), cogs ricochet until they run down.
+ *  (on each other too), cogs ricochet until they run down. The dummy just takes it.
+ *  Penguins toboggan a long way and cannot steer, beetles lob nutmegs over your head, puffers
+ *  swell up and go off in every direction, sprouts are rooted and spit in threes, stars leap on
+ *  you and ripple.
  */
 export function stepMob(w: World, e: Enemy, zone: Zone): void {
   const m = MOBS[e.kind as MobKind];
   e.t++;
+  if (stepThrown(w, e, zone)) return;
   let near: Player | null = null;
   let nearD = Infinity;
   for (const p of w.players) {
@@ -62,6 +125,12 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
 
   switch (e.state) {
     case 'sleep':
+      if (e.kind === 'dummy') {
+        // Shuffles back to its spot and plumps itself up once you leave it be.
+        if (e.t > 90) e.hp = e.maxHp;
+        if (e.t > 90 && dist(e.x, e.y, e.homeX, e.homeY) > 6) go(...normalize(e.homeX - e.x, e.homeY - e.y));
+        break;
+      }
       if (e.kind === 'sock') e.z = -1;
       if (nearD < sight) setEnemy(e, 'stalk');
       break;
@@ -105,6 +174,7 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
       if (e.kind === 'soldier' && near && e.t < m.windup - 14) [e.dx, e.dy] = normalize(near.x - e.x, near.y - e.y);
       if (e.kind === 'moth') go(-e.dx, -e.dy, 0.6);
       if (e.kind === 'popper' && near) go(e.dx, e.dy, 0.4);
+      if ((e.kind === 'waddle' || e.kind === 'sprout') && near && e.t < m.windup - 12) [e.dx, e.dy] = normalize(near.x - e.x, near.y - e.y);
       if (e.t >= m.windup) setEnemy(e, 'active');
       break;
     case 'active':
@@ -167,6 +237,44 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
           }
           break;
         }
+        case 'waddle': {
+          // Belly down and away. It slows as it goes.
+          const v = 640 * (1 - (e.t / m.active) * 0.6);
+          vx = e.dx * v;
+          vy = e.dy * v;
+          strikeCircle(w, e, e.radius + 4, strike);
+          break;
+        }
+        case 'scarab':
+          if (e.t !== 1 || !near) break;
+          // Aims at where you are standing now, and one where you are heading.
+          for (const k of [0, 1]) addHazard(w, { kind: 'blast', x: near.x + e.dx * k * 95, y: near.y + e.dy * k * 95, r: 68, delay: 52 + k * 16, warn: 52 + k * 16, life: 9, damage: m.damage * e.power });
+          emit(w, { e: 'pop', x: e.x, y: e.y });
+          break;
+        case 'puffer':
+          if (e.t !== 1) break;
+          for (let i = 0; i < 8; i++) fire(w, e, 'pin', (i / 8) * Math.PI * 2 + e.id, 270, { damage: m.damage, life: 85, pink: i % 4 === 0 });
+          emit(w, { e: 'pins', x: e.x, y: e.y });
+          break;
+        case 'sprout':
+          if (e.t % 13 !== 1) break;
+          if (near) [e.dx, e.dy] = normalize(near.x - e.x, near.y - e.y);
+          fire(w, e, 'seed', Math.atan2(e.dy, e.dx), 400, { damage: m.damage, r: 11, life: 110, pink: e.t > 26 });
+          emit(w, { e: 'pop', x: e.x, y: e.y });
+          break;
+        case 'twinkle': {
+          const k = e.t / m.active;
+          vx = (e.tx - e.x) / (Math.max(1, m.active - e.t) * DT);
+          vy = (e.ty - e.y) / (Math.max(1, m.active - e.t) * DT);
+          e.z = 4 * 90 * k * (1 - k);
+          if (e.t < m.active) break;
+          e.z = 0;
+          vx = vy = 0;
+          strikeCircle(w, e, 58, strike);
+          w.rings.push({ id: w.nextId++, x: e.x, y: e.y, r: 40, speed: 270, max: 190, damage: 9 * e.power, delay: 0, struck: [] });
+          emit(w, { e: 'slam', x: e.x, y: e.y });
+          break;
+        }
         default:
           break;
       }
@@ -178,7 +286,7 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
       if (e.t >= m.recover) setEnemy(e, 'stalk');
       break;
     case 'stagger':
-      if (e.t >= e.stun) setEnemy(e, 'stalk');
+      if (e.t >= e.stun) setEnemy(e, e.kind === 'dummy' ? 'sleep' : 'stalk');
       break;
   }
 

@@ -1,46 +1,66 @@
-import type { GameEvent } from '../sim/types.ts';
+import { px } from './iso.ts';
+import { FX } from './fx.gen.ts';
+import { HOT, ROOMS, request } from './score.ts';
 import { onSettings, settings } from './settings.ts';
 
 /**
- * Effects are synthesised here. Voices and music are recordings made by tools/audio and served
- * from public/audio; a missing file is simply silent.
+ * The sound desk. Everything it plays is a recording made by tools/audio and served from public/audio;
+ * a missing file is simply silent. What to play, and when, is decided in score.ts and foley.ts.
  */
 let ctx: AudioContext | null = null;
 let master: GainNode;
 let voices: GainNode;
 let music: GainNode;
-let noise: AudioBuffer;
+let air: GainNode;
+/** Shuts like a door between you and the band: open in play, nearly closed under a menu. */
+let door: BiquadFilterNode;
+let echo: ConvolverNode;
+let echoLevel: GainNode;
 let muted = false;
+let muffled = false;
 
 /** Browsers only allow audio after a click, so call this from one. */
 export function startAudio(): void {
   if (ctx) return void ctx.resume();
   ctx = new AudioContext();
-  const out = new DynamicsCompressorNode(ctx, { threshold: -14, ratio: 4 });
+  const out = new DynamicsCompressorNode(ctx, { threshold: -12, ratio: 4, attack: 0.004, release: 0.18 });
   out.connect(ctx.destination);
   master = ctx.createGain();
-  // A gramophone horn for the effects: no deep bass, no sparkle.
-  master.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 130 })).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 5200 })).connect(out);
+  // A good theatre loudspeaker of 1935: some weight, no sparkle.
+  const horn = master.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 60 })).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 7800 }));
+  horn.connect(out);
+  echo = ctx.createConvolver();
+  echoLevel = new GainNode(ctx, { gain: 0 });
+  horn.connect(echo).connect(echoLevel).connect(out);
   voices = ctx.createGain();
   voices.connect(out);
+  door = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: OPEN, Q: 0.4 });
+  door.connect(out);
   music = ctx.createGain();
-  music.connect(out);
+  music.connect(door);
+  air = ctx.createGain();
+  air.connect(door);
   levels();
-  noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-  const d = noise.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  for (const id of ['win', 'lose']) void load(`music/${id}`);
+  void load('fx');
+  for (const id of STINGS) void load(`music/${id}`);
   if (wanted) playTrack();
+  const place = airWanted;
+  airWanted = '';
+  setAir(place);
 }
+const OPEN = 20000;
 
 function levels(): void {
   if (!ctx) return;
   const at = ctx.currentTime;
   const on = muted ? 0 : 1;
-  master.gain.setTargetAtTime(on * settings.effects * 0.7, at, 0.03);
+  const talk = !!speaking;
+  master.gain.setTargetAtTime(on * settings.effects * 0.95, at, 0.03);
   voices.gain.setTargetAtTime(on * settings.voice * 1.1, at, 0.03);
-  // The band plays softer while someone is talking.
-  music.gain.setTargetAtTime(on * settings.music * (speaking ? 0.32 : 0.75), at, 0.18);
+  // The band plays softer while someone is talking, and comes back slower than it went.
+  music.gain.setTargetAtTime(on * settings.music * (talk ? 0.3 : 0.75), at, talk ? 0.12 : 0.5);
+  air.gain.setTargetAtTime(on * settings.effects * (talk ? 0.35 : 0.6), at, 0.4);
+  door.frequency.setTargetAtTime(muffled ? 650 : OPEN, at, 0.12);
 }
 onSettings(levels);
 document.addEventListener('visibilitychange', () => void (document.hidden ? ctx?.suspend() : ctx?.resume()));
@@ -49,6 +69,12 @@ export function toggleMute(): boolean {
   muted = !muted;
   levels();
   return muted;
+}
+/** A menu is open: the band is in the next room. */
+export function muffle(on: boolean): void {
+  if (on === muffled) return;
+  muffled = on;
+  levels();
 }
 
 // ---- recordings
@@ -84,11 +110,23 @@ export function hush(): void {
   levels();
 }
 
+// ---- the band
+
+interface Record_ {
+  id: string;
+  src: AudioBufferSourceNode[];
+  gain: GainNode;
+  hot: GainNode;
+}
 let wanted = '';
 let rate = 1;
+let heat = 0;
 /** The band waits for a sting to finish. */
 let restUntil = 0;
-let playing: { id: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
+let playing: Record_ | null = null;
+/** Counts calls to playTrack, so a slow download cannot start a record nobody wants any more. */
+let asks = 0;
+
 /** Which record is on. `speed` nudges the turntable: a boss in its last phase plays a little sharp. */
 export function setTrack(id: string, speed = 1): void {
   if (id !== wanted) {
@@ -97,130 +135,176 @@ export function setTrack(id: string, speed = 1): void {
     if (ctx) playTrack();
   } else if (speed !== rate) {
     rate = speed;
-    if (ctx) playing?.src.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.4);
+    // Both layers get the same instruction at the same moment, so they stay in step.
+    if (ctx) for (const s of playing?.src ?? []) s.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.4);
   }
+}
+/** 0..1: how many of the band are on their feet. */
+export function setHeat(to: number): void {
+  if (to === heat) return;
+  const up = to > heat;
+  heat = to;
+  if (ctx) playing?.hot.gain.setTargetAtTime(heat, ctx.currentTime, up ? 0.25 : 1.4);
+}
+
+function lift(fall: number): void {
+  if (!ctx || !playing) return;
+  const { gain, src, id } = playing;
+  gain.gain.cancelScheduledValues(ctx.currentTime);
+  gain.gain.setTargetAtTime(0, ctx.currentTime, fall);
+  for (const s of src) s.stop(ctx.currentTime + fall * 6);
+  // Decoded music is big, so keep only what is on.
+  if (id !== wanted) for (const p of [`music/${id}`, `music/${id}.heat`]) loaded.delete(p);
+  playing = null;
 }
 function playTrack(): void {
-  if (playing) {
-    const { gain, src, id } = playing;
-    gain.gain.setTargetAtTime(0, ctx!.currentTime, 0.25);
-    src.stop(ctx!.currentTime + 1.4);
-    // Decoded music is big, so keep only what is on.
-    if (id !== wanted) loaded.delete(`music/${id}`);
-    playing = null;
-  }
+  lift(0.3);
   const id = wanted;
+  const mine = ++asks;
   if (!id) return;
-  void load(`music/${id}`).then((buffer) => {
-    if (!buffer || wanted !== id || playing) return;
-    const src = new AudioBufferSourceNode(ctx!, { buffer, loop: true, playbackRate: rate });
+  void Promise.all([load(`music/${id}`), HOT.has(id) ? load(`music/${id}.heat`) : null]).then((buffers) => {
+    if (mine !== asks || !buffers[0]) return;
     const gain = new GainNode(ctx!, { gain: 0 });
-    const at = Math.max(ctx!.currentTime, restUntil);
-    gain.gain.setTargetAtTime(1, at, 0.15);
-    src.connect(gain).connect(music);
-    src.start(at);
-    playing = { id, src, gain };
+    const hot = new GainNode(ctx!, { gain: heat });
+    const at = Math.max(ctx!.currentTime + 0.03, restUntil);
+    gain.gain.setTargetAtTime(1, at, 0.2);
+    gain.connect(music);
+    hot.connect(gain);
+    const src = buffers.flatMap((buffer, i) => {
+      if (!buffer) return [];
+      const s = new AudioBufferSourceNode(ctx!, { buffer, loop: true, playbackRate: rate });
+      s.connect(i ? hot : gain);
+      s.start(at);
+      return [s];
+    });
+    playing = { id, src, gain, hot };
   });
 }
-/** A short flourish, with the band stopped for it. */
-export function sting(id: 'win' | 'lose'): void {
+
+export const STINGS = ['win', 'lose', 'enter', 'phase', 'thread', 'rest', 'found'] as const;
+export type Sting = (typeof STINGS)[number];
+/** A short flourish. With `rest`, the band stops for that many seconds; without, it plays on underneath. */
+export function sting(id: Sting, rest = 0): void {
   if (!ctx) return;
-  restUntil = ctx.currentTime + 5;
-  if (playing) {
-    playing.src.stop(ctx.currentTime + 0.25);
-    playing.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.06);
-    playing = null;
+  if (rest) {
+    restUntil = ctx.currentTime + rest;
+    // Losing is the gramophone running down.
+    if (id === 'lose') for (const s of playing?.src ?? []) s.playbackRate.setTargetAtTime(0.2, ctx.currentTime, 0.45);
     wanted = '';
+    asks++;
+    lift(id === 'lose' ? 0.4 : 0.07);
   }
+  const asked = ctx.currentTime;
   void load(`music/${id}`).then((buffer) => {
-    if (!buffer) return;
+    // Late is worse than never.
+    if (!buffer || ctx!.currentTime - asked > 0.6) return;
     const src = new AudioBufferSourceNode(ctx!, { buffer });
-    src.connect(music);
-    src.start();
+    src.connect(new GainNode(ctx!, { gain: rest ? 1.15 : 0.85 })).connect(music);
+    src.start(id === 'lose' ? ctx!.currentTime + 0.5 : 0);
   });
 }
-/** For the screenshot script: what is on, and is it really running. */
-export const audioState = () => ({ state: ctx?.state, track: playing?.id, seconds: playing?.src.buffer?.duration, speaking: !!speaking });
+
+// ---- the place
+
+let airWanted = '';
+let blowing: { src: AudioBufferSourceNode; gain: GainNode; id: string } | null = null;
+/** The noise a place makes when nothing is happening, and how much it rings. */
+export function setAir(id: string): void {
+  if (id === airWanted) return;
+  airWanted = id;
+  if (!ctx) return;
+  const [seconds, wet] = ROOMS[id] ?? ROOMS.box!;
+  echo.buffer = room(seconds);
+  echoLevel.gain.setTargetAtTime(wet, ctx.currentTime, 0.1);
+  if (blowing) {
+    blowing.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.5);
+    blowing.src.stop(ctx.currentTime + 3);
+    loaded.delete(`air/${blowing.id}`);
+    blowing = null;
+  }
+  if (!id) return;
+  void load(`air/${id}`).then((buffer) => {
+    if (!buffer || airWanted !== id || blowing) return;
+    const src = new AudioBufferSourceNode(ctx!, { buffer, loop: true });
+    const gain = new GainNode(ctx!, { gain: 0 });
+    gain.gain.setTargetAtTime(1, ctx!.currentTime, 0.8);
+    src.connect(gain).connect(air);
+    // Not always from the same creak.
+    src.start(0, Math.random() * buffer.duration);
+    blowing = { src, gain, id };
+  });
+}
+function room(seconds: number): AudioBuffer {
+  const n = Math.ceil(ctx!.sampleRate * seconds);
+  const b = ctx!.createBuffer(2, n, ctx!.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = b.getChannelData(c);
+    let dull = 0;
+    // Later echoes have lost their highs.
+    for (let i = 0; i < n; i++) {
+      const k = i / n;
+      dull += (Math.random() * 2 - 1 - dull) * (0.75 - 0.6 * k);
+      d[i] = dull * Math.exp(-5 * k);
+    }
+  }
+  return b;
+}
 
 // ---- effects
 
-function tone(type: OscillatorType, from: number, to: number, dur: number, gain: number, at = 0, out: AudioNode = master): void {
-  const t = ctx!.currentTime + at;
-  const o = new OscillatorNode(ctx!, { type, frequency: from });
-  const g = new GainNode(ctx!, { gain: 0 });
-  o.frequency.setValueAtTime(from, t);
-  o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(gain, t + 0.006);
-  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g).connect(out);
-  o.start(t);
-  o.stop(t + dur + 0.02);
-}
+export type Fx = keyof typeof FX;
+export const has = (id: string): id is Fx => Object.hasOwn(FX, id);
+type Spot = { x: number; y: number };
+let heads: Spot[] = [];
+/** Whose ears to hear with: everyone sitting at this screen. */
+export const ears = (at: Spot[]): void => void (heads = at.map(({ x, y }) => ({ x, y })));
 
-function hiss(freq: number, q: number, dur: number, gain: number, at = 0, out: AudioNode = master): void {
-  const t = ctx!.currentTime + at;
-  const s = new AudioBufferSourceNode(ctx!, { buffer: noise, loop: true });
-  const f = new BiquadFilterNode(ctx!, { type: 'bandpass', frequency: freq, Q: q });
-  const g = new GainNode(ctx!, { gain });
-  g.gain.setValueAtTime(gain, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  s.connect(f).connect(g).connect(out);
-  s.start(t, Math.random() * 0.5);
-  s.stop(t + dur);
-}
+const lastTake = new Map<Fx, number>();
+const lastTime = new Map<Fx, number>();
+let busy = 0;
+const FAR = 1500;
+const CROWD = 28;
 
-export function playEvent(e: GameEvent): void {
-  if (!ctx) return;
-  switch (e.e) {
-    case 'swing': return hiss(e.big ? 700 : 1500, 1.4, e.big ? 0.2 : 0.11, 0.35);
-    case 'hit':
-      tone('square', e.big ? 190 : 270, 70, 0.1, 0.22);
-      return hiss(e.big ? 900 : 1900, 0.8, 0.08, 0.5);
-    case 'ouch':
-      tone('sawtooth', 420, 110, 0.22, 0.28);
-      return hiss(500, 0.7, 0.14, 0.5);
-    case 'parry':
-      tone('triangle', 880, 1760, 0.16, 0.4);
-      return tone('triangle', 1320, 2640, 0.24, 0.3, 0.05);
-    case 'evade': return tone('sine', 600, 1100, 0.09, 0.12);
-    case 'dodge': return tone('sine', 260, 560, 0.16, 0.2);
-    case 'heal': return [523, 659, 784].forEach((f, i) => tone('triangle', f, f, 0.2, 0.25, i * 0.07));
-    case 'special': return tone('sawtooth', 300, 1400, 0.24, 0.22);
-    case 'down': return tone('triangle', 520, 60, 0.8, 0.4);
-    case 'revived':
-    case 'levelup': return [392, 523, 659, 1047].forEach((f, i) => tone('triangle', f, f, 0.25, 0.26, i * 0.08));
-    case 'slam':
-      tone('sine', 170, 40, 0.5, 0.9);
-      return hiss(240, 0.6, 0.35, 0.9);
-    case 'bonk': return tone('sine', 900, 140, 0.4, 0.5);
-    case 'break': return [220, 330, 440].forEach((f) => tone('square', f, f * 0.5, 0.5, 0.14));
-    case 'roar':
-      tone('sawtooth', 130, 60, 1, 0.5);
-      return hiss(420, 1.2, 0.9, 0.6);
-    case 'pins': return [0, 1, 2].forEach((i) => tone('triangle', 1500 + i * 300, 900, 0.08, 0.16, i * 0.03));
-    case 'whoosh': return hiss(420, 1, 0.7, 0.5);
-    case 'poof': return hiss(800, 0.5, 0.25, 0.5);
-    case 'snare': return tone('triangle', 200, 210, 0.3, 0.4);
-    case 'pickup': return tone('square', 900, 1400, 0.12, 0.14);
-    case 'rest': return [392, 494, 587, 784].forEach((f, i) => tone('sine', f, f, 0.6, 0.2, i * 0.12));
-    case 'wipe': return sting('lose');
-    case 'victory': return sting('win');
-    case 'fight': return [0, 0.09, 0.18, 0.4].forEach((at) => hiss(1500, 0.9, 0.09, 0.5, at));
-    case 'boom':
-      tone('sine', 210, 50, 0.3, 0.6);
-      return hiss(500, 0.6, 0.22, 0.6);
-    case 'pop': return tone('sine', 500, 1500, 0.07, 0.25);
-    case 'clank': return tone('square', 1500, 1150, 0.08, 0.14);
-    case 'snap': return [1900, 1300].forEach((f, i) => tone('triangle', f, f * 0.4, 0.14, 0.35, i * 0.04));
-    case 'lever': return [320, 210, 440].forEach((f, i) => tone('square', f, f * 0.8, 0.09, 0.2, i * 0.12));
-    case 'reveal': case 'chest': return [523, 659, 784, 1047, 1319].forEach((f, i) => tone('triangle', f, f, 0.3, 0.24, i * 0.07));
-    case 'pinned': return [0, 0.07, 0.14].forEach((at) => tone('triangle', 1200, 500, 0.07, 0.3, at));
-    case 'freed': return tone('triangle', 300, 1200, 0.18, 0.3);
-    case 'use': return tone('sine', 420, 840, 0.18, 0.3);
-    case 'shoot': return tone('triangle', 900, 420, 0.09, 0.22);
-    case 'loot': return [784, 988].forEach((f, i) => tone('triangle', f, f, 0.16, 0.2, i * 0.08));
-    case 'zone': return hiss(700, 0.5, 0.5, 0.3);
-    default: return;
+export function fx(id: Fx, o: { at?: Spot | undefined; gain?: number; rate?: number } = {}): void {
+  if (!ctx || ctx.state !== 'running') return;
+  const now = ctx.currentTime;
+  // Ten hits in one frame are one loud hit, not ten.
+  if (busy >= CROWD || now - (lastTime.get(id) ?? -1) < 0.04) return;
+  let gain = o.gain ?? 1;
+  let pan = 0;
+  if (o.at && heads.length) {
+    const { x, y } = o.at;
+    const d = Math.min(...heads.map((h) => Math.hypot(h.x - x, h.y - y)));
+    if (d > FAR) return;
+    gain /= 1 + (d / 650) ** 2;
+    const middle = heads.reduce((s, h) => s + px(h.x, h.y), 0) / heads.length;
+    pan = Math.max(-0.75, Math.min(0.75, (px(x, y) - middle) / 900));
   }
+  lastTime.set(id, now);
+  void load('fx').then((buffer) => {
+    if (!buffer || ctx!.currentTime - now > 0.15) return;
+    const takes = FX[id];
+    // Never the same take twice running, and never quite the same pitch.
+    let i = Math.floor(Math.random() * takes.length);
+    if (i === lastTake.get(id)) i = (i + 1) % takes.length;
+    lastTake.set(id, i);
+    const [from, length] = takes[i]!;
+    const src = new AudioBufferSourceNode(ctx!, { buffer, playbackRate: (o.rate ?? 1) * (0.96 + Math.random() * 0.08) });
+    src.connect(new GainNode(ctx!, { gain })).connect(new StereoPannerNode(ctx!, { pan })).connect(master);
+    busy++;
+    src.onended = () => busy--;
+    src.start(0, from, length);
+  });
 }
+
+/** Sounds a cutscene asks for by name. `music:<id>` changes the record; anything unknown is silent. */
+export function cue(name: string): void {
+  if (name.startsWith('music:')) return void (request.track = name.slice(6));
+  const id = name === 'bell' ? 'toll' : name === 'paper' ? 'page' : name;
+  if (has(id)) fx(id);
+}
+
+/** For the screenshot script: what is on, and is it really running. */
+export const audioState = () => ({
+  state: ctx?.state, track: playing?.id, layers: playing?.src.length, seconds: playing?.src[0]?.buffer?.duration, heat, air: blowing?.id, speaking: !!speaking, heard: Object.fromEntries(lastTime),
+});

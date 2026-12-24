@@ -25,11 +25,22 @@ pnpm dev:down    # stop it
 | Drink oil / special | R / F | Num 4 / 6 | B / RT |
 | Use item | G | Num 7 | D-pad up |
 | Rest, talk, open, help a friend | E | Num 5 | LT |
-| Thread (two players) | Shift | Num . | LB |
+| Thread: hold with a friend, or add Attack to throw it | Shift | Num . | LB |
 | Kit: weapons, charms, items | Tab | Num 9 | View |
 | Pause and settings | Esc | Esc | Menu |
 
 M mutes. The number pad needs Num Lock on. Menus work with the mouse, arrow keys or a gamepad.
+
+## Fighting
+
+No extra buttons: order and timing make the moves. *Kit > Moves* lists them for your weapon, and the dummy in the Sewing Box is there to be hit.
+
+- Attack, Heavy and Attack, Attack, Heavy are different finishers.
+- Out of a roll, Attack lunges and Heavy launches. Keep holding Roll to sprint.
+- Hold Heavy to wind it up.
+- Parry, or roll at the last moment, then Attack to reply.
+- Hold Thread and press Attack to throw it, Heavy to whirl it, or Special (full meter) for the big one.
+- Mix it up without getting hit and your verve rises, and your damage with it.
 
 ## Good to know
 

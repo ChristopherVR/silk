@@ -43,6 +43,8 @@ void main() {
     float a = float(i) * 0.7854;
     halo += at(c + vec2(cos(a), sin(a)) * px * 7.0);
   }
+  // A shallow lens: the top and foot of the picture go a little soft, like a photographed model.
+  col = mix(col, halo / 8.0, smoothstep(0.3, 0.52, abs(uv.y - 0.52)) * 0.7);
   col += max(halo / 8.0 - 0.62, 0.0) * 0.45;
 
   float lum = dot(col, vec3(0.3, 0.59, 0.11));
