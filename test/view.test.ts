@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { outside, rim } from '../src/client/art/rim.ts';
 import { climb, px, py, steer, toFloor } from '../src/client/iso.ts';
-import { ZONES, openMask } from '../src/sim/zone.ts';
+import { PLACES, PLACE_IDS } from '../src/sim/voyage.ts';
+import { ZONES, openMask, zoneById } from '../src/sim/zone.ts';
 
 test('the camera can be undone, so the mouse aims where it points', () => {
   for (const [x, y] of [[0, 0], [120, -40], [-900, 2300]] as const) {
@@ -18,7 +19,9 @@ test('up on the stick is up the screen, at full speed', () => {
   expect(Math.hypot(x, y)).toBeCloseTo(1);
 });
 
-describe.each(Object.values(ZONES))('$name', (z) => {
+/** A few of the maps the trunk can deal, for every place. */
+const dealt = PLACE_IDS.flatMap((p) => ['a1', 'b2', 'c3', 'd4'].map((seed) => zoneById(`${PLACES[p].letter}~${seed}`)!));
+describe.each([...Object.values(ZONES), ...dealt])('$name', (z) => {
   test.each([['as it is found', []], ['with every door open', z.floor.flatMap((f) => f.needs ?? [])]] as const)('no wall hides anywhere you can stand, %s', (_, flags) => {
     const open = openMask(z, [...flags]);
     const floors = z.floor.filter((_, i) => open & (1 << i));

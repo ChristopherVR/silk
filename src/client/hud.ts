@@ -150,9 +150,8 @@ export class Hud {
       case 'victory': this.announce('Unstitched!'); break;
       case 'wipe': this.announce('Unravelled', true); break;
       case 'voyage':
-        if (e.how === 'out') this.announce('All aboard!');
-        else if (e.how === 'home') this.announce('Home again!');
-        else this.say('The voyage is over, and the trimmings came undone. Everything else is still yours.', 7000);
+        if (e.how === 'home') this.announce('Home again!');
+        else if (e.how === 'lost') this.say('The voyage is over, and the trimmings came undone. Everything else is still yours.', 7000);
         break;
       case 'lever': this.say('Something heavy slides open. A shortcut!'); break;
       case 'reveal': if (!view.rites.length && view.fight !== 'active') this.say('The wall gives way!'); break;
