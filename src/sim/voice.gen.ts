@@ -50,7 +50,7 @@ export const VOICE_TICKS: Record<string, number> = {
   specs8: 701,
   specs9: 511,
   trunk1: 646,
-  trunk2: 661,
+  trunk2: 845,
   iron1: 579,
   iron2: 349,
   iron3: 597,

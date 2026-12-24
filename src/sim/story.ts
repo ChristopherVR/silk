@@ -85,7 +85,7 @@ export const LINES: Record<string, Line> = {
   specs8: L('specs', 'You found the end of it! Then don’t fight, dear. Not at the last. Hold it up where the old thing can see. It always did read by my light.', 'bright .4, soft .3, soft .4, warm .4, breaking'),
   specs9: L('specs', 'Oh, are we doing this again? I do like this part. They say it’s only a story, but I could swear the knots are tighter.', 'bright .3, warm .4, low'),
   trunk1: L('specs', 'Well, would you look at that. Her old steamer trunk’s come open! She brought something home from everywhere she ever went. I’m afraid some of it has been brooding.', 'bright .3, bright .3, warm .4, sly'),
-  trunk2: L('specs', 'Each of those souvenirs is a whole place, if you lean in far enough. Do lean in, dear. But hold on to your thread. I’d like you to come back.', 'warm .4, sly .3, low .4, soft'),
+  trunk2: L('specs', 'It never packs itself the same way twice. Sew on whatever you find in there, but don’t get attached. Trimmings never survive the journey home. You will, though, dear. Hold on to your thread.', 'sly .4, warm .3, low .5, soft .3, warm'),
   // --- Old Flatiron
   iron1: L('iron', 'Hm. Blunt. That’s blunt as well. What have you been doing, asking them nicely? Bring me wax and buttons. I’ll give you an edge.', 'low .4, plain .3, plain .3, loud .4, plain .2, low'),
   iron2: L('iron', 'Edge is holding. Good. Don’t go hitting pots with it. Hit what’s in the pots.', 'plain .2, low .4, plain .3, sly'),
@@ -207,7 +207,7 @@ export const SCENES: Record<string, { music: string; cards: Card[] }> = {
       { art: 'duet', lines: ['intro2'], from: [560, 430, 1.3], to: [860, 470, 1.06], weather: 'dust', open: 'fade', cues: [['stitch', 20], ['treadle', 40]] },
       { art: 'duet', lines: ['intro3'], from: [1010, 420, 1.75], to: [1020, 410, 1.95], weather: 'dust', open: 'cut', lead: 20, tail: 50 },
       { art: 'leaving', lines: ['intro4'], from: [800, 460, 1.06], to: [800, 500, 1.32], weather: 'snow', open: 'fade', tail: 80, cues: [['wind', 0], ['door', -112]] },
-      { art: 'letter', lines: ['intro5', 'intro6'], from: [780, 400, 1.6], to: [810, 440, 1.02], weather: 'dust', open: 'fade', cues: [['music:letter', 0], ['paper', 20]] },
+      { art: 'letter', lines: ['intro5', 'intro6'], from: [780, 400, 1.6], to: [810, 440, 1.02], weather: 'dust', open: 'fade', cues: [['music:letter', 0], ['page', 20]] },
       { art: 'waiting', lines: ['intro7'], from: [520, 450, 1.25], to: [860, 460, 1.04], open: 'fade', lead: 60, weather: 'dust', cues: [['clock', 10]] },
       { art: 'waiting', lines: ['intro8'], from: [1010, 440, 1.7], to: [1010, 420, 2.15], open: 'cut', lead: 30, tail: 40, cues: [['music:dread', 0], ['spark', 14], ['treadle', 'intro8']] },
       { art: 'shroud', lines: ['intro9'], from: [780, 560, 1.5], to: [820, 440, 1], weather: 'snow', open: 'cut', tail: 60, cues: [['needle', 0], ['stitch', 24], ['stitch', 150], ['stitch', 280], ['thunder', -70]] },
@@ -225,7 +225,7 @@ export const SCENES: Record<string, { music: string; cards: Card[] }> = {
     cards: [
       { art: 'king', lines: ['silver1'], from: [800, 420, 1], to: [800, 520, 1.15], weather: 'dust', open: 'fade', cues: [['music:letter', 0]] },
       { art: 'king', lines: ['silver2'], from: [800, 600, 1.7], to: [800, 590, 1.9], weather: 'dust', open: 'cut', lead: 24, tail: 60 },
-      { art: 'letter', lines: ['silver3'], from: [800, 520, 1.6], to: [800, 430, 1.05], weather: 'dust', open: 'fade', cues: [['paper', 10], ['music:hope', 0]] },
+      { art: 'letter', lines: ['silver3'], from: [800, 520, 1.6], to: [800, 430, 1.05], weather: 'dust', open: 'fade', cues: [['page', 10], ['music:hope', 0]] },
     ],
   },
   door: {
@@ -248,7 +248,7 @@ export const SCENES: Record<string, { music: string; cards: Card[] }> = {
   truth: {
     music: 'ending',
     cards: [
-      { art: 'silver', lines: ['true1'], from: [800, 640, 1.35], to: [800, 390, 0.98], weather: 'dust', open: 'fade', cues: [['music:letter', 0], ['paper', 'true1']] },
+      { art: 'silver', lines: ['true1'], from: [800, 640, 1.35], to: [800, 390, 0.98], weather: 'dust', open: 'fade', cues: [['music:letter', 0], ['page', 'true1']] },
       { art: 'quiet', lines: ['true2'], from: [800, 460, 1], to: [820, 470, 1.25], weather: 'dust', open: 'fade' },
       { art: 'quiet', lines: ['true3'], from: [860, 440, 1.8], to: [860, 430, 2.1], weather: 'dust', open: 'cut', lead: 40, tail: 80 },
       { art: 'key', lines: ['true4'], from: [800, 420, 1], to: [1010, 500, 1.6], weather: 'dust', open: 'fade', tail: 70, cues: [['music:ending', 0], ['door', -90]] },
@@ -294,6 +294,7 @@ export const TALK: { npc: string; when: (has: (flag: string) => boolean, loop: n
   { npc: 'specs', when: () => true, lines: ['specs1', 'specs2'] },
   { npc: 'specs', when: (_h, loop) => loop > 0, lines: ['specs9'] },
   { npc: 'specs', when: (h) => h('boss:baron'), lines: ['specs3'] },
+  { npc: 'specs', when: (h) => h('boss:baron') && !h('boss:mangle') && !h('boss:kettle') && !h('trunk:done'), lines: ['specs3', 'trunk1', 'trunk2'] },
   { npc: 'specs', when: (h) => h('boss:mangle') !== h('boss:kettle'), lines: ['specs4'] },
   { npc: 'specs', when: (h) => h('boss:mangle') && h('boss:kettle'), lines: ['specs5'] },
   { npc: 'specs', when: (h) => h('boss:jack'), lines: ['specs6', 'specs7'] },

@@ -1,4 +1,5 @@
 import { Btn, type PlayerInput } from '../sim/types.ts';
+import { SQUASH, steer } from './iso.ts';
 
 export type Device = 'keys' | 'keys2' | `pad${0 | 1 | 2 | 3}`;
 
@@ -25,14 +26,14 @@ type Named = 'move' | 'attack' | 'heavy' | 'dodge' | 'parry' | 'heal' | 'item' |
 export const CONTROLS: Record<Named, { does: string; keys: string; keys2: string; pad: string }> = {
   move: { does: 'Move', keys: 'W A S D', keys2: 'Arrows', pad: 'Left stick' },
   attack: { does: 'Attack', keys: 'Click or J', keys2: 'Num 1', pad: 'X' },
-  heavy: { does: 'Heavy attack', keys: 'Right click or K', keys2: 'Num 2', pad: 'Y' },
-  dodge: { does: 'Roll', keys: 'Space', keys2: 'Num 0', pad: 'A' },
+  heavy: { does: 'Heavy attack (hold to wind it up)', keys: 'Right click or K', keys2: 'Num 2', pad: 'Y' },
+  dodge: { does: 'Roll (keep holding to sprint)', keys: 'Space', keys2: 'Num 0', pad: 'A' },
   parry: { does: 'Parry anything pink', keys: 'Q', keys2: 'Num 3', pad: 'RB' },
   heal: { does: 'Drink oil', keys: 'R', keys2: 'Num 4', pad: 'B' },
   special: { does: 'Special', keys: 'F', keys2: 'Num 6', pad: 'RT' },
   item: { does: 'Use item', keys: 'G', keys2: 'Num 7', pad: 'D-pad up' },
   interact: { does: 'Rest, talk, open, help a friend', keys: 'E', keys2: 'Num 5', pad: 'LT' },
-  thread: { does: 'Pull thread (both players)', keys: 'Shift', keys2: 'Num .', pad: 'LB' },
+  thread: { does: 'Thread: pull tight with a friend, or throw it with Attack', keys: 'Shift', keys2: 'Num .', pad: 'LB' },
   kit: { does: 'Kit', keys: 'Tab', keys2: 'Num 9', pad: 'View' },
   pause: { does: 'Pause and settings', keys: 'Esc', keys2: 'Esc', pad: 'Menu' },
 };
@@ -78,14 +79,24 @@ const bits = (map: Record<string, number>) => Object.entries(map).reduce((b, [k,
 
 export const pads = () => [...navigator.getGamepads()].filter((p): p is Gamepad => !!p?.connected && p.index < 4);
 
-/** Read a device. `origin` is where that player stands on screen, for mouse aim. */
-export function read(device: Device, origin: { x: number; y: number }, squash: number): Raw {
+/** Read a device, in floor directions. `origin` is where that player stands on screen, for mouse aim. */
+export function read(device: Device, origin: { x: number; y: number }): Raw {
+  const raw = readScreen(device, origin);
+  const [mx, my] = steer(raw.mx, raw.my);
+  const [ax, ay] = steer(raw.ax, raw.ay);
+  // The server clips each axis on its own, which would bend a diagonal.
+  const over = Math.max(1, Math.abs(mx), Math.abs(my));
+  return { mx: mx / over, my: my / over, ax, ay, buttons: raw.buttons };
+}
+
+/** The same, still as the hand made it: up is up the screen. */
+function readScreen(device: Device, origin: { x: number; y: number }): Raw {
   if (device === 'keys') {
     let buttons = bits(KEYS);
     if (held('Mouse0')) buttons |= Btn.Attack;
     if (held('Mouse2')) buttons |= Btn.Heavy;
     const dx = mouse.x - origin.x;
-    const dy = (mouse.y - origin.y) / squash;
+    const dy = (mouse.y - origin.y) / SQUASH;
     const l = Math.hypot(dx, dy);
     const aim = mouse.seen && l > 8;
     return { mx: axis('KeyA', 'KeyD'), my: axis('KeyW', 'KeyS'), ax: aim ? dx / l : 0, ay: aim ? dy / l : 0, buttons };

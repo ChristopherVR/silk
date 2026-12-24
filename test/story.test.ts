@@ -94,7 +94,7 @@ test('finding the silver thread first gives the other ending', () => {
 
 test('every zone has a way in and every boss a zone', () => {
   const reached = new Set(['box']);
-  for (let i = 0; i < 5; i++) for (const id of [...reached]) ZONES[id]!.exits.forEach((e) => reached.add(e.to));
+  for (let i = 0; i < 5; i++) for (const id of [...reached]) ZONES[id]!.exits.forEach((e) => e.to !== 'trunk' && reached.add(e.to));
   expect([...reached].sort()).toEqual(Object.keys(ZONES).sort());
 });
 

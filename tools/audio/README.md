@@ -1,4 +1,4 @@
-# Voices and music
+# Voices, music and effects
 
 Everything in `public/audio` is made by these scripts, so the game itself needs none of them.
 
@@ -12,6 +12,8 @@ One folder, kept outside the repository, holding:
 | `gm.sf2` | FluidR3 GM soundfont | MIT |
 
 Plus Python with `kokoro-onnx`, `praat-parselmouth`, `scipy`, `tinysoundfont`, `soundfile` and `numpy`, and `ffmpeg` on the path.
+
+Music and effects need only `gm.sf2`, which is also `FluidR3_GM.sf2` in Debian's and Ubuntu's `fluid-soundfont-gm` package. If `pyaudio` will not build, `pip install --no-deps tinysoundfont`: it is only for live playback.
 
 ## Voices
 
@@ -39,4 +41,14 @@ The moods are the `MOODS` table. `--try id ...` records to `<kit>/try` without t
 
 Songs are chord charts and tunes in Strudel mini-notation (`songs.ts`); `band.ts` turns charts into stride piano, hot-club guitars, walking bass, waltzes and made-up solos. The export refuses sections whose parts differ in length and notes off the keyboard.
 
+A song may have a hot layer, `heat`: more of the band, over exactly the same bars, recorded to `<song>.heat.opus`. The game starts both files together and fades the second in when enemies wake or a boss changes phase. `hot()` arranges one from the song's charts. Add the id to `HOT` in `src/client/score.ts`.
+
 [Strudel](https://strudel.cc) is AGPL-3.0-or-later. It is a composing tool here and nothing else: it has its own `package.json`, no game code imports it, and only the finished recordings ship. Its sample packs have mixed licences and are not used.
+
+## Effects and ambience
+
+    python tools/audio/effects.py <kit>              everything
+    python tools/audio/effects.py <kit> fx           the effects
+    python tools/audio/effects.py <kit> air [place]  the ambience of each place
+
+The effects are recipes for noise, wood, tin, springs and whistles, plus a few real instruments. They go into one file, `fx.opus`, with an index in `src/client/fx.gen.ts`; commit both. `src/client/foley.ts` finds most of them by name: `boss_<kind>`, `mob_<kind>`, `tell_<pose>`, and game events by the event's own name.

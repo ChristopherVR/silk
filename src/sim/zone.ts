@@ -1,6 +1,7 @@
 import { clamp, dist } from './math.ts';
 import type { CharmId, ItemId, WeaponId } from './items.ts';
 import type { BossKind, MobKind } from './types.ts';
+import { chart } from './voyage.ts';
 
 export type Shape =
   | { kind: 'rect'; x0: number; y0: number; x1: number; y1: number }
@@ -23,7 +24,8 @@ export interface Loot {
   wax?: number;
   buttons?: number;
 }
-export type Theme = 'box' | 'drawer' | 'laundry' | 'pantry' | 'attic' | 'machine' | 'jar' | 'floor';
+export type Theme = 'box' | 'drawer' | 'laundry' | 'pantry' | 'attic' | 'machine' | 'jar' | 'floor'
+  | 'globe' | 'spice' | 'reef' | 'jungle' | 'moon';
 
 export interface Zone {
   id: string;
@@ -41,7 +43,7 @@ export interface Zone {
   switches: { kind: 'lever' | 'crack'; x: number; y: number; sets: string }[];
   /** `guard`: will not open while anything nearby is alive. */
   chests: { id: string; x: number; y: number; guard?: boolean; loot: Loot }[];
-  exits: { x: number; y: number; to: string; lamp?: string; needs?: string[]; label: string; locked?: string }[];
+  exits: { x: number; y: number; to: string; lamp?: string; needs?: string[]; label: string; locked?: string; art?: string }[];
   npcs: { id: string; x: number; y: number }[];
 }
 
@@ -58,13 +60,15 @@ const list: Zone[] = [
     id: 'box', name: 'The Sewing Box', theme: 'box',
     floor: [rect(-660, -420, 660, 460), rect(-110, -640, 110, -330)],
     props: [...prop('spool', 58, [-420, 360], [440, 350]), ...prop('button', 60, [-250, -330]), ...prop('cushion', 62, [260, -320])],
-    arenas: [], lamps: [{ id: 'box', x: 0, y: 60 }], mobs: [], switches: [],
+    arenas: [], lamps: [{ id: 'box', x: 0, y: 60 }], mobs: mob('dummy', [150, 340]), switches: [],
     chests: [],
     exits: [
       { x: -600, y: 180, to: 'drawer', label: 'The Haberdashery Drawer' },
       { x: -600, y: -190, to: 'laundry', needs: ['boss:baron'], label: 'The Washing Line', locked: 'Tied shut. The Baron keeps the scissors.' },
       { x: 600, y: -190, to: 'pantry', needs: ['boss:baron'], label: 'The Pantry', locked: 'Tied shut. The Baron keeps the scissors.' },
       { x: 600, y: 180, to: 'attic', needs: ['boss:mangle', 'boss:kettle'], label: 'The Attic', locked: 'The hatch wants two colours: blue and gold.' },
+      // Not a zone: the trunk lays out a new voyage each time it is opened.
+      { x: -80, y: 385, to: 'trunk', art: 'trunk', needs: ['boss:baron'], label: 'The Steamer Trunk', locked: 'A steamer trunk, strapped shut. The Baron keeps the scissors.' },
       { x: 0, y: -590, to: 'machine', needs: THREADS, label: 'The Machine', locked: 'Four threads open this door: red, blue, gold and green.' },
     ],
     npcs: [{ id: 'specs', x: -170, y: -70 }, { id: 'iron', x: 330, y: 60 }, { id: 'penny', x: -330, y: 90 }],
@@ -193,6 +197,19 @@ const list: Zone[] = [
 ];
 
 export const ZONES: Record<string, Zone> = Object.fromEntries(list.map((z) => [z.id, z]));
+
+const charted = new Map<string, Zone>();
+/** Any zone by id: the house, or a stop on a voyage, which is laid out the first time it is asked for. */
+export function zoneById(id: string): Zone | undefined {
+  const known = ZONES[id] ?? charted.get(id);
+  if (known) return known;
+  const made = chart(id);
+  if (!made) return undefined;
+  // A server hosts many voyages; remember the recent ones.
+  if (charted.size > 60) charted.delete(charted.keys().next().value!);
+  charted.set(id, made);
+  return made;
+}
 export const LAMPS = list.flatMap((z) => z.lamps.map((l) => ({ ...l, zone: z.id })));
 export const lampAt = (id: string) => LAMPS.find((l) => l.id === id) ?? LAMPS[0]!;
 

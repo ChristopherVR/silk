@@ -12,7 +12,8 @@ import { BOSSES } from '../src/sim/enemies/bosses.ts';
 import { MOBS } from '../src/sim/enemies/mobs.ts';
 import { SCENES } from '../src/sim/story.ts';
 import type { BossKind, MobKind, ShotKind } from '../src/sim/types.ts';
-import { ZONES, openMask } from '../src/sim/zone.ts';
+import { PLACES } from '../src/sim/voyage.ts';
+import { openMask, zoneById } from '../src/sim/zone.ts';
 
 await document.fonts.load('44px Ranchers');
 const [show, arg] = (new URLSearchParams(location.search).get('show') ?? 'bosses').split(':');
@@ -44,17 +45,20 @@ function grid(cells: { name: string; draw: (c: Ctx) => void }[], w: number, h: n
 }
 
 const bosses = Object.keys(BOSSES) as BossKind[];
-if (show === 'bosses') grid(bosses.flatMap((b) => (['stalk', 'sweep_w', 'cast_a', 'stagger'] as BossAnim[]).map((a, i) => ({ name: `${b} ${a}`, draw: (c: Ctx) => drawBoss(c, b, a, 1, a === 'cast_a' ? BOSSES[b].phases.length + 1 : 1, i === 1) }))), 400, 330, 190, 300, 0.66);
+// `bosses:tusk+lune` draws only those.
+const some = <T extends string>(all: T[]) => all.filter((k) => !arg || arg.split(' ').includes(k));
+if (show === 'bosses') grid(some(bosses).flatMap((b) => (['stalk', 'sweep_w', 'cast_a', 'stagger'] as BossAnim[]).map((a, i) => ({ name: `${b} ${a}`, draw: (c: Ctx) => drawBoss(c, b, a, 1, a === 'cast_a' ? BOSSES[b].phases.length + 1 : 1, i === 1) }))), 400, 330, 190, 300, 0.66);
 if (show === 'poses') grid((Object.keys(BOSS_FRAMES) as BossAnim[]).map((a) => ({ name: a, draw: (c) => drawBoss(c, (arg ?? 'baron') as BossKind, a, Math.min(1, BOSS_FRAMES[a] - 1), 2, false) })), 266, 220, 126, 195, 0.44);
-if (show === 'mobs') grid((Object.keys(MOBS) as MobKind[]).flatMap((m) => (Object.keys(MOB_FRAMES) as MobAnim[]).map((a) => ({ name: `${m} ${a}`, draw: (c: Ctx) => drawMob(c, m, a, 1) }))), 228, 210, 100, 185, 1.3);
+if (show === 'mobs') grid(some(Object.keys(MOBS) as MobKind[]).flatMap((m) => (Object.keys(MOB_FRAMES) as MobAnim[]).map((a) => ({ name: `${m} ${a}`, draw: (c: Ctx) => drawMob(c, m, a, 1) }))), 228, 210, 100, 185, 1.3);
 if (show === 'heroes') grid(HERO_IDS.flatMap((h, s) => (Object.keys(HERO_FRAMES) as HeroAnim[]).map((a) => ({ name: `${h} ${a}`, draw: (c: Ctx) => drawHero(c, h, s, a, Math.min(2, HERO_FRAMES[a] - 1), false, HEROES[h].start) }))), 200, 190, 85, 165, 1);
+if (show === 'moves') grid((['rise', 'spin', 'cast'] as HeroAnim[]).flatMap((a) => HERO_IDS.slice(0, 2).flatMap((h, s) => Array.from({ length: HERO_FRAMES[a] }, (_, i) => ({ name: `${h} ${a} ${i}`, draw: (c: Ctx) => drawHero(c, h, s, a, i, false, HEROES[h].start) })))), 228, 230, 100, 200, 1);
 if (show === 'weapons') grid(WEAPON_IDS.map((w, i) => ({ name: w, draw: (c) => drawHero(c, HERO_IDS[i % 4]!, i % 4, 'attack0', 3, false, w) })), 266, 220, 90, 190, 1.1);
 if (show === 'props') {
-  grid(['spool', 'button', 'cushion', 'soap', 'basket', 'tin', 'bottle', 'cup', 'blocks', 'drum', 'gear', 'spring', 'candle', 'lamp', 'unlit', 'grave', 'lever', 'chest', 'crack', 'exit', 'specs', 'iron', 'penny'].flatMap((k) => (['lever', 'chest', 'exit'].includes(k) ? [0, 1] : [0]).map((i) => ({ name: `${k} ${i}`, draw: (c: Ctx) => drawProp(c, k, i) }))), 200, 200, 100, 180, 0.95);
-  grid((['pin', 'needle', 'button', 'bubble', 'lid', 'ball', 'card', 'shot', 'dust', 'spark', 'bomb'] as ShotKind[]).map((k) => ({ name: k, draw: (c) => drawShot(c, k, false, 1) })), 200, 110, 100, 60, 1);
+  grid(['spool', 'button', 'cushion', 'soap', 'basket', 'tin', 'bottle', 'cup', 'blocks', 'drum', 'gear', 'spring', 'candle', 'lamp', 'unlit', 'grave', 'lever', 'chest', 'crack', 'exit', 'specs', 'iron', 'penny', 'trunk', ...Object.values(PLACES).flatMap((p) => p.props)].flatMap((k) => (['lever', 'chest', 'exit', 'trunk'].includes(k) ? [0, 1] : [0]).map((i) => ({ name: `${k} ${i}`, draw: (c: Ctx) => drawProp(c, k, i) }))), 200, 200, 100, 180, 0.95);
+  grid((['pin', 'needle', 'button', 'bubble', 'lid', 'ball', 'card', 'shot', 'dust', 'spark', 'bomb', 'ice', 'seed', 'ink', 'star'] as ShotKind[]).map((k) => ({ name: k, draw: (c) => drawShot(c, k, false, 1) })), 200, 110, 100, 60, 1);
 }
 if (show === 'ground') {
-  const z = ZONES[arg ?? 'box']!;
+  const z = zoneById(arg ?? 'box')!;
   const b = groundBox(z);
   const k = Math.min(1600 / (b.r - b.l), 1500 / (b.b - b.t));
   const canvas = document.createElement('canvas');
