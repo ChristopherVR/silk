@@ -361,10 +361,13 @@ async function pads(): Promise<void> {
   await page.waitForFunction(() => (window as any).silk.view());
   await page.waitForTimeout(300);
   await expect('the first press of A starts the game without rolling', page.evaluate(() => (window as any).silk.view().players[0].state === 'free'));
+  /** How far right of the middle the first player is on screen, in floor units. */
+  const across = () => page.evaluate(() => (({ x, y }) => (x - y) * Math.SQRT1_2)((window as any).silk.view().players[0]));
+  const before = await across();
   await page.evaluate(() => void ((window as any).pads[0].axes[0] = 1));
   await page.waitForTimeout(500);
   await page.evaluate(() => void ((window as any).pads[0].axes[0] = 0));
-  await expect('the stick walks', page.evaluate(() => (window as any).silk.view().players[0].x > 20));
+  await expect('the stick walks to the right', across().then((x) => x - before > 25));
   await tap(1, 0);
   await page.waitForSelector('.veil .hero');
   await tap(0, 15);
