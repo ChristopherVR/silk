@@ -98,8 +98,9 @@ input::placeholder { color: #75614f; }
 .kit { display: flex; gap: 12px; margin-top: 6px; font-size: 16px; white-space: nowrap; }
 .kit .special { margin-left: auto; color: #ffa3c6; }
 .boss { position: absolute; left: 50%; bottom: 30px; translate: -50% 0; width: min(760px, 76vw); text-align: center; }
-.boss.mini { width: min(480px, 60vw); }
+.boss.mini { width: min(560px, 60vw); }
 .boss span { font: 29px Limelight, serif; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; }
+.boss.mini { white-space: nowrap; }
 .boss small { font-size: 18px; margin-left: 12px; color: var(--mustard); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
 .boss .bar { height: 18px; border: 3px solid var(--ink); } .boss .bar.thin { height: 11px; }
 .prompt, .call { position: absolute; left: 50%; translate: -50% 0; padding: 8px 18px; font-size: 21px; text-align: center; background: rgb(29 20 16 / .85); border-radius: 8px; }
