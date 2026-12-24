@@ -30,7 +30,7 @@ def plain(text):
 def main():
     asr = Path(sys.argv[1])
     folder = Path(sys.argv[2]) if len(sys.argv) > 2 else OUT
-    ear = sherpa_onnx.OfflineRecognizer.from_whisper(str(asr / 'small.en-encoder.int8.onnx'), str(asr / 'small.en-decoder.int8.onnx'), str(asr / 'small.en-tokens.txt'), num_threads=4)
+    ear = sherpa_onnx.OfflineRecognizer.from_whisper(str(asr / 'small.en-encoder.int8.onnx'), str(asr / 'small.en-decoder.int8.onnx'), str(asr / 'small.en-tokens.txt'), num_threads=2)
     rows = []
     for name, line in script().items():
         path = next((p for p in (folder / f'{name}.wav', folder / f'{name}.opus') if p.exists()), None)
@@ -46,6 +46,7 @@ def main():
         miss = 1 - sum(m.size for m in match.get_matching_blocks()) / max(len(''.join(want)), len(''.join(got)), 1)
         f0 = parselmouth.Sound(wave.astype(np.float64), rate).to_pitch(0.01, 60, 600).selected_array['frequency']
         f0 = 12 * np.log2(f0[f0 > 0]) if (f0 > 0).any() else np.zeros(1)
+        print(name, end=' ', file=sys.stderr, flush=True)
         rows.append((miss, name, len(want) / (len(wave) / rate), np.percentile(f0, 90) - np.percentile(f0, 10), s.result.text.strip() if miss > 0.04 else ''))
     for miss, name, pace, moves, text in sorted(rows):
         print(f'{name:18} missed {miss:4.0%}  {pace:3.1f} words/s  moves {moves:4.1f} st  {text}')
