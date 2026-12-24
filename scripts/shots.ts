@@ -133,7 +133,7 @@ async function voyages(only: string[]): Promise<void> {
     const id = `${PLACES[place].letter}~shots`;
     const z = zoneById(id)!;
     await a.evaluate(async (id) => (await import('/src/sim/world.ts' as string)).embark((window as any).silk.session().debugWorld, id), id);
-    await a.waitForTimeout(1500);
+    await a.waitForTimeout(3500);
     await shot(a, `voyage-${place}-0`);
     const m = z.mobs[0]!;
     await cheat(a, `w.players.forEach((p, i) => Object.assign(p, { x: ${m.x} + i * 90 - 45, y: ${m.y} + 150, iframes: 600 }));`);
