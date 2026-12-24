@@ -16,7 +16,7 @@ import { LAMPS, ZONES } from '../src/sim/zone.ts';
 const out = join(import.meta.dirname, '../shots');
 mkdirSync(out, { recursive: true });
 const URL_ = process.env.SILK_URL ?? `http://localhost:${pkg.config.webPort}`;
-const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+const browser = await chromium.launch({ channel: 'chrome', args: [...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
 const errors: string[] = [];
 const wants = process.argv.slice(2);
 
@@ -28,7 +28,7 @@ async function open(save?: Campaign, url = URL_): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
   page.setDefaultTimeout(10_000);
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
-  page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && errors.push(m.text()));
+  page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GL Driver Message') && errors.push(m.text()));
   if (save) await page.addInitScript(([s, t]) => {
     localStorage.setItem('silk:story', s!);
     localStorage.setItem('silk:tips', t!);
@@ -180,11 +180,11 @@ const hold = async (p: Page, key: string, ms: number) => {
   await p.waitForTimeout(ms);
   await p.keyboard.up(key);
 };
-/** Steer with the arrow of whichever way is furthest off. */
+/** Steer with the key of whichever way is furthest off on screen, where the floor lies turned an eighth. */
 async function walk(p: Page, x: number, y: number): Promise<void> {
   for (let i = 0; i < 40; i++) {
     const q = (await state(p)).players[0];
-    const [dx, dy] = [x - q.x, y - q.y];
+    const [dx, dy] = [(x - q.x - y + q.y) * Math.SQRT1_2, (x - q.x + y - q.y) * Math.SQRT1_2];
     if (Math.hypot(dx, dy) < 30) return;
     const far = Math.max(Math.abs(dx), Math.abs(dy));
     await hold(p, Math.abs(dy) >= Math.abs(dx) ? (dy > 0 ? 's' : 'w') : dx > 0 ? 'd' : 'a', Math.max(40, far * 2.6));

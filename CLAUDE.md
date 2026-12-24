@@ -1,6 +1,6 @@
 # Silk
 
-Co-op top-down action RPG in the browser. 1930s rubber-hose cartoon look, soulslike bosses, 1-4 players online and/or on one couch. Vision and roadmap: `docs/design.md`.
+Co-op action RPG in the browser, seen from a low, turned camera (2.5D). 1930s rubber-hose cartoon look, soulslike bosses, 1-4 players online and/or on one couch. Vision and roadmap: `docs/design.md`.
 
 ## Commands
 
@@ -23,6 +23,8 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 | `src/net` | Message types and validation, and `Room` (one party's game, transport-agnostic). |
 | `src/server` | Room registry, WebSockets, static files. |
 | `src/client` | Input, prediction, rendering, HUD, menus, sound. |
+| `src/client/iso.ts` | The camera: how floor x and y land on the page, and back. |
+| `src/client/light.ts` | Room light: ambient colour, lamps, spots and beams. |
 | `src/client/art` | Everything drawn, as code. |
 | `tools/audio` | Makes the voices and music in `public/audio`. Needs a kit that is not in the repository; see its README. |
 
@@ -37,11 +39,15 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 - Loot is never competitive: every player gets the full reward.
 - Any attack that needs two players must have an answer for one.
 
+## The camera
+
+The sim is flat and square-on; only the client turns it. On screen north (-y) runs up and right, west (-x) up and left, and the floor is squashed by `SQUASH`. Never draw at `x, y`: use `px(x, y)` and `py(x, y)` from `iso.ts`, sort by `x + y`, and judge left, right, front and back by `px(dx, dy)` and `py(dx, dy)`. Controls are turned the other way in `input.ts`, so everything past `read()` is in floor directions. Things that must stay bright in a dark room go in `air` or `sparks`; things the room lights go in `floor`, `things` or `front`.
+
 ## Adding things
 
 - **Boss**: an entry in `BOSSES` built from the move kit in `enemies/boss.ts`, an arena in `zone.ts`, a rig in `art/bodies.ts`, `<id>_intro/_phase2/_win/_end` lines in `story.ts`, a song. Poses are shared, so a new move usually needs no new drawing. Pink attacks are always parryable.
 - **Enemy**: `MOBS` in `enemies/mobs.ts`, a drawing in `art/mobs.ts`, places in `zone.ts`.
-- **Zone**: `zone.ts` and a painting in `art/ground.ts`. `test/zones.test.ts` walks it to prove everything can be reached.
+- **Zone**: `zone.ts`, a painting in `art/ground.ts`, its light and air in `MOODS` there, and a back wall in `art/walls.ts`. Walls stand on north and west edges and shorten themselves in front of other floor, so leave about 250 units clear behind a room to get a tall one. `test/zones.test.ts` walks it to prove everything can be reached.
 - **Words**: `story.ts` only, then re-run `tools/audio/voices.py`. Scenes are timed by the recordings.
 - **Scene**: cards in `SCENES`, plates in `art/cards.ts`.
 - **Hand-drawn art**: `registerCel(key, …)` in `art/cels.ts` replaces a code-drawn frame with a texture.

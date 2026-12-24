@@ -15,6 +15,10 @@ The Seamstress leaves a letter and does not come back. Her Machine, waiting, sta
 
 The prologue, a card for each thread, and both endings are narrated storybook plates. Auntie Specs says something new at each step.
 
+## The look of play
+
+The camera sits low and turned an eighth, so every room is a diamond with a back wall and a drop in front: a toy theatre seen from the good seats. Walls belong to the place (quilted satin, drawer wood, washing on a fence, pantry shelves), and bosses dress their own arena. Rooms are dim and lit by what is in them: lamps, doors, candles, fire, shots and hits. The lamp you light is the brightest thing in the room. A boss's entrance and each change of phase dims the house, puts a spot on them and brings the bars in; players can still move throughout. Danger is never hidden: walls shorten in front of floor, tall things thin when you step behind them, and ambient light stays above half.
+
 ## The house
 
 | Zone | Boss | Mini-boss | Opens |

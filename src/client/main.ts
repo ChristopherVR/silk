@@ -5,7 +5,6 @@ import { HEROES, HERO_IDS } from '../sim/data.ts';
 import { BOSSES } from '../sim/enemies/bosses.ts';
 import { LINES, NAMES, SCENES, sceneAt, talkFor } from '../sim/story.ts';
 import { DT, type BossKind, type HeroId } from '../sim/types.ts';
-import { SQUASH } from './art/ground.ts';
 import { audioState, playEvent, setTrack, startAudio, toggleMute } from './audio.ts';
 import { Hud } from './hud.ts';
 import { NEUTRAL, endInputTick, joiners, padNav, pads, read, setMenus, startInput, type Device } from './input.ts';
@@ -236,7 +235,7 @@ function tick(s: Session): void {
   }
   s.step((l) => {
     if (panels.owner === l.pid || (talk && owner === l.device) || (paused && !s.online)) return NEUTRAL;
-    const i = read(l.device, l.now ? renderer.toScreen(l.now.x, l.now.y) : { x: 0, y: 0 }, SQUASH);
+    const i = read(l.device, l.now ? renderer.toScreen(l.now.x, l.now.y) : { x: 0, y: 0 });
     if (!sticky.has(l.device)) return i;
     if (!i.buttons) sticky.delete(l.device);
     return { ...i, buttons: 0 };
