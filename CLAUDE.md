@@ -42,8 +42,8 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 - **Boss**: an entry in `BOSSES` built from the move kit in `enemies/boss.ts`, an arena in `zone.ts`, a rig in `art/bodies.ts`, `<id>_intro/_phase2/_win/_end` lines in `story.ts`, a song. Poses are shared, so a new move usually needs no new drawing. Pink attacks are always parryable.
 - **Enemy**: `MOBS` in `enemies/mobs.ts`, a drawing in `art/mobs.ts`, places in `zone.ts`.
 - **Zone**: `zone.ts` and a painting in `art/ground.ts`. `test/zones.test.ts` walks it to prove everything can be reached.
-- **Words**: `story.ts` only, then re-run `tools/audio/voices.py`. Scenes are timed by the recordings.
-- **Scene**: cards in `SCENES`, plates in `art/cards.ts`.
+- **Words**: `story.ts` only, with a direction for each sentence (`how`), then re-run `tools/audio/voices.py`. Scenes are timed by the recordings.
+- **Scene**: shots in `SCENES` (camera `from`/`to`, how it opens, weather, sound cues), plates in `art/cards.ts` painted as sheets at different depths, put on screen by `stage.ts`.
 - **Hand-drawn art**: `registerCel(key, …)` in `art/cels.ts` replaces a code-drawn frame with a texture.
 - **Balance**: `pnpm vitest run test/balance.test.ts --disable-console-intercept` prints every boss's win rates by skill, party and difficulty.
 

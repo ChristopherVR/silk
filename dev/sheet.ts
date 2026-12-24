@@ -1,7 +1,7 @@
 import '@fontsource/ranchers';
 import '@fontsource/limelight';
 import { drawBoss, BOSS_FRAMES, type BossAnim } from '../src/client/art/boss.ts';
-import { drawCard } from '../src/client/art/cards.ts';
+import { drawPlate } from '../src/client/art/cards.ts';
 import { drawGround, groundBox } from '../src/client/art/ground.ts';
 import { HERO_FRAMES, drawHero, type HeroAnim } from '../src/client/art/hero.ts';
 import type { Ctx } from '../src/client/art/ink.ts';
@@ -66,5 +66,5 @@ if (show === 'ground') {
   drawGround(c, z, openMask(z, z.switches.map((s) => s.sets)));
   document.body.append(canvas);
 }
-if (show === 'cards') grid(Object.entries(SCENES).flatMap(([id, s]) => s.cards.map((card, i) => ({ name: `${id} ${i}`, draw: (c: Ctx) => drawCard(c, card, 0) }))), 400, 225, 0, 0, 0.25);
+if (show === 'cards') grid(Object.entries(SCENES).flatMap(([id, s]) => s.cards.map((card, i) => ({ name: `${id} ${i}`, draw: (c: Ctx) => drawPlate(c, card) }))), 400, 225, 0, 0, 0.25);
 document.title = 'ready';

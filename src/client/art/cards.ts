@@ -1,11 +1,42 @@
+import type { Graphics } from 'pixi.js';
 import type { Card, CardArt } from '../../sim/story.ts';
 import { drawBoss } from './boss.ts';
 import { drawHero } from './hero.ts';
-import { INK, blob, blobPath, gouache, hose, line, pen, round, star, type Ctx, type Pt } from './ink.ts';
+import { INK, blob, blobPath, gouache, hose, line, pen, pieEye, round, star, type Ctx, type Pt } from './ink.ts';
 import { drawProp } from './props.ts';
 
-/** Storybook plates, 1600 x 900. `i` is the drawing number, so held shots still breathe. */
+/**
+ * Storybook plates, 1600 x 900, painted as sheets of glass one behind another. The stage slides
+ * a camera past them, so near things move more than far ones: the multiplane trick of the era.
+ */
 export const CARD = { w: 1600, h: 900 };
+/** Every sheet is painted this far past the frame, so the camera can wander. */
+export const BLEED = { l: -260, t: -150, r: 1860, b: 1050 };
+
+/** Where a shot has got to. */
+export interface Beat {
+  /** Ticks since the shot opened. */
+  t: number;
+  /** 0..1 through the shot. */
+  p: number;
+  /** Ticks since its nth line began; negative before. */
+  since: (n: number) => number;
+}
+export interface Sheet {
+  /** 1 moves with the picture, less is further away, more is nearer. */
+  depth: number;
+  /** Drawings to cycle. 1 is a held painting. */
+  frames?: number;
+  /** Light rather than paint. */
+  add?: boolean;
+  draw?: (c: Ctx, i: number, r: () => number, card: Card) => void;
+  /** Drawn afresh each frame, for what has to happen on cue. */
+  live?: (g: Graphics, b: Beat, card: Card) => void;
+  /** Choose the drawing instead of cycling. */
+  pose?: (b: Beat) => number;
+  alpha?: (b: Beat) => number;
+  shift?: (b: Beat) => Pt;
+}
 
 const rect = (c: Ctx, x: number, y: number, w: number, h: number, q = 6) => () => {
   c.beginPath();
@@ -16,11 +47,11 @@ function sky(c: Ctx, top: string, bottom: string): void {
   g.addColorStop(0, top);
   g.addColorStop(1, bottom);
   c.fillStyle = g;
-  c.fillRect(0, 0, 1600, 900);
+  c.fillRect(BLEED.l, BLEED.t, 2120, 1200);
   // Brushwork.
   const r = pen(71);
-  for (let i = 0; i < 46; i++) {
-    const [x, y, w] = [r() * 1600, r() * 900, 160 + r() * 420];
+  for (let i = 0; i < 90; i++) {
+    const [x, y, w] = [r() * 2120 - 260, r() * 1200 - 150, 160 + r() * 420];
     c.globalAlpha = 0.03 + r() * 0.03;
     line(c, [[x - w, y], [x, y + r() * 40 - 20], [x + w, y + r() * 30 - 15]], 26 + r() * 70, i % 2 ? '#fff' : '#201018');
   }
@@ -42,44 +73,42 @@ function at(c: Ctx, x: number, y: number, k: number, draw: () => void): void {
 }
 function floorboards(c: Ctx, y: number, a: string, b: string): void {
   c.fillStyle = a;
-  c.fillRect(0, y, 1600, 900 - y);
-  for (let i = -9; i < 10; i++) line(c, [[800 + i * 95, y], [800 + i * 260, 900]], 6, b);
-  line(c, [[0, y], [1600, y]], 9);
+  c.fillRect(BLEED.l, y, 2120, BLEED.b - y);
+  for (let i = -13; i < 14; i++) line(c, [[800 + i * 95, y], [800 + i * 95 + (i * 165 * (BLEED.b - y)) / 240, BLEED.b]], 6, b);
+  line(c, [[BLEED.l, y], [BLEED.r, y]], 9);
 }
 function wallpaper(c: Ctx, base: string, stripe: string, motif: string): void {
   c.fillStyle = base;
-  c.fillRect(0, 0, 1600, 900);
-  for (let x = 0; x < 1600; x += 120) {
+  c.fillRect(BLEED.l, BLEED.t, 2120, 1200);
+  for (let x = -240; x < BLEED.r; x += 120) {
     c.fillStyle = stripe;
-    c.fillRect(x, 0, 60, 900);
+    c.fillRect(x, BLEED.t, 60, 1200);
     c.globalAlpha = 0.5;
-    for (let y = 60; y < 700; y += 120) star(c, x + 90, y + ((x / 120) % 2) * 60, 12, motif, 5);
+    for (let y = -60; y < 700; y += 120) star(c, x + 90, y + (Math.abs(x / 120) % 2) * 60, 12, motif, 5);
     c.globalAlpha = 1;
   }
 }
 
-function house(c: Ctx, lit: boolean, sewn: boolean, r: () => number): void {
-  const wall = sewn ? '#7a6a78' : '#c9a878';
+function house(c: Ctx, at: 'day' | 'night' | 'dark', r: () => number): void {
+  const lit = at !== 'dark';
+  const day = at === 'day';
+  const wall = day ? '#c9a878' : lit ? '#7d6a80' : '#5b5270';
   gouache(c, () => blobPath(c, [[560, 760], [530, 430], [610, 400], [1000, 380], [1070, 440], [1050, 760], [800, 772]]), wall, { line: 10, dx: -20, dy: -10 });
-  gouache(c, () => blobPath(c, [[480, 450], [660, 220], [720, 160], [900, 190], [1130, 420], [1120, 460], [800, 430], [500, 470]]), sewn ? '#4a3a52' : '#a9604f', { line: 11, dx: -16, dy: -16 });
-  gouache(c, rect(c, 930, 150, 70, 130), '#8a5a4a', { line: 9 });
+  gouache(c, () => blobPath(c, [[480, 450], [660, 220], [720, 160], [900, 190], [1130, 420], [1120, 460], [800, 430], [500, 470]]), day ? '#a9604f' : '#4d3a5a', { line: 11, dx: -16, dy: -16 });
+  gouache(c, rect(c, 930, 150, 70, 130), day ? '#8a5a4a' : '#4a3448', { line: 9 });
+  // Shingles, and in winter a thick quilt of snow.
+  for (let y = 0; y < 3; y++) for (let k = 0; k < 6; k++) line(c, [[620 + k * 80 - y * 26, 300 + y * 46], [645 + k * 80 - y * 24, 316 + y * 46], [670 + k * 80 - y * 22, 298 + y * 46]], 5, 'rgba(30,12,24,.35)');
+  if (!day) {
+    gouache(c, () => blobPath(c, [[560, 344], [660, 212], [722, 146], [906, 176], [1080, 350], [1020, 330], [960, 262], [880, 250], [820, 218], [740, 232], [690, 282], [630, 316]]), '#dfe6f8', { line: 8, shade: 0.14 });
+    gouache(c, () => blobPath(c, [[920, 156], [930, 130], [966, 120], [1004, 132], [1010, 158], [966, 164]]), '#dfe6f8', { line: 7, shade: 0.14 });
+  }
   for (const [x, y] of [[640, 520], [900, 510]] as const) {
     gouache(c, rect(c, x, y, 110, 110, 10), lit ? '#ffe08a' : '#3a3350', { line: 9, shade: 0.1 });
     line(c, [[x + 55, y], [x + 55, y + 110]], 8);
     line(c, [[x, y + 55], [x + 110, y + 55]], 8);
   }
-  gouache(c, () => blobPath(c, [[770, 764], [766, 640], [812, 604], [860, 640], [856, 764]]), '#5b7f86', { line: 9 });
+  gouache(c, () => blobPath(c, [[770, 764], [766, 640], [812, 604], [860, 640], [856, 764]]), day ? '#5b7f86' : '#3c5a62', { line: 9 });
   blob(c, round(842, 700, 7, 7, r), '#f2c230', { line: 4, shade: 0 });
-  if (sewn) {
-    // Great dark stitches over every opening.
-    for (const [x, y, w] of [[640, 520, 110], [900, 510, 110], [764, 630, 96]] as const) {
-      for (let k = 0; k < 5; k++) {
-        line(c, [[x - 18, y + k * 27], [x + w + 18, y + 20 + k * 27]], 11);
-        line(c, [[x - 18, y + k * 27], [x + w + 18, y + 20 + k * 27]], 4, '#d8432f');
-      }
-    }
-    for (let k = 0; k < 9; k++) line(c, [[500 + k * 72, 440 - Math.sin(k * 0.4) * 80], [530 + k * 72, 480 - Math.sin(k * 0.4) * 80]], 10, '#d8432f');
-  }
 }
 function letter(c: Ctx, torn: boolean, silver: boolean): void {
   c.save();
@@ -130,7 +159,16 @@ function seamstress(c: Ctx, front: boolean, r: () => number): void {
   hose(c, [80, 30], [140, 140], 20, 30, '#5b7f86');
   blob(c, round(0, -96, 72, 76, r, 0.01), '#f0cfa8', { line: 9 });
   gouache(c, () => blobPath(c, [[-80, -92], [-84, -160], [0, -196], [84, -160], [80, -92], [40, -140], [-40, -140]]), '#e6e2de', { line: 8 });
-  if (!front) blob(c, round(0, -110, 72, 74, r, 0.01), '#e6e2de', { line: 8, dx: -9, dy: -9 });
+  if (!front) {
+    // Grey hair, combed down to a bun with a pin through it.
+    blob(c, round(0, -110, 72, 74, r, 0.01), '#c4bcc2', { line: 8, dx: -9, dy: -9 });
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 2 + 0.3;
+      line(c, [[Math.cos(a) * 60, -108 + Math.sin(a) * 62], [Math.cos(a + 0.35) * 46, -110 + Math.sin(a + 0.35) * 46], [Math.cos(a + 0.6) * 30, -112 + Math.sin(a + 0.6) * 28]], 4, 'rgba(70,56,66,.4)');
+    }
+    blob(c, round(0, -134, 40, 27, r, 0.01), '#b3aab2', { line: 6, dx: -6, dy: -6 });
+    for (const q of [20, 10]) line(c, [[-q * 1.4, -128], [0, -134 - q * 0.9], [q * 1.4, -126]], 4, 'rgba(70,56,66,.6)');
+  }
   else {
     for (const x of [-27, 33]) {
       blob(c, round(x, -98, 27, 27, r, 0.01), '#e6f3f2', { line: 8, shade: 0 });
@@ -144,220 +182,789 @@ function seamstress(c: Ctx, front: boolean, r: () => number): void {
   star(c, 46, -176, 18, '#f2c230');
 }
 
-const DRAW: Record<CardArt, (c: Ctx, i: number, r: () => number, card: Card) => void> = {
-  house: (c, i, r) => {
-    sky(c, '#4f7f94', '#f0c98a');
-    blob(c, round(1280, 200, 86, 86, r, 0.01), '#fff0c0', { line: 8, shade: 0.06 });
-    gouache(c, () => blobPath(c, [[-80, 960], [-80, 740], [300, 660], [800, 730], [1300, 650], [1700, 740], [1700, 960]]), '#7f9a5a', { line: 10, dx: 0, dy: -20 });
-    line(c, [[300, 910], [620, 800], [810, 770]], 74, '#d9bd88');
-    house(c, true, false, r);
-    for (let k = 0; k < 4; k++) blob(c, round(966 + Math.sin(i * 0.9 + k) * 12 + k * 26, 120 - k * 34, 22 + k * 8, 18 + k * 6, r), '#fbf3e0', { line: 6, shade: 0.06 });
-  },
-  mending: (c, i, r) => {
-    wallpaper(c, '#d9b98a', '#cfac7a', '#b8674e');
-    floorboards(c, 640, '#9a6a44', '#6d4629');
-    glow(c, 800, 330, 560, '255,232,150', 0.6);
-    at(c, 800, 480, 1.35, () => seamstress(c, false, r));
-    gouache(c, rect(c, 420, 600, 760, 60, 12), '#8a5a34', { line: 10 });
-    for (const x of [470, 1110]) gouache(c, rect(c, x, 655, 40, 260), '#7a4d2c', { line: 9 });
-    // A kite and a coat, waiting their turn.
-    at(c, 330, 360 + Math.sin(i) * 6, 1, () => {
-      gouache(c, () => { c.beginPath(); c.moveTo(0, -130); c.lineTo(90, 0); c.lineTo(0, 150); c.lineTo(-90, 0); c.closePath(); }, '#d8432f', { line: 9 });
-      line(c, [[0, -130], [0, 150]], 6);
-      line(c, [[-90, 0], [90, 0]], 6);
-      line(c, [[0, 150], [40, 210], [10, 280]], 6, '#f2c230');
-    });
-    at(c, 1290, 330, 1, () => {
-      line(c, [[-80, -110], [0, -150], [80, -110]], 9);
-      gouache(c, () => blobPath(c, [[-100, -110], [100, -110], [160, 60], [90, 60], [96, 230], [-96, 230], [-90, 60], [-160, 60]]), '#3d5a86', { line: 9 });
-      gouache(c, rect(c, 10, 80, 60, 64), '#e3a72f', { line: 5 });
-    });
-  },
-  letter: (c, i, r, card) => {
-    const eaten = card.lines.includes('silver2');
-    sky(c, eaten ? '#1c1626' : '#3a3350', eaten ? '#3a2440' : '#7a5a5a');
-    glow(c, 800, 420, 600, '255,220,150', eaten ? 0.25 : 0.4);
-    gouache(c, () => blobPath(c, [[-60, 960], [100, 640], [800, 600], [1500, 640], [1700, 960]]), '#7a4d2c', { line: 11, dx: 0, dy: -16 });
-    at(c, 800, 420, 1.1, () => letter(c, true, eaten));
-    if (!eaten) at(c, 1230, 720, 1.5, () => drawProp(c, 'candle', i));
-    void r;
-  },
-  machine: (c, i, r) => {
-    sky(c, '#120d18', '#4a1c26');
-    glow(c, 800, 420, 620, '255,120,60', 0.45);
-    for (let k = 0; k < 5; k++) line(c, [[0, 120 + k * 190], [800, 60 + k * 200 + Math.sin(i + k) * 20], [1600, 120 + k * 190]], 6, 'rgba(216,67,47,.5)');
-    at(c, 800, 850, 2.1, () => drawBoss(c, 'stitcher', 'cast_a', i % 4, 1, false));
-    void r;
-  },
-  quiet: (c, i) => {
-    sky(c, '#141726', '#3d4663');
-    glow(c, 520, 300, 620, '200,220,255', 0.45);
-    at(c, 800, 800, 1.8, () => drawBoss(c, 'stitcher', 'sleep', i % 8, 1, false));
-  },
-  shroud: (c, _i, r) => {
-    sky(c, '#1c1830', '#4a4a70');
-    blob(c, round(300, 190, 70, 70, r, 0.01), '#e9e6f4', { line: 8, shade: 0.08 });
-    gouache(c, () => blobPath(c, [[-80, 960], [-80, 740], [300, 660], [800, 730], [1300, 650], [1700, 740], [1700, 960]]), '#e6e8f2', { line: 10, dx: 0, dy: -20 });
-    house(c, false, true, r);
-    const q = pen(5);
-    for (let k = 0; k < 60; k++) blob(c, round(q() * 1600, q() * 900, 6, 6, r), '#fff', { line: 0, shade: 0 });
-  },
-  lamp: (c, i, r) => {
-    sky(c, '#140e18', '#2a1c26');
-    glow(c, 860, 430, 620, '255,226,130', 0.75);
-    gouache(c, () => blobPath(c, [[-80, 960], [0, 730], [800, 690], [1600, 730], [1700, 960]]), '#a9604f', { line: 10, dx: 0, dy: -14 });
-    for (let k = 0; k < 14; k++) line(c, [[80 + k * 112, 780 + (k % 2) * 20], [130 + k * 112, 780 + (k % 2) * 20]], 7, '#fff3cf');
-    at(c, 860, 760, 3.1, () => drawProp(c, 'lamp', i));
-    at(c, 540, 700, 2.3, () => drawHero(c, 'bobbin', 0, i % 4 < 2 ? 'down' : 'idle', i % 6, false, 'darning'));
-    for (const [x, h, s] of [[300, 'thimble', 1], [1180, 'patch', 3], [1360, 'zip', 2]] as const) at(c, x, 740, 1.9, () => drawHero(c, h, s, 'down', i % 6, false, 'mallet'));
-    void r;
-  },
-  spool: (c, i, _r, card) => {
-    sky(c, '#2a1c26', '#6d3d3a');
-    glow(c, 700, 440, 600, '255,232,170', 0.6);
-    for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * Math.PI * 2 + i * 0.05;
-      line(c, [[700 + Math.cos(a) * 330, 440 + Math.sin(a) * 330], [700 + Math.cos(a) * 520, 440 + Math.sin(a) * 520]], 16, 'rgba(255,236,190,.35)');
+// ---- light and lens
+
+/** Paint it out of focus: near the lens, or far off. */
+function soft(c: Ctx, px: number, draw: (c: Ctx) => void): void {
+  const k = 0.5;
+  const pad = document.createElement('canvas');
+  pad.width = (BLEED.r - BLEED.l) * k;
+  pad.height = (BLEED.b - BLEED.t) * k;
+  const q = pad.getContext('2d')!;
+  q.scale(k, k);
+  q.translate(-BLEED.l, -BLEED.t);
+  draw(q);
+  c.save();
+  c.filter = `blur(${px}px)`;
+  c.drawImage(pad, BLEED.l, BLEED.t, BLEED.r - BLEED.l, BLEED.b - BLEED.t);
+  c.restore();
+}
+/** Darkness everywhere but a pool of light. */
+function pool(c: Ctx, x: number, y: number, inner: number, outer: number, rgb: string, a: number): void {
+  const g = c.createRadialGradient(x, y, inner, x, y, outer);
+  g.addColorStop(0, `rgba(${rgb},0)`);
+  g.addColorStop(1, `rgba(${rgb},${a})`);
+  c.fillStyle = g;
+  c.fillRect(BLEED.l, BLEED.t, BLEED.r - BLEED.l, BLEED.b - BLEED.t);
+}
+/** A slanting beam, soft at the edges. */
+function shaft(c: Ctx, pts: Pt[], rgb: string, a: number): void {
+  soft(c, 16, (q) => {
+    const g = q.createLinearGradient(pts[0]![0], pts[0]![1], pts[2]![0], pts[2]![1]);
+    g.addColorStop(0, `rgba(${rgb},${a})`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
+    q.fillStyle = g;
+    q.beginPath();
+    pts.forEach(([x, y], k) => (k ? q.lineTo(x, y) : q.moveTo(x, y)));
+    q.fill();
+  });
+}
+const wide = (c: Ctx, top: Pt[], fill: string, o?: Parameters<typeof gouache>[3]) => gouache(c, () => blobPath(c, [[-420, 1300], [-420, top[0]![1]], ...top, [2020, top.at(-1)![1]], [2020, 1300]]), fill, o);
+const clamp = (k: number) => Math.max(0, Math.min(1, k));
+const ease = (k: number) => clamp(k) ** 2 * (3 - 2 * clamp(k));
+/** A flame's unsteadiness, 0..1. */
+const flicker = (t: number) => 0.86 + Math.sin(t * 0.21) * 0.05 + Math.sin(t * 0.087 + 2) * 0.06 + Math.sin(t * 0.53) * 0.03;
+
+const shade = (rgb: string, a: number, x = 800, y = 450, inner = 260, outer = 1050): Sheet => ({ depth: 1, draw: (c) => pool(c, x, y, inner, outer, rgb, a) });
+const lamplight = (x: number, y: number, q: number, rgb: string, a: number, depth = 1): Sheet => ({ depth, add: true, draw: (c) => glow(c, x, y, q, rgb, a), alpha: (b) => flicker(b.t) });
+
+// ---- scenery
+
+function bough(c: Ctx, side: 1 | -1): void {
+  const x = side > 0 ? 1900 : -300;
+  const to = (dx: number, y: number): Pt => [x - side * dx, y];
+  line(c, [to(0, 1080), to(150, 620), to(130, -160)], 150, '#0c0913');
+  for (const [a, b, d, w] of [[to(140, 420), to(360, 260), to(560, 210), 44], [to(150, 250), to(340, 60), to(620, 20), 36], [to(380, 262), to(450, 160), to(560, 100), 18], [to(430, 236), to(520, 270), to(640, 300), 15], [to(420, 66), to(520, 110), to(660, 120), 14]] as const) line(c, [a, b, d], w, '#0c0913');
+  for (const [a, b] of [[to(230, 330), to(540, 206)], [to(260, 130), to(590, 14)]] as const) line(c, [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 34], b], 12, '#8f9ac2');
+}
+function pines(c: Ctx, y: number, tint: string, n: number, seed: number): void {
+  const r = pen(seed);
+  for (let k = 0; k < n; k++) {
+    const x = -260 + (k / n) * 2120 + r() * 60;
+    const h = 120 + r() * 130;
+    if (Math.abs(x - 800) < 330) continue;
+    c.fillStyle = tint;
+    for (let q = 0; q < 3; q++) {
+      const [w, top] = [h * (0.16 + q * 0.1), y - h + q * h * 0.25];
+      c.beginPath();
+      c.moveTo(x, top);
+      c.quadraticCurveTo(x + w * 0.4, top + h * 0.3, x + w, top + h * 0.46);
+      c.lineTo(x - w, top + h * 0.46);
+      c.quadraticCurveTo(x - w * 0.4, top + h * 0.3, x, top);
+      c.fill();
     }
-    at(c, 700, 450, 1.35, () => spool(c, card.tint ?? '#d8432f', i));
-  },
-  king: (c, i, r) => {
-    sky(c, '#0d0a12', '#3a2440');
-    glow(c, 800, 380, 520, '200,210,255', 0.35);
-    at(c, 800, 780, 1.9, () => drawBoss(c, 'mothking', 'dead', 0, 3, false));
-    at(c, 800, 300, 1.2, () => {
-      gouache(c, () => { c.beginPath(); c.roundRect(-170, -60, 340, 120, 4); }, '#f7eeda', { line: 8 });
-      c.fillStyle = INK;
-      c.font = '38px Limelight, serif';
+  }
+}
+function moon(c: Ctx, x: number, y: number, q: number, r: () => number): void {
+  glow(c, x, y, q * 5, '190,205,255', 0.5);
+  blob(c, round(x, y, q, q, r, 0.006), '#f3efdc', { line: 0, shade: 0.12, dx: -14, dy: -12 });
+  for (const [a, b, d] of [[-0.3, -0.2, 0.2], [0.35, 0.15, 0.13], [-0.05, 0.45, 0.16]] as const) blob(c, round(x + a * q, y + b * q, d * q, d * q, r), '#dcd8c8', { line: 0, shade: 0 });
+}
+/** The room where everything happens. The same wall in lamplight, at dusk and in spring. */
+function wall(c: Ctx, base: string, stripe: string, motif: string, board: string, seam: string): void {
+  wallpaper(c, base, stripe, motif);
+  floorboards(c, 690, board, seam);
+  c.fillStyle = seam;
+  c.fillRect(BLEED.l, 640, 2120, 44);
+  line(c, [[BLEED.l, 640], [BLEED.r, 640]], 7);
+}
+function windowPane(c: Ctx, x: number, y: number, w: number, h: number, frame: string, view: (c: Ctx) => void): void {
+  c.save();
+  rect(c, x, y, w, h, 10)();
+  c.clip();
+  view(c);
+  c.restore();
+  for (const [q, col] of [[30, INK], [18, frame]] as const) {
+    rect(c, x, y, w, h, 10)();
+    c.lineWidth = q;
+    c.strokeStyle = col;
+    c.stroke();
+    line(c, [[x + w / 2, y], [x + w / 2, y + h]], q * 0.7, col);
+    line(c, [[x, y + h * 0.45], [x + w, y + h * 0.45]], q * 0.7, col);
+  }
+  gouache(c, rect(c, x - 34, y + h + 4, w + 68, 30, 8), frame, { line: 8 });
+}
+function curtains(c: Ctx, x: number, y: number, w: number, h: number, fill: string): void {
+  for (const s of [-1, 1]) {
+    const e = x + w / 2 + s * (w / 2 + 46);
+    gouache(c, () => blobPath(c, [[e, y - 44], [e - s * 130, y - 40], [e - s * 116, y + h * 0.4], [e - s * 40, y + h * 0.7], [e - s * 60, y + h + 70], [e + s * 26, y + h + 76], [e + s * 20, y + h * 0.4]]), fill, { line: 9, shade: 0.25 });
+    for (const k of [30, 66]) line(c, [[e - s * k, y - 30], [e - s * (k + 4), y + h * 0.35], [e - s * (k * 0.5), y + h * 0.66]], 5, 'rgba(30,10,20,.4)');
+  }
+  line(c, [[x - 80, y - 46], [x + w + 80, y - 46]], 20);
+  line(c, [[x - 80, y - 46], [x + w + 80, y - 46]], 9, '#d9b252');
+}
+function clock(c: Ctx, x: number, y: number): void {
+  gouache(c, () => blobPath(c, [[x - 70, y - 90], [x, y - 150], [x + 70, y - 90], [x + 76, y + 200], [x, y + 226], [x - 76, y + 200]]), '#6d4629', { line: 9 });
+  blob(c, round(x, y - 40, 56, 56, pen(4), 0.005), '#f4e7c5', { line: 8 });
+  for (let k = 0; k < 12; k++) line(c, [[x + Math.sin(k * 0.5236) * 42, y - 40 - Math.cos(k * 0.5236) * 42], [x + Math.sin(k * 0.5236) * 48, y - 40 - Math.cos(k * 0.5236) * 48]], 4);
+  gouache(c, rect(c, x - 40, y + 40, 80, 140, 8), '#2a1810', { line: 6, shade: 0 });
+}
+function armchair(c: Ctx, dark = false): void {
+  for (const s of [-1, 1]) line(c, [[s * 130, -40], [s * 150, 20]], 24, '#6d4629');
+  gouache(c, () => blobPath(c, [[-150, -60], [-170, -420], [0, -480], [170, -420], [150, -60]]), dark ? '#4a3348' : '#a9604f', { line: 11, dx: -14, dy: -14 });
+  for (const [x, y] of [[-60, -350], [60, -350], [0, -270], [-70, -230], [70, -230]] as const) blob(c, round(x, y, 9, 8, pen(3)), dark ? '#33233a' : '#7f4238', { line: 4, shade: 0 });
+  gouache(c, () => blobPath(c, [[-180, 0], [-190, -150], [0, -180], [190, -150], [180, 0], [0, 20]]), dark ? '#5a3f55' : '#c47a5c', { line: 11, dx: -12, dy: -12 });
+  // Her shawl, where she left it.
+  gouache(c, () => blobPath(c, [[-10, -480], [120, -470], [176, -380], [190, -190], [130, -170], [104, -300], [20, -420]]), dark ? '#4c6070' : '#5b9aa0', { line: 8, shade: 0.2 });
+}
+
+/** The Machine as it used to be: small, neat, and pleased to be asked. */
+function oldMachine(c: Ctx, o: { eye: 'open' | 'shut' | 'wide'; mouth: 'smile' | 'flat' | 'oh'; look?: Pt; spin?: number; body?: string }, r: () => number): void {
+  const body = o.body ?? '#2c2936';
+  const wheel = o.spin ?? 0;
+  for (const [w, col] of [[26, INK], [14, '#b99a4e']] as const) {
+    c.beginPath();
+    c.ellipse(-190, -120, 42, 62, 0, 0, Math.PI * 2);
+    c.lineWidth = w;
+    c.strokeStyle = col;
+    c.stroke();
+  }
+  for (let k = 0; k < 5; k++) line(c, [[-190, -120], [-190 + Math.cos(wheel + k * 1.257) * 40, -120 + Math.sin(wheel + k * 1.257) * 60]], 7);
+  gouache(c, () => {
+    c.beginPath();
+    c.moveTo(-200, 0);
+    c.lineTo(-200, -34);
+    c.quadraticCurveTo(-164, -42, -164, -90);
+    c.quadraticCurveTo(-176, -214, -80, -218);
+    c.lineTo(120, -222);
+    c.quadraticCurveTo(200, -218, 200, -140);
+    c.lineTo(196, -86);
+    c.quadraticCurveTo(160, -70, 134, -90);
+    c.lineTo(130, -118);
+    c.quadraticCurveTo(124, -138, 86, -138);
+    c.lineTo(10, -138);
+    c.quadraticCurveTo(-36, -134, -30, -86);
+    c.quadraticCurveTo(-26, -40, 10, -34);
+    c.lineTo(214, -34);
+    c.lineTo(214, 0);
+    c.closePath();
+  }, body, { line: 10, shade: 0.4, dx: -10, dy: -12 });
+  for (const [a, b, d] of [[[-126, -186], [-150, -120], [-112, -50]], [[-104, -40], [-60, -64], [-54, -110]], [[-170, -16], [0, -24], [190, -16]]] as const) line(c, [a, b, d], 5, '#d9b252');
+  star(c, -96, -150, 13, '#d9b252');
+  // Spool, needle bar and a face like a plate.
+  gouache(c, rect(c, -22, -276, 52, 54, 8), '#d8432f', { line: 7 });
+  for (const y of [-280, -226]) line(c, [[-30, y], [38, y]], 13);
+  for (const y of [-280, -226]) line(c, [[-30, y], [38, y]], 6, '#d79c57');
+  line(c, [[4, -276], [90, -300], [164, -226]], 4, '#d8432f');
+  gouache(c, rect(c, 146, -92, 32, 26, 4), '#aab4ba', { line: 6 });
+  line(c, [[162, -64], [162, -38]], 7, '#eef3f0');
+  blob(c, round(108, -172, 82, 46, r, 0.006), '#efe3c6', { line: 8, dx: -8, dy: -6 });
+  for (const x of [80, 134]) {
+    if (o.eye === 'shut') line(c, [[x - 15, -180], [x, -170], [x + 15, -180]], 7);
+    else pieEye(c, x, -182, o.eye === 'wide' ? 17 : 13, o.eye === 'wide' ? 24 : 18, 'open', o.look ?? [0.2, 0.2]);
+  }
+  if (o.mouth === 'smile') line(c, [[78, -150], [106, -134], [136, -150]], 7);
+  else if (o.mouth === 'flat') line(c, [[86, -146], [108, -147], [130, -145]], 7);
+  else blob(c, round(108, -146, 10, 9, r), '#3a1b22', { line: 5, shade: 0 });
+  for (const x of [52, 164]) blob(c, round(x, -158, 11, 7, r), '#e88f7f', { line: 0, shade: 0 });
+}
+function bench(c: Ctx, y: number): void {
+  gouache(c, rect(c, 380, y, 1000, 46, 12), '#8a5a34', { line: 11 });
+  for (const x of [440, 1270]) gouache(c, rect(c, x, y + 44, 44, 500), '#7a4d2c', { line: 9 });
+  for (const [x, w] of [[520, 180], [860, 240], [1130, 120]] as const) line(c, [[x, y + 20], [x + w / 2, y + 25], [x + w, y + 19]], 4, 'rgba(60,30,20,.45)');
+}
+/** Shears, pins and thread, big and dark against the lens. */
+function clutter(c: Ctx, y: number, col: string): void {
+  c.fillStyle = col;
+  for (const [x, w, h] of [[-60, 190, 270], [150, 130, 190], [1490, 230, 320]] as const) {
+    rect(c, x, y - h, w, h, 14)();
+    c.fill();
+    for (const q of [y - h, y - 18]) {
+      rect(c, x - 26, q - 14, w + 52, 40, 14)();
+      c.fill();
+    }
+  }
+  blobPath(c, [[1180, y + 60], [1210, y - 90], [1320, y - 140], [1440, y - 90], [1470, y + 60]]);
+  c.fill();
+  for (const [x, t] of [[1250, -210], [1310, -270], [1375, -220]] as const) {
+    line(c, [[1320, y - 60], [x, y + t]], 9, col);
+    blob(c, round(x, y + t, 20, 20, pen(2)), col, { line: 0, shade: 0 });
+  }
+  c.fillRect(BLEED.l, y, 2120, 500);
+}
+const kite = (c: Ctx) => {
+  gouache(c, () => { c.beginPath(); c.moveTo(0, -130); c.lineTo(90, 0); c.lineTo(0, 150); c.lineTo(-90, 0); c.closePath(); }, '#d8432f', { line: 9 });
+  line(c, [[0, -130], [0, 150]], 6);
+  line(c, [[-90, 0], [90, 0]], 6);
+  gouache(c, rect(c, 14, -56, 44, 40, 4), '#e3a72f', { line: 5 });
+  line(c, [[0, 150], [40, 210], [10, 280]], 6, '#f2c230');
+};
+const coat = (c: Ctx) => {
+  line(c, [[-80, -110], [0, -150], [80, -110]], 9);
+  gouache(c, () => blobPath(c, [[-100, -110], [100, -110], [160, 60], [90, 60], [96, 230], [-96, 230], [-90, 60], [-160, 60]]), '#3d5a86', { line: 9 });
+  gouache(c, rect(c, 10, 80, 60, 64), '#e3a72f', { line: 5 });
+  for (const y of [-60, 0, 60]) blob(c, round(-14, y, 9, 9, pen(2)), '#f2c230', { line: 4 });
+};
+const winterView = (c: Ctx) => {
+  sky(c, '#1a2140', '#6576a8');
+  pines(c, 470, '#2b355c', 26, 9);
+  wide(c, [[600, 470], [1300, 450]], '#c9d3ec', { line: 0, dx: 0, dy: -10 });
+};
+const springView = (c: Ctx) => {
+  sky(c, '#9ed0d8', '#fff0c0');
+  wide(c, [[500, 470], [1000, 400], [1500, 450]], '#8fae62', { line: 6, dx: 0, dy: -12 });
+  line(c, [[900, 560], [1040, 470], [1240, 420]], 24, '#e0c48c');
+};
+const STITCH = '#d8432f';
+/** Sew along a line, live: the first `k` of its stitches. */
+function sew(g: Graphics, a: Pt, b: Pt, n: number, k: number, width: number, color: string): void {
+  const [dx, dy] = [(b[0] - a[0]) / n, (b[1] - a[1]) / n];
+  for (let i = 0; i < Math.floor(k * n); i++) {
+    const [x, y] = [a[0] + dx * (i + 0.5), a[1] + dy * (i + 0.5)];
+    const [vx, vy] = [(dx - dy) * 0.42, (dy + dx) * 0.42];
+    for (const [w, col] of [[width * 2.1, INK], [width, color]] as const) g.moveTo(x - vx, y - vy).lineTo(x + vx, y + vy).stroke({ width: w, color: col, cap: 'round' });
+  }
+}
+function needleAt(g: Graphics, x: number, y: number, angle: number, size: number): void {
+  const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
+  const at = (d: number, s: number): Pt => [x + ux * d * size - uy * s * size, y + uy * d * size + ux * s * size];
+  for (const [col, w] of [[INK, 5], ['#eef3f0', 0]] as const) {
+    const pts = [at(0, 0), at(40, 5 + w), at(150 + w, 7 + w), at(158 + w, 0), at(150 + w, -7 - w), at(40, -5 - w)];
+    g.poly(pts.flatMap((q) => [q[0], q[1]])).fill(col);
+  }
+  g.moveTo(...at(128, 0)).lineTo(...at(144, 0)).stroke({ width: 5 * size, color: INK, cap: 'round' });
+}
+
+// SILK, as one needle would sew it.
+const LETTERS: Pt[][] = [
+  // Top hook, spine and bottom hook, as three quarters of a ring either way up.
+  [
+    ...Array.from({ length: 15 }, (_, k): Pt => { const a = -0.45 - (k / 14) * 3.9; return [480 + Math.cos(a) * 86, 370 + Math.sin(a) * 80]; }),
+    ...Array.from({ length: 15 }, (_, k): Pt => { const a = -1.2 + (k / 14) * 3.9; return [480 + Math.cos(a) * 86, 530 + Math.sin(a) * 80]; }),
+  ],
+  [[690, 290], [690, 610]],
+  [[820, 290], [820, 610], [990, 610]],
+  [[1090, 290], [1090, 610]],
+  [[1250, 290], [1096, 462], [1262, 610]],
+];
+const THREAD = LETTERS.map((pts) => {
+  const out: Pt[] = [];
+  let left = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = [pts[i - 1]!, pts[i]!];
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (; left < d; left += 5) out.push([a[0] + ((b[0] - a[0]) * left) / d, a[1] + ((b[1] - a[1]) * left) / d]);
+    left -= d;
+  }
+  return out;
+});
+
+// ---- the plates
+
+const night: Sheet[] = [
+  { depth: 0.15, draw: (c, _i, r) => {
+    sky(c, '#0d1230', '#5b628f');
+    const q = pen(17);
+    for (let k = 0; k < 120; k++) blob(c, round(q() * 2100 - 250, q() * 620 - 140, 1.5 + q() * 2.5, 1.5 + q() * 2.5, r), '#fff', { line: 0, shade: 0 });
+    moon(c, 1240, 170, 92, r);
+  } },
+  { depth: 0.4, draw: (c) => {
+    soft(c, 3, (q) => {
+      pines(q, 690, '#28305a', 30, 3);
+      wide(q, [[100, 660], [700, 610], [1300, 650]], '#7e8ab8', { line: 0, shade: 0.2, dx: 0, dy: -20 });
+      pines(q, 740, '#1b2146', 22, 12);
+    });
+  } },
+];
+const snowfield = (c: Ctx) => {
+  wide(c, [[-80, 740], [300, 672], [800, 736], [1300, 662], [1700, 740]], '#cdd6ee', { line: 10, dx: 0, dy: -26, shade: 0.2 });
+  line(c, [[240, 1100], [560, 830], [812, 772]], 78, '#aab4d6');
+  for (const [x, y] of [[480, 880], [548, 842], [610, 818], [672, 798], [728, 784]] as const) blob(c, round(x, y, 11, 6, pen(3)), '#7f8ab4', { line: 0, shade: 0 });
+};
+const fence: Sheet = { depth: 1.7, draw: (c) => soft(c, 7, (q) => {
+  for (let k = 0; k < 13; k++) line(q, [[-240 + k * 170, 1060], [-240 + k * 170 + (k % 3) * 8, 880 - (k % 2) * 16]], 30, '#0c0913');
+  for (const y of [930, 1000]) line(q, [[-300, y], [800, y + 16], [1900, y - 6]], 20, '#0c0913');
+  bough(q, 1);
+  bough(q, -1);
+}) };
+
+const PLATES: Record<CardArt, Sheet[]> = {
+  lane: [
+    ...night,
+    { depth: 0.9, frames: 2, draw: (c, _i, r) => { snowfield(c); house(c, 'night', r); } },
+    { depth: 0.9, live: (g, b) => {
+      for (let k = 0; k < 6; k++) {
+        const a = ((b.t / 210 + k / 6) % 1 + 1) % 1;
+        g.circle(966 + Math.sin(b.t / 50 + k) * 10 + a * 90, 130 - a * 250, 16 + a * 44).fill({ color: 0xd6dcf2, alpha: 0.5 * (1 - a) });
+      }
+    } },
+    { depth: 0.9, add: true, draw: (c) => { for (const x of [695, 955]) glow(c, x, 570, 260, '255,196,96', 0.55); glow(c, 812, 800, 300, '255,196,96', 0.25); }, alpha: (b) => flicker(b.t) },
+    fence,
+    shade('8,6,24', 0.75, 800, 540, 340, 1150),
+  ],
+  duet: [
+    { depth: 0.6, draw: (c) => {
+      wall(c, '#c99f6e', '#bd915f', '#a4553f', '#8a5a3a', '#5f3a24');
+      at(c, 300, 300, 1.05, () => kite(c));
+      at(c, 1420, 300, 1, () => coat(c));
+      // Shelves of things waiting, and things made whole.
+      for (const y of [150]) {
+        gouache(c, rect(c, 520, y, 640, 26, 6), '#7a4d2c', { line: 8 });
+        for (const [x, col, h] of [[570, '#d8432f', 60], [640, '#3f7fc4', 76], [716, '#e8b03a', 54], [790, '#4f9a4a', 70], [866, '#8562b8', 58]] as const) {
+          gouache(c, rect(c, x, y - h, 44, h - 4, 8), col, { line: 7 });
+          for (const q of [y - h, y - 6]) line(c, [[x - 6, q], [x + 50, q]], 11, '#7a4d2c');
+        }
+        at(c, 1040, y - 2, 0.9, () => { gouache(c, () => blobPath(c, [[-70, 0], [-60, -80], [0, -100], [60, -80], [70, 0]]), '#e6d9c0', { line: 7 }); star(c, 0, -46, 20, '#c9879c'); });
+      }
+    } },
+    lamplight(820, 330, 820, '255,200,120', 0.24, 0.8),
+    { depth: 1, draw: (c) => bench(c, 650) },
+    { depth: 1, frames: 4, draw: (c, _i, r) => at(c, 640, 560, 1.4, () => seamstress(c, false, r)) },
+    { depth: 1.02, frames: 4, draw: (c, i, r) => {
+      gouache(c, () => blobPath(c, [[700, 652], [760, 616], [1000, 628], [1180, 640], [1320, 730], [1270, 800], [1180, 700], [900, 664]]), '#e9dcc0', { line: 8 });
+      at(c, 1000, 654, 1.12, () => oldMachine(c, { eye: 'open', mouth: 'smile', look: [-0.6, 0], spin: i * 0.33 }, r));
+    } },
+    { depth: 1.55, draw: (c) => soft(c, 10, (q) => clutter(q, 1000, '#24140f')) },
+    shade('40,14,10', 0.7, 860, 430, 380, 1100),
+  ],
+  leaving: [
+    { depth: 0.5, draw: (c) => { c.save(); c.beginPath(); c.rect(520, 60, 560, 780); c.clip(); winterView(c); c.restore(); } },
+    { depth: 0.75, frames: 4, shift: (b) => [Math.sin(b.t / 9) * 3 * (1 - b.p), -28 * b.p], draw: (c, _i, r) => at(c, 800, 560, 1.12, () => {
+      seamstress(c, false, r);
+      gouache(c, rect(c, 118, 130, 130, 96, 14), '#7a4d2c', { line: 9 });
+      line(c, [[150, 130], [183, 98], [216, 130]], 9);
+      line(c, [[118, 172], [248, 172]], 6, '#d9b252');
+    }) },
+    { depth: 1, draw: (c) => {
+      // The wall with a hole in it where the door was.
+      c.save();
+      c.beginPath();
+      c.rect(BLEED.l, BLEED.t, 2120, 1200);
+      c.rect(1080, 60, -560, 760);
+      c.clip('evenodd');
+      wallpaper(c, '#4d4054', '#453950', '#6b5566');
+      c.restore();
+      c.save();
+      floorboards(c, 820, '#4a3530', '#2c1d1e');
+      c.restore();
+      for (const [w, col] of [[52, INK], [34, '#5b4038']] as const) line(c, [[520, 830], [520, 60], [1080, 60], [1080, 830]].map((q) => q as unknown as Pt), w, col);
+      line(c, [[1240, 300], [1330, 300]], 16, '#7a4d2c');
+      for (const x of [1250, 1320]) blob(c, round(x, 316, 10, 10, pen(2)), '#d9b252', { line: 5 });
+      at(c, 1400, 830, 0.9, () => { gouache(c, () => blobPath(c, [[-60, 0], [-70, -160], [70, -160], [60, 0]]), '#5b7f86', { line: 9 }); hose(c, [10, -150], [40, -300], 14, 12, '#d8432f'); line(c, [[40, -300], [90, -330], [96, -290]], 14, '#d9b252'); });
+    } },
+    // The door swings to, and takes the light with it.
+    { depth: 1, live: (g, b) => {
+      const k = ease((b.p - 0.62) / 0.3);
+      if (k <= 0) return;
+      const x = 1064 - 528 * k;
+      const lean = 60 * (1 - k);
+      g.poly([1064, 76, x, 76 - lean, x, 830 + lean, 1064, 830]).fill('#3c5a62').stroke({ color: INK, width: 11 });
+      for (const [q, w] of [[0.1, 0.36], [0.54, 0.36]] as const) for (const [y, h] of [[150, 250], [470, 270]] as const) g.poly([1064 - 528 * k * q, y, 1064 - 528 * k * (q + w), y, 1064 - 528 * k * (q + w), y + h, 1064 - 528 * k * q, y + h]).stroke({ color: INK, width: 6, alpha: 0.7 });
+      if (k > 0.5) g.circle(x + 46, 470, 15).fill('#d9b252').stroke({ color: INK, width: 6 });
+    } },
+    { depth: 1, add: true, draw: (c) => { glow(c, 800, 480, 620, '150,180,255', 0.4); shaft(c, [[560, 830], [1040, 830], [1400, 1060], [200, 1060]], '170,195,255', 0.75); }, alpha: (b) => 1 - ease((b.p - 0.62) / 0.3) },
+    shade('10,6,22', 0.72, 800, 480, 380, 1150),
+  ],
+  letter: [
+    { depth: 0.5, draw: (c) => { sky(c, '#241c30', '#4a3038'); soft(c, 12, (q) => { armchairAt(q, 260, 720); clockAt(q, 1420, 250); }); } },
+    { depth: 0.9, draw: (c) => { wide(c, [[0, 640], [800, 596], [1600, 640]], '#7a4d2c', { line: 11, dx: 0, dy: -18 }); for (const [x, w, y] of [[300, 460, 740], [900, 520, 790], [500, 380, 860]] as const) line(c, [[x, y], [x + w / 2, y - 8], [x + w, y + 3]], 6, 'rgba(50,24,14,.5)'); } },
+    { depth: 1, draw: (c, _i, _r, card) => {
+      const eaten = card.lines.includes('silver3');
+      soft(c, 18, (q) => { q.fillStyle = 'rgba(20,6,14,.55)'; q.beginPath(); q.ellipse(830, 690, 300, 44, 0, 0, 7); q.fill(); });
+      at(c, 800, 420, 1.12, () => letter(c, true, eaten));
+    } },
+    { depth: 1.05, frames: 4, draw: (c, i) => at(c, 1230, 730, 1.7, () => drawProp(c, 'candle', i)) },
+    lamplight(1230, 520, 720, '255,190,96', 0.55),
+    // Something with wings goes over the page.
+    { depth: 1.3, live: (g, b) => {
+      const k = (b.since(1) + 40) / 200;
+      if (k <= 0 || k >= 1) return;
+      const [x, y] = [300 + k * 1050, 560 - Math.sin(k * Math.PI) * 190 + Math.sin(b.t / 7) * 20];
+      const flap = 0.35 + Math.abs(Math.sin(b.t / 4)) * 0.75;
+      for (const s of [-1, 1]) {
+        const w = s * flap;
+        g.moveTo(x, y).bezierCurveTo(x + w * 40, y - 130, x + w * 190, y - 150, x + w * 176, y - 40).bezierCurveTo(x + w * 170, y + 10, x + w * 90, y + 10, x, y + 14).bezierCurveTo(x + w * 110, y + 10, x + w * 140, y + 70, x + w * 84, y + 104).bezierCurveTo(x + w * 40, y + 116, x + w * 10, y + 60, x, y + 20).fill({ color: 0x120a14, alpha: 0.8 });
+        g.moveTo(x, y - 34).quadraticCurveTo(x + s * 14, y - 84, x + s * 44, y - 92).stroke({ color: 0x120a14, width: 5, alpha: 0.8 });
+      }
+      g.ellipse(x, y + 12, 13, 52).fill({ color: 0x120a14, alpha: 0.8 });
+    } },
+    shade('14,6,14', 0.86, 860, 440, 330, 1000),
+  ],
+  waiting: [
+    { depth: 0.6, draw: (c) => {
+      wall(c, '#4a4560', '#433e59', '#5f5876', '#3d3044', '#2a2032');
+      windowPane(c, 880, 110, 380, 380, '#5b5470', winterView);
+      curtains(c, 880, 110, 380, 380, '#5c3348');
+      clock(c, 470, 250);
+    } },
+    { depth: 0.6, live: (g, b) => {
+      const a = Math.sin(b.t / 19) * 0.32;
+      const [x, y] = [470 + Math.sin(a) * 104, 296 + Math.cos(a) * 104];
+      g.moveTo(470, 296).lineTo(x, y).stroke({ color: '#d9b252', width: 6 }).circle(x, y, 17).fill('#d9b252').stroke({ color: INK, width: 5 });
+      // The hands run through a whole winter while nobody comes.
+      for (const [w, q, n] of [[8, 26, b.t / 170], [5, 40, b.t / 14]] as const) g.moveTo(470, 210).lineTo(470 + Math.sin(n) * q, 210 - Math.cos(n) * q).stroke({ color: INK, width: w, cap: 'round' });
+    } },
+    { depth: 0.8, add: true, draw: (c) => { shaft(c, [[900, 130], [1240, 130], [1180, 900], [420, 900]], '150,180,255', 0.55); glow(c, 1070, 300, 420, '150,180,255', 0.35); } },
+    { depth: 1, draw: (c) => bench(c, 650) },
+    { depth: 1.02, frames: 3, pose: (b) => (b.since(0) < -8 ? 0 : b.t % 190 < 7 ? 2 : 1), draw: (c, i, r) => at(c, 960, 654, 1.12, () => oldMachine(c, { eye: i === 0 ? 'shut' : i === 1 ? 'wide' : 'shut', mouth: i ? 'flat' : 'oh', look: [0.7, -0.3], body: '#232030' }, r)) },
+    { depth: 1.5, draw: (c) => soft(c, 8, (q) => armchairAt(q, 150, 1060, 1.5)) },
+    shade('8,6,24', 0.85, 960, 430, 300, 1000),
+  ],
+  shroud: [
+    ...night,
+    { depth: 0.9, frames: 2, draw: (c, _i, r) => { snowfield(c); house(c, 'dark', r); } },
+    { depth: 0.9, live: (g, b) => {
+      const total = b.p * 1.12;
+      const seams: [Pt, Pt, number, number][] = [];
+      for (const [x, y, w, h] of [[640, 520, 110, 110], [900, 510, 110, 110], [764, 616, 96, 146]] as const) for (let k = 0; k < 4; k++) seams.push([[x - 16, y + 12 + (k * h) / 4], [x + w + 16, y + 20 + (k * h) / 4], 6, 5]);
+      seams.push([[500, 448], [800, 420], 10, 8], [[800, 420], [1112, 448], 10, 8], [[560, 740], [560, 460], 9, 7], [[1036, 730], [1050, 460], 9, 7], [[660, 250], [900, 210], 9, 8]);
+      const each = 0.92 / seams.length;
+      let tip: [Pt, number] | null = null;
+      seams.forEach(([a, z, n, w], k) => {
+        const q = clamp((total - k * each) / each);
+        if (q <= 0) return;
+        sew(g, a, z, n, q, w, STITCH);
+        if (q < 1) tip = [[a[0] + (z[0] - a[0]) * q, a[1] + (z[1] - a[1]) * q], Math.atan2(z[1] - a[1], z[0] - a[0])];
+      });
+      if (tip) {
+        const [[x, y], angle] = tip as [Pt, number];
+        needleAt(g, x + Math.cos(angle) * 18, y + 6 + Math.abs(Math.sin(b.t / 3)) * -26, angle + Math.PI + 0.5, 1.1);
+      }
+    } },
+    { depth: 0.9, add: true, draw: (c) => { glow(c, 812, 560, 460, '255,60,40', 0.4); }, alpha: (b) => ease(b.p * 1.2 - 0.3) * flicker(b.t * 2) },
+    fence,
+    shade('8,4,20', 0.88, 800, 540, 300, 1080),
+  ],
+  machine: [
+    { depth: 0.3, draw: (c) => { sky(c, '#0c0812', '#4a1420'); glow(c, 800, 560, 900, '255,84,40', 0.4); } },
+    { depth: 0.6, live: (g, b) => {
+      for (let k = 0; k < 9; k++) {
+        const pull = Math.sin(b.t / 6 + k * 2) * 10;
+        g.moveTo(-280, -60 + k * 130).quadraticCurveTo(800, 60 + k * 90 + pull, 1880, -120 + k * 140).stroke({ color: k % 2 ? 0x8f2a24 : STITCH, width: 4 + (k % 3) * 2, alpha: 0.75 });
+      }
+    } },
+    { depth: 1, frames: 4, draw: (c, i) => at(c, 800, 860, 2.25, () => drawBoss(c, 'stitcher', 'cast_a', i % 4, 1, false)) },
+    { depth: 1, add: true, draw: (c) => glow(c, 800, 980, 900, '255,96,40', 0.55), alpha: (b) => flicker(b.t * 1.7) },
+    // It fills the lens before the lights go up.
+    { depth: 1, draw: (c) => { c.fillStyle = '#0a060c'; c.fillRect(BLEED.l, BLEED.t, 2120, 1200); }, alpha: (b) => (b.t < 9 && b.t > 5 ? 0.1 : 1 - ease((b.t - 14) / 60)) },
+    { depth: 1.8, draw: (c) => soft(c, 9, (q) => { for (const [x, y, z] of [[-200, 120, 1060], [60, -160, 1060], [1560, -160, 1060], [1800, 200, 1060]] as const) line(q, [[x, y], [x + 40, z]], 26, '#0a0509'); }) },
+    shade('6,2,8', 0.85, 800, 430, 360, 1050),
+  ],
+  lamp: [
+    { depth: 0.4, draw: (c) => {
+      // The inside of the box: quilted satin, and the crack of the lid.
+      sky(c, '#1c1220', '#3b2030');
+      for (let x = -260; x < 1860; x += 150) for (let y = -150; y < 760; y += 150) {
+        gouache(c, () => blobPath(c, [[x, y + 75], [x + 75, y], [x + 150, y + 75], [x + 75, y + 150]]), '#5a2a3a', { line: 0, shade: 0.35, dx: -10, dy: -12 });
+        blob(c, round(x, y + 75, 9, 9, pen(2)), '#a8804a', { line: 4 });
+      }
+    } },
+    { depth: 0.8, draw: (c) => {
+      soft(c, 3, (q) => {
+        for (const [x, col, h] of [[110, '#d8432f', 300], [330, '#3f7fc4', 230], [1290, '#4f9a4a', 260], [1480, '#e8b03a', 330]] as const) {
+          gouache(q, rect(q, x, 720 - h, 150, h, 18), col, { line: 10, shade: 0.35 });
+          for (const y of [720 - h, 712]) gouache(q, rect(q, x - 24, y - 16, 198, 34, 12), '#a8703f', { line: 9 });
+        }
+      });
+    } },
+    { depth: 1, draw: (c) => { wide(c, [[0, 730], [800, 690], [1600, 730]], '#a9604f', { line: 10, dx: 0, dy: -14 }); for (let k = -2; k < 17; k++) line(c, [[80 + k * 112, 780 + (Math.abs(k) % 2) * 20], [130 + k * 112, 780 + (Math.abs(k) % 2) * 20]], 7, '#fff3cf'); } },
+    { depth: 1, frames: 4, draw: (c, i) => { at(c, 960, 760, 3.1, () => drawProp(c, 'lamp', i)); for (const [x, h, s] of [[300, 'thimble', 1], [1250, 'patch', 3], [1420, 'zip', 2]] as const) at(c, x, 748, 1.9, () => drawHero(c, h, s, 'down', i, false, 'mallet')); } },
+    // The last line belongs to whoever sits up.
+    { depth: 1.05, frames: 6, pose: (b) => { const s = b.since(1); return s < 24 ? Math.floor(b.t / 14) % 2 : s < 30 ? 2 : s < 36 ? 3 : 4 + (Math.floor(b.t / 12) % 2); }, draw: (c, i) => at(c, 620, 760, 2.7, () => (i < 2 ? drawHero(c, 'bobbin', 0, 'down', i, false, 'darning') : i < 4 ? drawHero(c, 'bobbin', 0, 'hurt', i - 2, false, 'darning') : drawHero(c, 'bobbin', 0, 'idle', (i - 4) * 3, false, 'darning'))) },
+    { depth: 1, draw: (c) => { pool(c, 960, 480, 40, 760, '6,3,12', 0.97); }, alpha: (b) => 1 - 0.72 * ease((b.since(0) + 6) / 40) },
+    { depth: 1, add: true, draw: (c) => { glow(c, 960, 520, 700, '255,206,110', 0.6); shaft(c, [[900, 480], [1020, 480], [1340, 900], [520, 900]], '255,220,140', 0.4); }, alpha: (b) => ease((b.since(0) + 6) / 26) * flicker(b.t) },
+    { depth: 1.7, draw: (c) => soft(c, 11, (q) => clutter(q, 1040, '#120a10')) },
+  ],
+  title: [
+    { depth: 0.6, draw: (c) => { sky(c, '#160d16', '#4b1f2c'); glow(c, 800, 450, 900, '216,67,47', 0.28); } },
+    { depth: 0.9, draw: (c) => {
+      // Black velvet on a hoop.
+      blob(c, round(800, 450, 640, 380, pen(3), 0.004, 26), '#a8703f', { line: 14 });
+      blob(c, round(800, 450, 596, 340, pen(3), 0.004, 26), '#241a2a', { line: 12, shade: 0.35, dx: -20, dy: -22 });
+      gouache(c, rect(c, 752, 34, 96, 62, 12), '#d9b252', { line: 10 });
+      c.globalAlpha = 0.08;
+      for (let y = 130; y < 780; y += 9) line(c, [[250, y], [1350, y]], 2, '#fff');
+      c.globalAlpha = 1;
+    } },
+    { depth: 1, live: (g, b) => {
+      const k = clamp((b.t - 12) / 150);
+      const all = THREAD.reduce((s, l) => s + l.length, 0);
+      let left = Math.floor(ease(k) * all);
+      let tip: Pt | null = null;
+      for (const pts of THREAD) {
+        const n = Math.min(pts.length, left);
+        left -= n;
+        if (n < 2) continue;
+        for (const [w, col, dy] of [[60, INK, 8], [46, 0x8f2a24, 3], [38, STITCH, 0]] as const) {
+          g.moveTo(pts[0]![0], pts[0]![1] + dy);
+          for (let i = 1; i < n; i++) g.lineTo(pts[i]![0], pts[i]![1] + dy);
+          g.stroke({ width: w, color: col, cap: 'round', join: 'round' });
+        }
+        // The lay of the thread.
+        for (let i = 2; i < n; i += 3) {
+          const [p, q] = [pts[i - 1]!, pts[i]!];
+          const d = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+          const [nx, ny] = [-(q[1] - p[1]) / d, (q[0] - p[0]) / d];
+          g.moveTo(q[0] - nx * 15 - 4, q[1] - ny * 15 - 4).lineTo(q[0] + nx * 15 + 4, q[1] + ny * 15 + 4).stroke({ width: 3, color: i % 2 ? 0xff9a7a : 0xa83026, alpha: 0.75, cap: 'round' });
+        }
+        if (!left) tip ??= pts[n - 1]!;
+      }
+      if (tip && k < 1) needleAt(g, tip[0], tip[1] - 14 - Math.abs(Math.sin(b.t / 3)) * 26, -1.05, 1.7);
+    } },
+    { depth: 1, draw: (c) => {
       c.textAlign = 'center';
-      c.fillText('Home by spring.', 0, 14);
-      for (const [w, q] of [[12, INK], [5, '#dfe6ff']] as const) line(c, [[-190, -70], [-90, -96 + Math.sin(i) * 6], [60, -70], [190, -92]], w, q);
-    });
-    for (let k = 0; k < 26; k++) blob(c, round(250 + ((k * 197 + i * 9) % 1100), 180 + ((k * 131 + i * 14) % 560), 5, 5, r), '#b9a8bd', { line: 0, shade: 0 });
-  },
-  door: (c, i, r) => {
-    sky(c, '#17121a', '#4b2a30');
-    gouache(c, () => blobPath(c, [[440, 900], [430, 260], [560, 90], [800, 50], [1040, 90], [1170, 260], [1160, 900]]), '#4b4350', { line: 14, dx: -20, dy: -20 });
-    gouache(c, () => blobPath(c, [[540, 910], [530, 320], [630, 190], [800, 160], [970, 190], [1070, 320], [1060, 910]]), '#1a1018', { line: 12, shade: 0 });
-    glow(c, 800, 560, 380, '255,120,60', 0.6 + Math.sin(i) * 0.08);
-    ['#d8432f', '#3f7fc4', '#e8b03a', '#4f9a4a'].forEach((col, k) => {
-      for (const [w, q] of [[22, INK], [12, col]] as const) line(c, [[430, 300 + k * 120], [800, 330 + k * 120 + Math.sin(i + k) * 16], [1170, 300 + k * 120]], w, q);
-    });
-    for (let k = 0; k < 10; k++) {
-      const a = Math.PI + (k / 9) * Math.PI;
-      blob(c, round(800 + Math.cos(a) * 320, 340 + Math.sin(a) * 210, 14, 14, r), '#d9b252', { line: 5 });
-    }
-    (['bobbin', 'thimble', 'zip', 'patch'] as const).forEach((h, k) => at(c, 590 + k * 140, 800, 1.15, () => drawHero(c, h, k, 'idle', (i + k) % 8, true, 'darning')));
-  },
-  needle: (c, i, r) => {
-    sky(c, '#26202e', '#c98a5a');
-    glow(c, 800, 380, 560, '255,240,200', 0.75);
-    at(c, 800, 120 - Math.min(i, 8) * 4, 1, () => {
-      gouache(c, rect(c, -70, -260, 140, 260, 16), '#aab4ba', { line: 11 });
+      c.font = '40px Limelight, serif';
+      c.fillStyle = '#f4e7c5';
+      c.fillText('a house, unpicked', 800, 712);
+      for (const s of [-1, 1]) { line(c, [[800 + s * 200, 700], [800 + s * 330, 700]], 4, '#d9b252'); star(c, 800 + s * 350, 700, 10, '#d9b252'); }
+    }, alpha: (b) => ease((b.t - 175) / 40) },
+    { depth: 1, add: true, draw: (c) => glow(c, 800, 450, 760, '255,226,150', 0.5), alpha: (b) => (b.t < 160 ? 0 : 0.35 + 0.65 * Math.exp(-(b.t - 160) / 26)) },
+    shade('6,2,8', 0.8, 800, 450, 480, 1100),
+  ],
+  freed: [
+    { depth: 0.4, draw: (c, _i, _r, card) => { sky(c, '#0e0b14', '#2f2430'); soft(c, 14, (q) => { for (let k = 0; k < 8; k++) line(q, [[-100 + k * 260, -160], [-60 + k * 250, 1060]], 60, 'rgba(0,0,0,.25)'); }); glow(c, 800, 200, 700, rgbOf(card.tint), 0.22); } },
+    { depth: 0.9, draw: (c) => { wide(c, [[0, 790], [800, 760], [1600, 790]], '#3a2a34', { line: 0, dx: 0, dy: -16 }); soft(c, 14, (q) => { q.fillStyle = 'rgba(6,2,8,.7)'; q.beginPath(); q.ellipse(800, 812, 330, 40, 0, 0, 7); q.fill(); }); } },
+    // The thread lets go of its own accord and goes looking for the light.
+    { depth: 1, live: (g, b, card) => {
+      const k = ease(b.t / 170);
+      for (const [w, col] of [[17, INK], [9, card.tint ?? STITCH]] as const) {
+        for (let i = 0; i <= 46 * k; i++) {
+          const a = i / 46;
+          const [x, y] = [800 + Math.sin(a * 8 + b.t / 44) * (30 + a * 210), 600 - a * 660 + Math.cos(a * 6 + b.t / 50) * 18];
+          i ? g.lineTo(x, y) : g.moveTo(x, y);
+        }
+        g.stroke({ width: w, color: col, cap: 'round', join: 'round' });
+      }
+    } },
+    { depth: 1, frames: 4, draw: (c, i, _r, card) => at(c, 800, 810, 1.9, () => drawBoss(c, card.boss ?? 'baron', 'sleep', i * 2, 1, false)) },
+    { depth: 1, draw: (c) => pool(c, 800, 560, 120, 780, '10,6,18', 0.86) },
+    { depth: 1, add: true, draw: (c, _i, _r, card) => { shaft(c, [[700, -160], [900, -160], [1130, 860], [470, 860]], rgbOf(card.tint), 0.5); shaft(c, [[760, -160], [840, -160], [960, 860], [640, 860]], '255,240,205', 0.4); }, alpha: (b) => 0.7 + 0.3 * Math.sin(b.t / 60) },
+  ],
+  spool: [
+    { depth: 0.4, draw: (c, _i, _r, card) => { sky(c, '#2a1c26', '#6d3d3a'); glow(c, 800, 450, 900, rgbOf(card.tint), 0.35); } },
+    { depth: 0.7, add: true, live: (g, b) => {
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * Math.PI * 2 + b.t / 420;
+        const w = k % 2 ? 0.05 : 0.09;
+        g.poly([800, 450, 800 + Math.cos(a - w) * 1500, 450 + Math.sin(a - w) * 1500, 800 + Math.cos(a + w) * 1500, 450 + Math.sin(a + w) * 1500]).fill({ color: 0xffe7b0, alpha: 0.1 });
+      }
+    } },
+    { depth: 1, add: true, draw: (c) => glow(c, 800, 450, 620, '255,232,170', 0.6), alpha: (b) => flicker(b.t) + 0.6 * Math.exp(-b.t / 20) },
+    { depth: 1, frames: 4, shift: (b) => [0, Math.sin(b.t / 34) * 10], draw: (c, i, _r, card) => at(c, 780, 450, 1.35, () => spool(c, card.tint ?? STITCH, i)) },
+    shade('24,8,16', 0.7, 800, 450, 420, 1100),
+  ],
+  king: [
+    { depth: 0.3, draw: (c, _i, r) => { sky(c, '#0a0812', '#3a2440'); moon(c, 800, 210, 150, r); } },
+    { depth: 0.7, draw: (c) => soft(c, 4, (q) => { for (let k = 0; k < 9; k++) line(q, [[-240 + k * 260, -160], [-240 + k * 260, 1060]], 34, '#150e1a'); for (const y of [120, 620]) line(q, [[-260, y], [1860, y + 14]], 44, '#150e1a'); }) },
+    { depth: 1, draw: (c) => { wide(c, [[0, 800], [800, 774], [1600, 800]], '#2a1c30', { line: 0, dx: 0, dy: -14 }); at(c, 800, 800, 1.9, () => drawBoss(c, 'mothking', 'dead', 0, 3, false)); } },
+    { depth: 1, draw: (c) => pool(c, 800, 560, 160, 820, '8,4,16', 0.84) },
+    { depth: 1, add: true, draw: (c) => shaft(c, [[690, 200], [910, 200], [1180, 860], [420, 860]], '190,205,255', 0.55), alpha: (b) => 0.8 + 0.2 * Math.sin(b.t / 50) },
+    // He goes to dust from the edges in.
+    { depth: 1.1, live: (g, b) => {
+      for (let k = 0; k < 90; k++) {
+        const a = (b.t / (150 + (k % 7) * 30) + k * 0.137) % 1;
+        const x = 800 + Math.sin(k * 12.9) * 420 + Math.sin(b.t / 40 + k) * 30 + a * 90;
+        g.circle(x, 760 - a * 640, 2 + (k % 4) * 1.6).fill({ color: k % 3 ? 0xc9b4d6 : 0xe8a060, alpha: Math.sin(a * Math.PI) * 0.8 });
+      }
+    } },
+  ],
+  door: [
+    { depth: 0.5, draw: (c) => { sky(c, '#0e0a12', '#3b1c24'); } },
+    { depth: 0.75, add: true, draw: (c) => glow(c, 800, 560, 560, '255,104,44', 0.95), alpha: (b) => flicker(b.t * 1.6) * (0.75 + 0.25 * Math.sin(b.t / 14)) },
+    // Behind the bars of light, the needle that never stops.
+    { depth: 0.8, live: (g, b) => {
+      const y = 330 + Math.abs(Math.sin(b.t / 13)) * 170;
+      g.rect(760, 120, 80, y - 100).fill(0x140a10);
+      g.poly([784, y, 816, y, 808, y + 200, 800, y + 250, 792, y + 200]).fill(0x140a10);
+      g.rect(560, 760, 480, 60).fill(0x140a10);
+    } },
+    { depth: 1, draw: (c, _i, r) => {
+      c.save();
+      c.beginPath();
+      c.rect(BLEED.l, BLEED.t, 2120, 1200);
+      const hole: Pt[] = [[540, 1200], [530, 320], [630, 190], [800, 160], [970, 190], [1070, 320], [1060, 1200]];
+      hole.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.closePath();
+      c.clip('evenodd');
+      sky(c, '#211826', '#2f1f2a');
+      for (let k = 0; k < 40; k++) { const q = pen(k + 5); line(c, [[-260 + q() * 2100, -150 + q() * 1200], [-260 + q() * 2100, -150 + q() * 1200]], 3, 'rgba(120,80,100,.14)'); }
+      gouache(c, () => blobPath(c, [[440, 1300], [430, 260], [560, 90], [800, 50], [1040, 90], [1170, 260], [1160, 1300]]), '#4b4350', { line: 14, dx: -20, dy: -20, shade: 0.35 });
+      c.restore();
+      c.lineJoin = 'round';
+      c.beginPath();
+      hole.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.lineWidth = 16;
+      c.strokeStyle = INK;
+      c.stroke();
+      for (let k = 0; k < 10; k++) { const a = Math.PI + (k / 9) * Math.PI; blob(c, round(800 + Math.cos(a) * 320, 340 + Math.sin(a) * 210, 14, 14, r), '#d9b252', { line: 5 }); }
+    } },
+    { depth: 1.05, live: (g, b, card) => {
+      ['#d8432f', '#3f7fc4', '#e8b03a', '#4f9a4a'].forEach((col, k) => {
+        // Each thread is lit as the narrator names it.
+        const on = card.lines[0] === 'door1' ? ease((b.since(0) - k * 40) / 20) : 1;
+        const y = 300 + k * 110;
+        const hum = Math.sin(b.t / 2.3 + k * 2) * 5 * (0.4 + on);
+        for (const [w, q, a] of [[34, col, 0.28 * on], [22, INK, 1], [12, col, 0.35 + 0.65 * on]] as const) g.moveTo(430, y).quadraticCurveTo(800, y + 50 + hum, 1170, y).stroke({ width: w, color: q, alpha: a, cap: 'round' });
+      });
+    } },
+    { depth: 1.25, frames: 4, draw: (c, i) => (['bobbin', 'thimble', 'zip', 'patch'] as const).forEach((h, k) => at(c, 560 + k * 160, 815, 1.35, () => drawHero(c, h, k, 'idle', (i * 2 + k) % 8, true, 'darning'))) },
+    shade('8,3,10', 0.86, 800, 480, 340, 1000),
+  ],
+  needle: [
+    { depth: 0.3, draw: (c) => { sky(c, '#26202e', '#c98a5a'); } },
+    { depth: 0.5, add: true, draw: (c) => { glow(c, 800, 380, 760, '255,226,170', 0.45); shaft(c, [[900, -150], [1300, -150], [900, 900], [300, 900]], '255,236,190', 0.5); }, alpha: (b) => 0.4 + 0.6 * ease(b.p * 1.4) },
+    { depth: 0.95, draw: (c) => { wide(c, [[-60, 720], [800, 690], [1660, 720]], '#ead9ae', { line: 10, dx: 0, dy: -14 }); for (let k = -4; k < 9; k++) line(c, [[120 + k * 80, 770], [165 + k * 80, 770]], 10, STITCH); } },
+    { depth: 1, frames: 2, shift: (b) => { const s = b.since(0) - 100; return [0, s < 0 ? 270 + Math.min(0, Math.sin(b.t / 9)) * 40 : 270 * (1 - ease(s / 110))]; }, draw: (c, i, r) => at(c, 800, 90, 1, () => {
+      gouache(c, rect(c, -70, -660, 140, 660, 16), '#aab4ba', { line: 11 });
       gouache(c, () => blobPath(c, [[-24, -10], [24, -10], [20, 300], [0, 440], [-20, 300]]), '#eef3f0', { line: 9, dx: -10, dy: 0 });
       blob(c, round(0, 300, 7, 26, r), INK, { line: 2, shade: 0 });
-      line(c, [[0, 300], [170, 420], [60, 660]], 8, '#d8432f');
-    });
-    gouache(c, () => blobPath(c, [[-80, 960], [-60, 720], [800, 690], [1660, 720], [1700, 960]]), '#ead9ae', { line: 10, dx: 0, dy: -14 });
-    for (let k = 0; k < 10; k++) line(c, [[120 + k * 80, 770], [165 + k * 80, 770]], 10, '#d8432f');
-  },
-  dawn: (c, i, r) => {
-    sky(c, '#f0a86a', '#ffe9b0');
-    glow(c, 1160, 420, 700, '255,250,220', 0.9);
-    blob(c, round(1160, 420, 110, 110, r, 0.01), '#fff6d2', { line: 8, shade: 0.04 });
-    gouache(c, () => blobPath(c, [[-80, 960], [-80, 740], [300, 660], [800, 730], [1300, 650], [1700, 740], [1700, 960]]), '#8fae62', { line: 10, dx: 0, dy: -20 });
-    house(c, true, false, r);
-    // Loosed stitches drifting off like birds.
-    for (let k = 0; k < 11; k++) {
-      const [x, y] = [420 + k * 92, 330 - Math.sin(k * 1.3 + i * 0.4) * 60 - k * 12];
-      line(c, [[x - 24, y - 10], [x, y + 8], [x + 24, y - 10]], 8, '#d8432f');
-    }
-  },
-  cloth: (c, i, r) => {
-    wallpaper(c, '#cdb48c', '#c3a97e', '#8fa86a');
-    floorboards(c, 660, '#9a6a44', '#6d4629');
-    glow(c, 1300, 260, 600, '255,246,210', 0.75);
-    gouache(c, rect(c, 400, 640, 800, 50, 10), '#8a5a34', { line: 10 });
-    gouache(c, () => blobPath(c, [[470, 660], [520, 420], [600, 330], [900, 320], [1060, 360], [1110, 480], [1150, 660], [1000, 700], [800, 680], [620, 706]]), '#f1ead6', { line: 11, dx: -16, dy: -16 });
-    for (const [a, b, d] of [[[600, 360], [580, 520], [540, 660]], [[820, 340], [840, 520], [800, 670]], [[1040, 390], [1040, 540], [1080, 660]]] as const) line(c, [a, b, d], 6, 'rgba(90,60,60,.4)');
-    for (let k = 0; k < 7; k++) star(c, 620 + k * 72, 610 + (k % 2) * 24, 16, '#c9879c');
-    void i;
-    void r;
-  },
-  chair: (c, i, r) => {
-    wallpaper(c, '#b9a585', '#ae9a79', '#7f9a8a');
-    floorboards(c, 660, '#8a6040', '#5f3f28');
-    gouache(c, rect(c, 860, 90, 420, 440, 14), '#f7e6b0', { line: 14, shade: 0 });
-    gouache(c, () => blobPath(c, [[868, 530], [868, 420], [1000, 380], [1130, 410], [1272, 370], [1272, 530]]), '#8fae62', { line: 5 });
-    line(c, [[900, 520], [1050, 450], [1240, 400]], 20, '#e0c48c');
-    line(c, [[1070, 96], [1070, 524]], 12);
-    line(c, [[866, 300], [1274, 300]], 12);
-    glow(c, 1070, 320, 620, '255,246,200', 0.55);
-    at(c, 560, 780, 1, () => {
-      for (const s of [-1, 1]) line(c, [[s * 130, -40], [s * 150, 20]], 24, '#6d4629');
-      gouache(c, () => blobPath(c, [[-150, -60], [-170, -420], [0, -480], [170, -420], [150, -60]]), '#a9604f', { line: 11, dx: -14, dy: -14 });
-      gouache(c, () => blobPath(c, [[-180, 0], [-190, -150], [0, -180], [190, -150], [180, 0], [0, 20]]), '#c47a5c', { line: 11, dx: -12, dy: -12 });
-      gouache(c, rect(c, -40, -230, 110, 60, 20), '#e3a72f', { line: 7 });
-    });
-    at(c, 1080, 550, 0.8, () => drawHero(c, 'bobbin', 0, 'idle', i % 8, true, 'darning'));
-    void r;
-  },
-  silver: (c, i, r) => {
-    sky(c, '#26202e', '#8f98c4');
-    glow(c, 800, 400, 640, '225,232,255', 0.8);
-    at(c, 800, 330, 0.86, () => letter(c, true, true));
-    (['bobbin', 'thimble', 'zip', 'patch'] as const).forEach((h, k) => at(c, 440 + k * 240, 750, 1.7, () => drawHero(c, h, k, 'special', 4, true, 'darning')));
-    for (let k = 0; k < 16; k++) star(c, 160 + ((k * 337) % 1300), 80 + ((k * 191) % 560), 8 + ((k + i) % 4) * 4, '#fff', 4, i * 0.2);
-    void r;
-  },
-  key: (c, i, r) => {
-    wallpaper(c, '#8a7a78', '#80706e', '#a99a86');
-    gouache(c, rect(c, 460, 30, 680, 900, 16), '#5b7f86', { line: 14, dx: -14, dy: -8 });
-    for (const [x, y] of [[530, 90], [840, 90], [530, 480], [840, 480]] as const) gouache(c, rect(c, x, y, 230, 320, 10), '#6d939a', { line: 8 });
-    glow(c, 1050, 520, 300, '255,240,180', 0.9);
-    at(c, 1050, 500, 1.7, () => {
+      line(c, [[0, 300], [170 + i * 8, 400], [60, 660]], 8, STITCH);
+    }) },
+    shade('30,10,20', 0.75, 800, 460, 380, 1050),
+  ],
+  dawn: [
+    { depth: 0.15, draw: (c, _i, r) => { sky(c, '#e8875a', '#ffe9b0'); glow(c, 1160, 480, 1000, '255,250,220', 0.9); blob(c, round(1160, 470, 120, 120, r, 0.006), '#fff6d2', { line: 0, shade: 0 }); for (const [x, y, w] of [[200, 180, 230], [620, 90, 170], [1480, 210, 240]] as const) blob(c, round(x, y, w, 34, r, 0.05), '#fbd9a8', { line: 0, shade: 0.06 }); } },
+    { depth: 0.4, draw: (c) => soft(c, 3, (q) => { pines(q, 690, '#a8845a', 30, 3); wide(q, [[100, 660], [700, 610], [1300, 650]], '#c4b06a', { line: 0, dx: 0, dy: -20 }); }) },
+    { depth: 0.9, frames: 2, draw: (c, _i, r) => { wide(c, [[-80, 740], [300, 672], [800, 736], [1300, 662], [1700, 740]], '#8fae62', { line: 10, dx: 0, dy: -22 }); line(c, [[240, 1100], [560, 830], [812, 772]], 78, '#e0c48c'); const q = pen(8); for (let k = 0; k < 60; k++) { const x = q() * 2000 - 200; if (Math.abs(x - 800) > 280) star(c, x, 760 + q() * 260, 9, ['#fff', '#f2c230', '#e88fa6'][k % 3]!, 5); } house(c, 'day', r); } },
+    // Loosed stitches, drifting off like birds.
+    { depth: 1.1, live: (g, b) => {
+      for (let k = 0; k < 26; k++) {
+        const a = Math.max(0, b.t - 40 - k * 9) / 260;
+        const [x, y] = [540 + ((k * 83) % 520) + a * (120 + (k % 5) * 70), 640 - ((k * 57) % 330) - a * a * 360 - a * 60];
+        const f = 9 + Math.sin(b.t / 5 + k) * 10 * Math.min(1, a * 5);
+        for (const [w, col] of [[14, INK], [7, STITCH]] as const) g.moveTo(x - 24, y - f).lineTo(x, y + 6).lineTo(x + 24, y - f).stroke({ width: w, color: col, cap: 'round', join: 'round' });
+      }
+    } },
+    { depth: 1, add: true, draw: (c) => { shaft(c, [[1100, 440], [1220, 440], [600, 1040], [-200, 1040]], '255,240,190', 0.5); glow(c, 1160, 470, 800, '255,230,170', 0.2); } },
+  ],
+  cloth: [
+    { depth: 0.6, draw: (c) => { wall(c, '#cdb48c', '#c3a97e', '#8fa86a', '#9a6a44', '#6d4629'); windowPane(c, 1180, 110, 340, 360, '#a9825a', springView); curtains(c, 1180, 110, 340, 360, '#c4705a'); clock(c, 330, 260); } },
+    { depth: 1, draw: (c) => {
+      bench(c, 690);
+      gouache(c, () => blobPath(c, [[540, 706], [580, 470], [650, 380], [940, 368], [1100, 404], [1150, 520], [1190, 706], [1040, 746], [840, 726], [670, 752]]), '#f1ead6', { line: 11, dx: -16, dy: -16 });
+      for (const [a, b, d] of [[[660, 410], [640, 570], [600, 706]], [[870, 390], [890, 570], [850, 718]], [[1090, 440], [1090, 590], [1130, 706]]] as const) line(c, [a, b, d], 6, 'rgba(90,60,60,.4)');
+      for (let k = 0; k < 7; k++) star(c, 660 + k * 74, 656 + (k % 2) * 24, 16, '#c9879c');
+    } },
+    { depth: 1.05, frames: 4, draw: (c, i) => { at(c, 1260, 698, 1.2, () => drawHero(c, 'patch', 3, 'idle', i * 2, false, 'darning')); at(c, 470, 698, 1.2, () => drawHero(c, 'thimble', 1, 'idle', (i * 2 + 3) % 8, false, 'darning')); } },
+    { depth: 1, add: true, draw: (c) => shaft(c, [[1190, 120], [1510, 120], [1100, 1000], [300, 1000]], '255,240,190', 0.6) },
+    { depth: 1.6, draw: (c) => soft(c, 10, (q) => clutter(q, 1040, '#4a2a1c')) },
+    shade('60,26,14', 0.55, 860, 470, 420, 1100),
+  ],
+  chair: [
+    { depth: 0.6, draw: (c) => { wall(c, '#b9a585', '#ae9a79', '#7f9a8a', '#8a6040', '#5f3f28'); windowPane(c, 860, 90, 420, 420, '#a9825a', springView); curtains(c, 860, 90, 420, 420, '#7f9a8a'); } },
+    { depth: 0.62, frames: 4, draw: (c, i) => at(c, 1130, 528, 0.8, () => drawHero(c, 'bobbin', 0, 'idle', i * 2, true, 'darning')) },
+    { depth: 1, draw: (c) => { soft(c, 14, (q) => { q.fillStyle = 'rgba(40,16,14,.5)'; q.beginPath(); q.ellipse(540, 850, 260, 36, 0, 0, 7); q.fill(); }); at(c, 540, 840, 1.05, () => armchair(c)); } },
+    { depth: 1, add: true, draw: (c) => { shaft(c, [[880, 100], [1260, 100], [1000, 1000], [200, 1000]], '255,240,190', 0.6); glow(c, 1070, 300, 560, '255,246,200', 0.35); } },
+    shade('50,24,20', 0.62, 800, 470, 400, 1100),
+  ],
+  silver: [
+    { depth: 0.3, draw: (c) => { sky(c, '#1a1828', '#7f88b8'); at(c, 800, 1000, 3, () => drawBoss(c, 'stitcher', 'stalk', 0, 1, false)); c.fillStyle = 'rgba(38,36,70,.62)'; c.fillRect(BLEED.l, BLEED.t, 2120, 1200); } },
+    { depth: 0.9, add: true, draw: (c) => { glow(c, 800, 380, 760, '225,232,255', 0.8); }, alpha: (b) => flicker(b.t) },
+    { depth: 1, shift: (b) => [0, 120 - 120 * ease(b.p * 1.6)], draw: (c) => at(c, 800, 330, 0.86, () => letter(c, true, true)) },
+    { depth: 1.15, frames: 4, draw: (c, i) => (['bobbin', 'thimble', 'zip', 'patch'] as const).forEach((h, k) => at(c, 440 + k * 240, 752, 1.7, () => drawHero(c, h, k, k % 3 ? 'idle' : 'special', k % 3 ? i * 2 : 4, true, 'darning'))) },
+    { depth: 1.2, live: (g, b) => { for (let k = 0; k < 20; k++) { const q = Math.abs(Math.sin(b.t / 24 + k * 1.7)); g.star(160 + ((k * 337) % 1300), 60 + ((k * 191) % 560), 4, 6 + q * 13, 2 + q * 3, 0).fill({ color: 0xffffff, alpha: q }); } } },
+    shade('14,12,34', 0.75, 800, 430, 400, 1080),
+  ],
+  quiet: [
+    { depth: 0.4, draw: (c) => { sky(c, '#141726', '#3d4663'); soft(c, 8, (q) => windowPane(q, 260, 60, 420, 420, '#2a2f48', winterView)); } },
+    { depth: 1, draw: (c) => wide(c, [[0, 800], [800, 780], [1600, 800]], '#2a2c42', { line: 0, dx: 0, dy: -14 }) },
+    { depth: 1, frames: 8, draw: (c, i) => at(c, 800, 810, 1.8, () => drawBoss(c, 'stitcher', 'sleep', i, 1, false)) },
+    { depth: 1, draw: (c) => pool(c, 830, 470, 220, 900, '10,12,30', 0.8) },
+    { depth: 1, add: true, draw: (c) => { shaft(c, [[280, 60], [680, 60], [1240, 900], [560, 900]], '200,220,255', 0.55); glow(c, 860, 430, 420, '255,226,170', 0.3); }, alpha: (b) => 0.7 + 0.3 * ease(b.p) },
+    // One tear, of machine oil.
+    { depth: 1, live: (g, b, card) => { const s = b.since(0) - 70; if (card.lines[0] !== 'true3' || s < 0 || s > 150) return; const y = 470 + (s / 150) ** 2 * 190; g.circle(905, y, 9).fill('#cfe0ff').stroke({ color: INK, width: 4 }); } },
+  ],
+  key: [
+    { depth: 0.8, draw: (c) => {
+      wallpaper(c, '#8a7a78', '#80706e', '#a99a86');
+      gouache(c, rect(c, 460, 30, 680, 1100, 16), '#5b7f86', { line: 14, dx: -14, dy: -8 });
+      for (const [x, y] of [[530, 90], [840, 90], [530, 480], [840, 480]] as const) gouache(c, rect(c, x, y, 230, 320, 10), '#6d939a', { line: 8 });
+    } },
+    { depth: 0.85, frames: 2, pose: (b) => (b.t > 60 && b.t % 70 < 24 ? Math.floor(b.t / 5) % 2 : 0), draw: (c, i, r) => at(c, 1050, 500, 1.7, () => {
       gouache(c, () => blobPath(c, [[-34, -60], [34, -60], [40, 60], [0, 80], [-40, 60]]), '#d9b252', { line: 8 });
       blob(c, round(0, -16, 12, 12, r), INK, { line: 1, shade: 0 });
       line(c, [[0, -12], [0, 26]], 11);
       c.save();
-      c.rotate((i % 2) * 0.12);
+      c.rotate(i * 0.16);
       line(c, [[-10, 6], [-88, 34]], 13);
       line(c, [[-10, 6], [-88, 34]], 6, '#e8cf8a');
       c.restore();
-    });
-  },
-  home: (c, i, r) => {
-    sky(c, '#f7d9a0', '#fff3cf');
-    glow(c, 800, 380, 760, '255,255,235', 0.9);
-    gouache(c, rect(c, 420, -40, 760, 880, 10), '#ffefc4', { line: 14, shade: 0 });
-    gouache(c, () => blobPath(c, [[430, 840], [430, 660], [700, 610], [1000, 640], [1170, 600], [1170, 840]]), '#8fae62', { line: 6 });
-    at(c, 800, 520, 1.45, () => seamstress(c, true, r));
-    floorboards(c, 830, '#9a6a44', '#6d4629');
-    (['bobbin', 'thimble', 'zip', 'patch'] as const).forEach((h, k) => at(c, [290, 480, 1120, 1310][k]!, 740, 1.35, () => drawHero(c, h, k, k % 2 ? 'idle' : 'special', k % 2 ? i % 8 : 5, false, 'darning')));
-  },
-  curtain: (c, i) => {
-    c.fillStyle = '#7a1f22';
-    c.fillRect(0, 0, 1600, 900);
-    for (let x = 0; x < 1600; x += 80) {
-      const g = c.createLinearGradient(x, 0, x + 80, 0);
-      g.addColorStop(0, 'rgba(20,4,10,.55)');
-      g.addColorStop(0.5, 'rgba(255,150,110,.22)');
-      g.addColorStop(1, 'rgba(20,4,10,.55)');
-      c.fillStyle = g;
-      c.fillRect(x, 0, 80, 900);
-    }
-    for (let x = 0; x < 1700; x += 100) line(c, [[x - 50, 60], [x, 130 + Math.sin(i * 0.5 + x) * 4], [x + 50, 60]], 34, '#d9b252');
-    c.textAlign = 'center';
-    for (const [d, col] of [[9, INK], [0, '#f4e7c5']] as const) {
-      c.fillStyle = col;
-      c.font = '210px Limelight, serif';
-      c.fillText('The End', 800 + d, 450 + d);
-      c.font = '50px Ranchers, sans-serif';
-      c.fillText('for now: the knots are tighter next time', 800 + d / 3, 590 + d / 3);
-    }
-  },
+    }) },
+    { depth: 0.85, add: true, draw: (c) => { glow(c, 1050, 480, 420, '255,226,150', 0.4); shaft(c, [[1040, 470], [1060, 470], [500, 1040], [100, 1040]], '255,232,160', 0.5); }, alpha: (b) => 0.4 + 0.6 * ease(b.p * 1.5) },
+    { depth: 1.5, frames: 4, draw: (c, i) => (['bobbin', 'thimble', 'zip', 'patch'] as const).forEach((h, k) => at(c, 330 + k * 170, 980, 1.6, () => drawHero(c, h, k, 'idle', (i * 2 + k) % 8, true, 'darning'))) },
+    shade('24,14,24', 0.75, 900, 480, 330, 1000),
+  ],
+  home: [
+    { depth: 0.4, draw: (c) => springView(c) },
+    { depth: 0.5, add: true, draw: (c) => glow(c, 800, 340, 900, '255,244,205', 0.45) },
+    { depth: 0.85, frames: 4, draw: (c, _i, r) => at(c, 800, 540, 1.45, () => seamstress(c, true, r)) },
+    { depth: 1, draw: (c) => {
+      c.save();
+      c.beginPath();
+      c.rect(BLEED.l, BLEED.t, 2120, 1200);
+      c.rect(1180, -200, -760, 1040);
+      c.clip('evenodd');
+      wallpaper(c, '#cdb48c', '#c3a97e', '#8fa86a');
+      c.restore();
+      floorboards(c, 840, '#9a6a44', '#6d4629');
+      for (const [w, col] of [[50, INK], [32, '#8a5a34']] as const) for (const x of [420, 1180]) line(c, [[x, 846], [x, -160]], w, col);
+    } },
+    { depth: 1.1, frames: 4, draw: (c, i) => (['bobbin', 'thimble', 'zip', 'patch'] as const).forEach((h, k) => at(c, [290, 480, 1120, 1310][k]!, 822, 1.5, () => drawHero(c, h, k, 'idle', (i * 2 + k * 3) % 8, false, 'darning'))) },
+    { depth: 1, add: true, draw: (c) => shaft(c, [[440, -100], [1160, -100], [1500, 1040], [100, 1040]], '255,238,190', 0.26) },
+    shade('70,34,14', 0.45, 800, 450, 480, 1150),
+  ],
+  curtain: [
+    { depth: 1, draw: (c) => {
+      c.fillStyle = '#7a1f22';
+      c.fillRect(BLEED.l, BLEED.t, 2120, 1200);
+      for (let x = -320; x < BLEED.r; x += 80) {
+        const g = c.createLinearGradient(x, 0, x + 80, 0);
+        g.addColorStop(0, 'rgba(20,4,10,.55)');
+        g.addColorStop(0.5, 'rgba(255,150,110,.22)');
+        g.addColorStop(1, 'rgba(20,4,10,.55)');
+        c.fillStyle = g;
+        c.fillRect(x, BLEED.t, 80, 1200);
+      }
+    } },
+    { depth: 1, add: true, draw: (c) => glow(c, 800, 470, 720, '255,210,140', 0.5) },
+    { depth: 1.05, draw: (c) => {
+      c.textAlign = 'center';
+      for (const [d, col] of [[9, INK], [0, '#f4e7c5']] as const) {
+        c.fillStyle = col;
+        c.font = '210px Limelight, serif';
+        c.fillText('The End', 800 + d, 480 + d);
+        c.font = '50px Ranchers, sans-serif';
+        c.fillText('for now: the knots are tighter next time', 800 + d / 3, 620 + d / 3);
+      }
+    }, alpha: (b) => ease((b.t - 20) / 50) },
+    { depth: 1.4, draw: (c) => { c.fillStyle = '#5a1418'; c.fillRect(BLEED.l, BLEED.t, 2120, 190); for (let x = -300; x < 1900; x += 100) line(c, [[x - 50, 40], [x, 120], [x + 50, 40]], 34, '#d9b252'); } },
+    shade('10,2,6', 0.7, 800, 460, 460, 1100),
+  ],
 };
 
-export function drawCard(c: Ctx, card: Card, i: number): void {
-  DRAW[card.art](c, i, pen(i + 9), card);
+function armchairAt(c: Ctx, x: number, y: number, k = 1): void {
+  at(c, x, y, k, () => armchair(c, true));
+}
+function clockAt(c: Ctx, x: number, y: number): void {
+  clock(c, x, y);
+}
+function rgbOf(hex = STITCH): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `${n >> 16},${(n >> 8) & 255},${n & 255}`;
+}
+
+export const sheetsOf = (card: Card): Sheet[] => PLATES[card.art];
+/** Paint one sheet. `i` is the drawing number, so held shots still breathe. */
+export function drawSheet(c: Ctx, s: Sheet, card: Card, i: number): void {
+  s.draw?.(c, i, pen(i + 9), card);
+}
+
+/** A whole plate on one canvas, as it stands at the end of its shot, for contact sheets. */
+export function drawPlate(c: Ctx, card: Card): void {
+  const end: Beat = { t: 400, p: 1, since: () => 400 };
+  for (const s of PLATES[card.art]) {
+    if (!s.draw) continue;
+    c.save();
+    const [x, y] = s.shift?.(end) ?? [0, 0];
+    c.translate(x, y);
+    c.globalAlpha = clamp(s.alpha?.(end) ?? 1);
+    if (s.add) c.globalCompositeOperation = 'lighter';
+    const sheet = document.createElement('canvas');
+    [sheet.width, sheet.height] = [BLEED.r - BLEED.l, BLEED.b - BLEED.t];
+    const q = sheet.getContext('2d')!;
+    q.translate(-BLEED.l, -BLEED.t);
+    drawSheet(q, s, card, s.pose?.(end) ?? 0);
+    c.drawImage(sheet, BLEED.l, BLEED.t);
+    c.restore();
+  }
 }

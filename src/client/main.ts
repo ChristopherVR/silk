@@ -3,10 +3,11 @@ import '@fontsource/ranchers';
 import './style.css';
 import { HEROES, HERO_IDS } from '../sim/data.ts';
 import { BOSSES } from '../sim/enemies/bosses.ts';
-import { LINES, NAMES, SCENES, sceneAt, talkFor } from '../sim/story.ts';
+import { LINES, NAMES, SCENES, cuesBetween, sceneAt, talkFor } from '../sim/story.ts';
 import { DT, type BossKind, type HeroId } from '../sim/types.ts';
 import { SQUASH } from './art/ground.ts';
 import { audioState, playEvent, setTrack, startAudio, toggleMute } from './audio.ts';
+import * as sound from './audio.ts';
 import { Hud } from './hud.ts';
 import { NEUTRAL, endInputTick, joiners, padNav, pads, read, setMenus, startInput, type Device } from './input.ts';
 import { buildTitle, heroPicks, openControls, openSettings, sheet, type TitleChoice } from './menus.ts';
@@ -303,6 +304,10 @@ function frame(now: number): void {
   if (view.scene) {
     const { line } = sceneAt(view.scene.id, view.scene.t);
     if (line !== speech.current) speech.cut(line);
+    if (view.scene.id !== reel.id || view.scene.t < reel.t) reel = { id: view.scene.id, t: -1 };
+    // After a stall, a second's worth of missed sounds all at once would only be noise.
+    if (view.scene.t - reel.t < 60) cuesBetween(reel.id, reel.t, view.scene.t).forEach((name) => (sound as { cue?: (name: string) => void }).cue?.(name));
+    reel.t = view.scene.t;
   } else if (!frozen) speech.update(dt);
   score(view);
   panels.update(view);
@@ -316,6 +321,8 @@ function frame(now: number): void {
     persist();
   }
 }
+/** How far the sounds of the running scene have been played. */
+let reel = { id: '', t: -1 };
 const skip = el('div', 'skip');
 document.querySelector('#hud')!.append(skip);
 

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { cleanProfile } from '../src/net/protocol.ts';
 import { Btn, type BossKind } from '../src/sim/types.ts';
 import { addPlayer, campaignOf, createWorld, newCampaign, zoneOf } from '../src/sim/world.ts';
+import { LINES, SCENES, cardTicks, cuesBetween, sceneAt, sceneTicks } from '../src/sim/story.ts';
 import { ZONES } from '../src/sim/zone.ts';
 import { bossOf, run, zoneWith } from './helpers.ts';
 
@@ -95,4 +96,38 @@ test('every zone has a way in and every boss a zone', () => {
   const reached = new Set(['box']);
   for (let i = 0; i < 5; i++) for (const id of [...reached]) ZONES[id]!.exits.forEach((e) => reached.add(e.to));
   expect([...reached].sort()).toEqual(Object.keys(ZONES).sort());
+});
+
+test('every shot is made of real lines, and every sound cue lands inside it', () => {
+  const said = new Set<string>();
+  for (const [id, s] of Object.entries(SCENES)) {
+    for (const c of s.cards) {
+      c.lines.forEach((l) => (expect(LINES[l], l).toBeDefined(), said.add(l)));
+      for (const [name, at] of c.cues ?? []) {
+        if (typeof at === 'string') expect(c.lines, `${id}: ${name}`).toContain(at);
+        else expect(Math.abs(at), `${id}: ${name}`).toBeLessThan(cardTicks(c));
+      }
+    }
+    // Played a tick at a time, each cue is heard exactly once.
+    const heard: string[] = [];
+    for (let t = 0; t <= sceneTicks(id); t++) heard.push(...cuesBetween(id, t - 1, t));
+    expect(heard.sort()).toEqual(s.cards.flatMap((c) => (c.cues ?? []).map(([name]) => name)).sort());
+    // And each line is spoken in full.
+    let line = '';
+    const spoken: string[] = [];
+    for (let t = 0; t < sceneTicks(id); t++) {
+      const now = sceneAt(id, t).line;
+      if (now && now !== line) spoken.push(now);
+      line = now;
+    }
+    expect(spoken).toEqual(s.cards.flatMap((c) => c.lines));
+  }
+  expect(said).toContain('intro1');
+});
+
+test('nobody is given more directions than sentences', () => {
+  for (const [id, l] of Object.entries(LINES)) {
+    const sentences = l.text.split(/(?<=[.!?…”])\s+/).length;
+    expect(l.how.split(',').length, id).toBeLessThanOrEqual(sentences);
+  }
 });

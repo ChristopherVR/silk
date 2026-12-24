@@ -13,7 +13,9 @@
 
 The Seamstress leaves a letter and does not come back. Her Machine, waiting, starts to sew the house shut so that nobody can leave again. Four threads hold its door closed, each kept by something that has gone wrong in the quiet. Beating the Machine frees the house. Beating it after finding the torn-off end of the letter, which the Moth King ate, lets you show it the words "Home by spring", and she comes home.
 
-The prologue, a card for each thread, and both endings are narrated storybook plates. Auntie Specs says something new at each step.
+Everyone who keeps a thread is still doing the last thing she asked of them. The Baron was told to hold it a moment; nobody told Mangle the washing was done; the Chef has kept the tea hot all winter; Jack is waiting for somebody to shout "again". Each says so once, when beaten. The Moth King did not eat the ending, he kept it.
+
+The prologue, three shots for each thread, and both endings are filmed storybook plates: painted sheets of glass at different depths with a camera moving past them, in widescreen, with sounds on cue. The Machine speaks for itself in the prologue, before and after. Auntie Specs says something new at each step.
 
 ## The house
 
@@ -63,7 +65,7 @@ Loose, Snug, Tight and Knotted change health, damage, boss tempo, oil and button
 
 ## Sound
 
-Every line is voiced. Each zone and big boss has its own piece: hot club for the Baron, electro-swing for Mangle, a jump-blues for the mini-bosses. The Silk theme, a leap up and a slow walk home, belongs to the story; it turns up in minor in the Machine's music, and plainly at the end. Boss music speeds up a touch with each phase.
+Every line is voiced, and directed sentence by sentence. Lines are written to be said aloud: contractions, short breaths, one joke or one truth each. Each zone and big boss has its own piece: hot club for the Baron, electro-swing for Mangle, a jump-blues for the mini-bosses. The Silk theme, a leap up and a slow walk home, belongs to the story; it turns up in minor in the Machine's music, and plainly at the end. Boss music speeds up a touch with each phase.
 
 ## Left for later
 

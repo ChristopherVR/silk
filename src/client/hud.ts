@@ -158,7 +158,7 @@ export class Hud {
     this.line = show;
     const l = LINES[show];
     this.words.hidden = !l;
-    if (l) this.words.replaceChildren(...(NAMES[l.who] ? [el('b', '', NAMES[l.who])] : []), el('span', '', l.text));
+    if (l) this.words.replaceChildren(...(NAMES[l.who] ? [el('b', '', l.as ?? NAMES[l.who])] : []), el('span', '', l.text));
   }
 
   update(view: View, session: Session, busy: boolean): void {

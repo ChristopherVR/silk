@@ -4,19 +4,19 @@ import { PLAYER, WEAPONS, swingOf } from '../sim/data.ts';
 import { BOSSES } from '../sim/enemies/bosses.ts';
 import { MOBS } from '../sim/enemies/mobs.ts';
 import { TAU, clamp, lerp } from '../sim/math.ts';
-import { sceneAt, type Card } from '../sim/story.ts';
+import { SCENES, cardTicks, sceneAt, type Card } from '../sim/story.ts';
 import type { BossKind, GameEvent, Hazard, MobKind, Player, Rite } from '../sim/types.ts';
 import { arenaOf, struggleNeeded, tautThreads, zoneOf } from '../sim/world.ts';
 import { isStanding } from '../sim/player.ts';
 import { BOSS_FRAMES, LOOPS, drawBoss, type BossAnim } from './art/boss.ts';
 import { RIGS } from './art/bodies.ts';
-import { CARD, drawCard } from './art/cards.ts';
 import { cel, dropCels, type Cel } from './art/cels.ts';
 import { SQUASH, drawGround, groundBox, voidColor } from './art/ground.ts';
 import { HERO_FRAMES, SLOT_COLORS, drawHero, type HeroAnim } from './art/hero.ts';
 import { MOB_FRAMES, drawMob, type MobAnim } from './art/mobs.ts';
 import { FX_FRAMES, drawFx, drawProp, drawShot, type FxKind } from './art/props.ts';
 import { createFilm } from './film.ts';
+import { Stage } from './stage.ts';
 import type { View } from './session.ts';
 import { settings } from './settings.ts';
 
@@ -27,6 +27,8 @@ const RED = 0xc23a2a;
 const TEAL = 0x2f9c95;
 
 const isBoss = (e: { kind: string }): e is { kind: BossKind } => e.kind in BOSSES;
+/** The house in the snow, before anybody presses anything. */
+const MENU: Card = { art: 'lane', lines: [], tail: 900, from: [760, 420, 1.02], to: [860, 520, 1.3], weather: 'snow' };
 const slotColor = (slot: number) => Number(`0x${SLOT_COLORS[slot]!.slice(1)}`);
 /** Which boss has to fall before a zone gets its colour back. */
 const KEEPER: Record<string, string> = { drawer: 'baron', laundry: 'mangle', pantry: 'kettle', attic: 'jack', machine: 'stitcher', floor: 'mothking' };
@@ -140,8 +142,8 @@ export class Renderer {
   private readonly things = new Container();
   private readonly air = new Graphics();
   private readonly sparks = new Container();
-  /** Storybook plates and the iris sit over the world but under the projector. */
-  private readonly plate = new Sprite();
+  /** The cutscenes' stage and the iris sit over the world but under the projector. */
+  private readonly stage = new Stage();
   private readonly iris = new Graphics();
   private readonly film = createFilm();
   private readonly actors = new Map<string, Actor>();
@@ -155,7 +157,6 @@ export class Renderer {
   private painted = '';
   /** 0 = shut, 1 = wide open. */
   private hole = 0;
-  private card = '';
 
   async init(host: HTMLElement): Promise<void> {
     await this.app.init({
@@ -165,10 +166,9 @@ export class Renderer {
     host.append(this.app.canvas);
     await Promise.all([document.fonts.load('44px Ranchers'), document.fonts.load('44px Limelight')]);
     this.things.sortableChildren = true;
-    this.plate.anchor.set(0.5);
     // The film filter only sees what is drawn, so the endless dark has to be drawn too.
     this.world.addChild(this.table, this.ground, this.floor, this.things, this.air, this.sparks);
-    this.app.stage.addChild(this.world, this.plate, this.iris);
+    this.app.stage.addChild(this.world, this.stage, this.iris);
     this.app.stage.filters = [this.film.filter];
     this.app.stage.filterArea = this.app.screen;
   }
@@ -660,48 +660,31 @@ export class Renderer {
     this.painted = key;
   }
 
-  /** Hang a storybook plate. `drift` 0..1 pans it slowly. */
-  private hang(key: string, card: Card, drift: number): void {
-    if (key !== this.card) {
-      // Each plate is four big paintings: keep one plate at a time.
-      this.plate.texture = Texture.EMPTY;
-      dropCels('card:');
-      this.card = key;
-    }
-    const i = settings.calm ? 0 : loop(this.clock, 9, 4);
-    const { width, height } = this.app.screen;
-    this.plate.visible = true;
-    this.plate.texture = cel(`${key}:${i}`, { l: 0, t: 0, r: CARD.w, b: CARD.h }, 1, (c) => drawCard(c, card, i)).texture;
-    this.plate.scale.set(Math.max(width / CARD.w, height / CARD.h) * (1.03 + drift * 0.08));
-    this.plate.position.set(width / 2 + (drift - 0.5) * width * 0.02, height / 2);
-  }
-  private unhang(): void {
-    this.plate.visible = false;
-    if (!this.card) return;
-    this.plate.texture = Texture.EMPTY;
-    dropCels('card:');
-    this.card = '';
-    this.hole = 0;
-  }
-
   /** The picture behind the menu. */
   drawTitle(dt: number): void {
     this.clock += dt * 60;
     this.world.visible = false;
     this.iris.clear();
-    this.hang('card:title', { art: 'house', lines: [] }, settings.calm ? 0 : 0.5 + Math.sin(this.clock / 700) * 0.5);
+    const { width, height } = this.app.screen;
+    this.stage.closes = false;
+    // There and back, for as long as nobody presses anything.
+    this.stage.show('menu', MENU, (0.5 - Math.cos(this.clock / 1400) * 0.5) * cardTicks(MENU), this.clock, width, height, false);
     this.film.uniforms.uFade = this.film.uniforms.uDull = 0;
     this.project(dt);
   }
 
   private drawScene(view: View): void {
     const s = view.scene;
-    if (!s) return this.unhang();
+    if (!s) {
+      if (this.stage.visible) this.hole = 0;
+      return this.stage.hide();
+    }
     const at = sceneAt(s.id, s.t);
-    const k = clamp(at.t / at.ticks, 0, 1);
-    this.hang(`card:${s.id}:${at.index}`, at.card, settings.calm ? 0 : at.index % 2 ? 1 - k : k);
-    // The iris closes on the last beat of each card and opens on the next.
-    this.hole = Math.min(1, at.t / 30, Math.max(0, (at.ticks - at.t) / 26));
+    const { width, height } = this.app.screen;
+    const next = SCENES[s.id]!.cards[at.index + 1];
+    this.stage.closes = next?.open !== 'cut';
+    this.stage.show(`${s.id}:${at.index}`, at.card, at.t, at.t, width, height, true);
+    this.hole = this.stage.hole;
   }
 
   private drawIris(view: View, mine: number[], dt: number): void {
@@ -802,7 +785,7 @@ export class Renderer {
   reset(): void {
     this.clearActors();
     this.world.visible = false;
-    this.unhang();
+    this.stage.hide();
     this.iris.clear();
     this.ground.texture = Texture.EMPTY;
     this.zone = this.painted = '';
