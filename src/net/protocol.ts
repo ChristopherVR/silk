@@ -1,37 +1,39 @@
-import { HERO_IDS, MAX_STAT, STATS } from '../sim/data.ts';
-import { ALL_BUTTONS, type Enemy, type Fight, type GameEvent, type Grave, type Player, type PlayerInput, type Profile, type Projectile, type Ring, type Stats } from '../sim/types.ts';
+import {
+  CHARM_IDS, CHARM_SLOTS, HERO_IDS, ITEM_IDS, MAX_ITEM, MAX_STAT, MAX_WEAPON, SHOP, STATS, TIERS, WEAPON_IDS, newBag, type Bag,
+} from '../sim/data.ts';
 import { clamp } from '../sim/math.ts';
+import {
+  ALL_BUTTONS, type Act, type Campaign, type Enemy, type GameEvent, type Player, type PlayerInput, type Profile, type Stats, type World,
+} from '../sim/types.ts';
+import { LAMPS } from '../sim/zone.ts';
 
 /** Bump whenever message shapes or sim behaviour change: mismatched clients are turned away. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 export type EnemyView = Omit<Enemy, 'mem'>;
 
-export interface Snapshot {
-  tick: number;
+export type Snapshot = Pick<World, 'tick' | 'zone' | 'projectiles' | 'rings' | 'hazards' | 'rites' | 'graves' | 'wind' | 'fight' | 'arena' | 'open' | 'scene' | 'wipe'> & {
   players: Player[];
   enemies: EnemyView[];
-  projectiles: Projectile[];
-  rings: Ring[];
-  graves: Grave[];
-  fight: Fight;
-  loop: number;
-  wipe: number;
   /** Events since the previous snapshot. */
   events: GameEvent[];
-}
+};
 
 export type ClientMsg =
-  | { t: 'hello'; v: number; room: string; players: Profile[] }
+  | { t: 'hello'; v: number; room: string; players: Profile[]; campaign: Campaign }
   | { t: 'add'; profile: Profile }
   | { t: 'drop'; pid: number }
   | { t: 'in'; pid: number; i: PlayerInput }
+  | { t: 'act'; pid: number; act: Act }
   | { t: 'ping'; c: number; rtt: number };
 
 export type ServerMsg =
   | { t: 'welcome'; room: string; pids: number[] }
   | { t: 'added'; pid: number }
   | { t: 'snap'; s: Snapshot }
+  /** Sent only when they change. */
+  | { t: 'bag'; pid: number; bag: Bag }
+  | { t: 'story'; campaign: Campaign }
   | { t: 'pong'; c: number }
   | { t: 'error'; msg: string };
 
@@ -39,32 +41,71 @@ export type ServerMsg =
 
 const num = (v: unknown, lo: number, hi: number) =>
   typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : 0;
+const int = (v: unknown, lo: number, hi: number) => Math.floor(num(v, lo, hi));
 const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+const pick = <T extends string>(ids: readonly T[], v: unknown): T | undefined => ids.find((id) => id === v);
+const picks = <T extends string>(ids: readonly T[], v: unknown): T[] => (Array.isArray(v) ? ids.filter((id) => v.includes(id)) : []);
+
+export function cleanBag(raw: unknown, hero: Profile['hero']): Bag {
+  const b = obj(raw);
+  const fresh = newBag(hero);
+  if (!b.weapons) return fresh;
+  const [w, i] = [obj(b.weapons), obj(b.items)];
+  const weapons: Bag['weapons'] = { ...fresh.weapons };
+  for (const id of WEAPON_IDS) if (Object.hasOwn(w, id)) weapons[id] = int(w[id], 0, MAX_WEAPON);
+  const items: Bag['items'] = {};
+  for (const id of ITEM_IDS) if (Object.hasOwn(i, id)) items[id] = int(i[id], 0, MAX_ITEM);
+  const charms = picks(CHARM_IDS, b.charms);
+  const weapon = pick(WEAPON_IDS, b.weapon);
+  return {
+    weapons, items, charms, wax: int(b.wax, 0, 999),
+    weapon: weapon && weapons[weapon] !== undefined ? weapon : fresh.weapon,
+    worn: picks(charms, b.worn).slice(0, CHARM_SLOTS),
+    item: pick(ITEM_IDS, b.item) ?? '',
+  };
+}
 
 export function cleanProfile(raw: unknown): Profile {
   const p = obj(raw);
   const s = obj(p.stats);
-  const stats = Object.fromEntries(STATS.map((k) => [k, Math.floor(num(s[k], 0, MAX_STAT))])) as Stats;
+  const stats = Object.fromEntries(STATS.map((k) => [k, int(s[k], 0, MAX_STAT)])) as Stats;
   const name = typeof p.name === 'string' ? p.name.replace(/[^\p{L}\p{N} _'.-]/gu, '').trim().slice(0, 14) : '';
+  const hero = pick(HERO_IDS, p.hero) ?? 'bobbin';
+  return { name: name || 'Loose End', hero, stats, buttons: int(p.buttons, 0, 9_999_999), bag: cleanBag(p.bag, hero) };
+}
+
+export function cleanCampaign(raw: unknown): Campaign {
+  const c = obj(raw);
+  const flags = Array.isArray(c.flags) ? c.flags.filter((f): f is string => typeof f === 'string' && /^[a-z]{2,8}(:[a-z0-9]{1,14})?$/.test(f)) : [];
   return {
-    name: name || 'Loose End',
-    hero: HERO_IDS.find((h) => h === p.hero) ?? 'bobbin',
-    stats,
-    buttons: Math.floor(num(p.buttons, 0, 999_999)),
+    flags: [...new Set(flags)].slice(0, 150),
+    loop: int(c.loop, 0, 99),
+    difficulty: pick(TIERS, c.difficulty) ?? 'snug',
+    lamp: LAMPS.find((l) => l.id === c.lamp)?.id ?? 'box',
   };
 }
 
 export function cleanInput(raw: unknown): PlayerInput {
   const i = obj(raw);
   return {
-    seq: Math.floor(num(i.seq, 0, Number.MAX_SAFE_INTEGER)),
+    seq: int(i.seq, 0, Number.MAX_SAFE_INTEGER),
     mx: num(i.mx, -1, 1),
     my: num(i.my, -1, 1),
     ax: num(i.ax, -1, 1),
     ay: num(i.ay, -1, 1),
     buttons: num(i.buttons, 0, ALL_BUTTONS) & ALL_BUTTONS,
   };
+}
+
+const ACT_IDS: Record<Act['a'], readonly string[]> = {
+  level: STATS, wield: WEAPON_IDS, wear: CHARM_IDS, item: ITEM_IDS, sharpen: WEAPON_IDS, buy: SHOP.map((s) => s.id), travel: LAMPS.map((l) => l.id), tier: TIERS,
+};
+export function cleanAct(raw: unknown): Act | null {
+  const a = obj(raw);
+  const kind = pick(Object.keys(ACT_IDS) as Act['a'][], a.a);
+  const id = kind && pick(ACT_IDS[kind], a.id);
+  return id ? ({ a: kind, id } as Act) : null;
 }
 
 export function parseClientMsg(raw: string): ClientMsg | null {
@@ -81,6 +122,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
         v: num(m.v, 0, 1e6),
         room: typeof m.room === 'string' ? m.room.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8) : '',
         players: Array.isArray(m.players) ? m.players.slice(0, 4).map(cleanProfile) : [],
+        campaign: cleanCampaign(m.campaign),
       };
     case 'add':
       return { t: 'add', profile: cleanProfile(m.profile) };
@@ -88,6 +130,10 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return { t: 'drop', pid: num(m.pid, 0, 1e9) };
     case 'in':
       return { t: 'in', pid: num(m.pid, 0, 1e9), i: cleanInput(m.i) };
+    case 'act': {
+      const act = cleanAct(m.act);
+      return act && { t: 'act', pid: num(m.pid, 0, 1e9), act };
+    }
     case 'ping':
       return { t: 'ping', c: num(m.c, 0, Number.MAX_SAFE_INTEGER), rtt: num(m.rtt, 0, 5000) };
     default:

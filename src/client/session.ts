@@ -1,8 +1,9 @@
 import { INTERP_TICKS, Room } from '../net/room.ts';
 import { PROTOCOL, type ClientMsg, type ServerMsg, type Snapshot } from '../net/protocol.ts';
 import { angleDiff, clamp, lerp } from '../sim/math.ts';
-import { stepPlayer } from '../sim/player.ts';
-import type { GameEvent, Player, PlayerInput, Profile, World } from '../sim/types.ts';
+import type { Bag } from '../sim/data.ts';
+import { idlePlayer, stepPlayer } from '../sim/player.ts';
+import type { Act, Campaign, GameEvent, Player, PlayerInput, Profile, World } from '../sim/types.ts';
 import { envOf } from '../sim/world.ts';
 import type { Device } from './input.ts';
 
@@ -19,6 +20,8 @@ export interface Local {
   /** Leftover prediction error, bled off over a few frames. */
   ex: number;
   ey: number;
+  /** What this player owns, as last told by the server. */
+  bag: Bag | null;
 }
 
 interface Link {
@@ -32,10 +35,12 @@ export interface SessionEvents {
   onReady: (room: string) => void;
   onClosed: (why: string) => void;
   onNotice: (msg: string) => void;
+  /** Something worth saving changed. */
+  onProgress: () => void;
 }
 
 /** What to draw this frame. */
-export type View = Omit<Snapshot, 'events'> & { events: GameEvent[] };
+export type View = Omit<Snapshot, 'events'> & { events: GameEvent[]; flags: string[]; loop: number };
 
 export class Session {
   readonly online: boolean;
@@ -44,6 +49,7 @@ export class Session {
   readonly locals: Local[] = [];
   /** Loopback only: the live world, for debugging and screenshots. */
   debugWorld: World | null = null;
+  campaign: Campaign;
   private link: Link;
   private snaps: Snapshot[] = [];
   private playTick = 0;
@@ -52,7 +58,8 @@ export class Session {
   private readonly on: SessionEvents;
   private pinger = 0;
 
-  constructor(mode: { online: false } | { online: true; code: string }, players: { profile: Profile; device: Device }[], on: SessionEvents) {
+  constructor(mode: { online: false } | { online: true; code: string }, players: { profile: Profile; device: Device }[], campaign: Campaign, on: SessionEvents) {
+    this.campaign = campaign;
     this.online = mode.online;
     this.delay = mode.online ? INTERP_TICKS : 1;
     this.on = on;
@@ -63,7 +70,7 @@ export class Session {
 
   /** Couch play is the online game with the server living in this tab. */
   private loopback(profiles: Profile[]): Link {
-    const room = new Room('', (Math.random() * 2 ** 31) | 0, 1);
+    const room = new Room('', (Math.random() * 2 ** 31) | 0, structuredClone(this.campaign), 1);
     this.debugWorld = room.world;
     // Clone right away, as a socket would: the room keeps mutating its own objects.
     const seat = room.join((m) => {
@@ -78,7 +85,7 @@ export class Session {
     let why = 'Could not reach the server.';
     ws.onopen = () => {
       why = 'The connection was lost.';
-      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, room: code, players } satisfies ClientMsg));
+      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, room: code, players, campaign: this.campaign } satisfies ClientMsg));
       const ping = () => this.send({ t: 'ping', c: Math.round(performance.now()), rtt: this.rtt });
       ping();
       this.pinger = window.setInterval(ping, 1000);
@@ -110,6 +117,18 @@ export class Session {
     this.link.close();
   }
 
+  act(pid: number, act: Act): void {
+    this.send({ t: 'act', pid, act });
+  }
+
+  dropLocal(pid: number): void {
+    const i = this.locals.findIndex((l) => l.pid === pid);
+    if (i < 0) return;
+    this.locals.splice(i, 1);
+    this.devices.splice(i, 1);
+    this.send({ t: 'drop', pid });
+  }
+
   addLocal(profile: Profile, device: Device): void {
     this.devices.push(device);
     this.send({ t: 'add', profile });
@@ -121,7 +140,7 @@ export class Session {
 
   private seat(pid: number): void {
     const device = this.devices[this.locals.length] ?? 'keys';
-    this.locals.push({ pid, device, seq: 0, unacked: [], now: null, px: 0, py: 0, ex: 0, ey: 0 });
+    this.locals.push({ pid, device, seq: 0, unacked: [], now: null, px: 0, py: 0, ex: 0, ey: 0, bag: null });
   }
 
   private receive(m: ServerMsg): void {
@@ -143,6 +162,16 @@ export class Session {
         if (this.devices.length > this.locals.length) this.devices.pop();
         this.on.onNotice(m.msg);
         break;
+      case 'bag': {
+        const l = this.locals.find((o) => o.pid === m.pid);
+        if (l) l.bag = m.bag;
+        this.on.onProgress();
+        break;
+      }
+      case 'story':
+        this.campaign = m.campaign;
+        this.on.onProgress();
+        break;
       case 'snap':
         this.snaps.push(m.s);
         if (this.snaps.length > 40) this.snaps.shift();
@@ -153,13 +182,13 @@ export class Session {
 
   /** Rewind to the server's word, then replay the inputs it has not seen yet. */
   private reconcile(s: Snapshot): void {
-    const env = envOf(s.fight);
+    const env = envOf(s);
     for (const l of this.locals) {
       const truth = s.players.find((p) => p.id === l.pid);
       if (!truth) continue;
       const p = structuredClone(truth);
       l.unacked = l.unacked.filter((i) => i.seq > p.lastSeq);
-      for (const i of l.unacked) stepPlayer(p, i, env);
+      if (!s.scene) for (const i of l.unacked) stepPlayer(p, i, env);
       if (l.now) {
         const ex = l.now.x - p.x;
         const ey = l.now.y - p.y;
@@ -186,7 +215,7 @@ export class Session {
   step(sample: (l: Local) => Omit<PlayerInput, 'seq'>): void {
     const latest = this.snaps.at(-1);
     if (latest) {
-      const env = envOf(latest.fight);
+      const env = envOf(latest);
       for (const l of this.locals) {
         if (!l.now) continue;
         const i: PlayerInput = { seq: ++l.seq, ...sample(l) };
@@ -195,7 +224,8 @@ export class Session {
         if (l.unacked.length > 120) l.unacked.shift();
         l.px = l.now.x;
         l.py = l.now.y;
-        stepPlayer(l.now, i, env);
+        if (latest.scene) idlePlayer(l.now, i);
+        else stepPlayer(l.now, i, env);
         l.ex *= 0.85;
         l.ey *= 0.85;
       }
@@ -219,7 +249,8 @@ export class Session {
     if (this.snaps[0]!.tick <= at) events.push(...this.take(this.snaps[0]!));
 
     const a = this.snaps[0]!;
-    const b = this.snaps[1] ?? a;
+    // Never blend across a doorway.
+    const b = this.snaps[1]?.zone === a.zone ? this.snaps[1] : a;
     const k = b === a ? 0 : clamp((at - a.tick) / (b.tick - a.tick), 0, 1);
     const ahead = Math.max(0, at - a.tick);
     const mix = <T extends { id: number; x: number; y: number }>(from: T[], to: T[], extra?: (o: T, n: T) => Partial<T>): T[] => {
@@ -245,6 +276,12 @@ export class Session {
       }),
       projectiles: mix(a.projectiles, b.projectiles),
       rings: mix(a.rings, b.rings, (o, n) => ({ r: lerp(o.r, n.r, k) })),
+      // Warnings count down between snapshots too, or they would tick over in steps online.
+      hazards: a.hazards.map((h) => (h.delay > 0 ? { ...h, delay: Math.max(0.01, h.delay - ahead) } : { ...h, life: h.life - ahead })),
+      rites: a.rites.map((r) => ({ ...r, t: r.t + ahead })),
+      scene: a.scene && { ...a.scene, t: a.scene.t + ahead },
+      flags: this.campaign.flags,
+      loop: this.campaign.loop,
       events,
     };
   }
