@@ -1,5 +1,6 @@
 import type { MobKind } from '../../sim/types.ts';
 import { INK, blob, blobPath, glove, gouache, grin, hose, line, pen, pieEye, round, shoe, star, type Ctx, type EyeMood, type Pt } from './ink.ts';
+import { PLACE_MOBS } from './souvenirs/crew.ts';
 
 export type MobAnim = 'sleep' | 'stalk' | 'windup' | 'active' | 'recover' | 'stagger';
 export const MOB_FRAMES: Record<MobAnim, number> = { sleep: 6, stalk: 6, windup: 3, active: 4, recover: 4, stagger: 4 };
@@ -14,6 +15,7 @@ interface Beat {
   r: () => number;
 }
 type Draw = (c: Ctx, b: Beat) => void;
+export type MobDraw = Draw;
 const at = <T>(b: Beat, o: Partial<Record<MobAnim, T>>, rest: T): T => o[b.anim] ?? rest;
 
 const lint: Draw = (c, b) => {
@@ -215,7 +217,7 @@ const cog: Draw = (c, b) => {
   if (rolling) for (const k of [0, 1]) line(c, [[-44 - k * 8, -12 + k * 22], [-64 - k * 8, -12 + k * 22]], 5);
 };
 
-const DRAW: Record<MobKind, Draw> = { lint, moth, peg, soldier, sock, popper, cog };
+const DRAW: Record<MobKind, Draw> = { lint, moth, peg, soldier, sock, popper, cog, ...PLACE_MOBS };
 
 /** Origin at the feet, facing right. */
 export function drawMob(c: Ctx, kind: MobKind, anim: MobAnim, i: number): void {

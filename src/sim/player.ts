@@ -23,7 +23,7 @@ export function createPlayer(id: number, slot: number, profile: Profile, x: numb
   return {
     id, slot, name: profile.name, hero: profile.hero, stats: { ...profile.stats }, buttons: profile.buttons,
     weapon: profile.bag.weapon, item: profile.bag.item, itemCount: profile.bag.item ? (profile.bag.items[profile.bag.item] ?? 0) : 0,
-    mods, charms: [...profile.bag.worn],
+    mods, charms: [...profile.bag.worn], trims: [], offer: [],
     x, y, dx: 0, dy: 1, kx: 0, ky: 0,
     state: 'free', t: 0, combo: 0, swing: 0,
     hp: mods.hp, stamina: mods.stamina, staminaDelay: 0,

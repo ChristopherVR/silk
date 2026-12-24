@@ -1,4 +1,4 @@
-import { emit, explode, fire, hitPlayer, isBoss, random, setEnemy, strikeArc, strikeCircle } from '../combat.ts';
+import { addHazard, emit, explode, fire, hitPlayer, isBoss, random, setEnemy, strikeArc, strikeCircle } from '../combat.ts';
 import { angleDiff, clamp, dist, normalize } from '../math.ts';
 import { isStanding } from '../player.ts';
 import { DT, type Enemy, type MobKind, type Player, type World } from '../types.ts';
@@ -30,13 +30,22 @@ export const MOBS: Record<MobKind, MobDef> = {
   sock: def('Sock Eel', 66, 30, 32, 260, 460, 22, 20, 40, 10, 92, 34),
   popper: def('Hot Kernel', 26, 12, 24, 235, 520, 30, 12, 44, 4, 1, 80),
   cog: def('Loose Cog', 80, 60, 32, 330, 560, 18, 20, 30, 170, 70, 560),
+  // Out of the steamer trunk.
+  waddle: def('Tin Penguin', 56, 26, 27, 130, 560, 17, 18, 38, 46, 58, 400),
+  scarab: def('Nutmeg Beetle', 68, 34, 30, 95, 660, 19, 20, 46, 10, 74, 520),
+  puffer: def('Pin Puffer', 48, 22, 28, 120, 560, 13, 18, 50, 12, 80, 210),
+  sprout: def('Spitting Sprout', 44, 30, 26, 0, 640, 13, 16, 34, 40, 62, 600),
+  twinkle: def('Fallen Star', 50, 20, 26, 150, 540, 16, 18, 26, 42, 52, 330),
 };
 
 /**
- * Seven habits:
+ * Twelve habits:
  *  lint pounces, moths keep their distance and dive-dust, peg crabs block the front,
  *  soldiers hold a line and shoot, sock eels travel under the floor, kernels blow up
  *  (on each other too), cogs ricochet until they run down.
+ *  Penguins toboggan a long way and cannot steer, beetles lob nutmegs over your head, puffers
+ *  swell up and go off in every direction, sprouts are rooted and spit in threes, stars leap on
+ *  you and ripple.
  */
 export function stepMob(w: World, e: Enemy, zone: Zone): void {
   const m = MOBS[e.kind as MobKind];
@@ -105,6 +114,7 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
       if (e.kind === 'soldier' && near && e.t < m.windup - 14) [e.dx, e.dy] = normalize(near.x - e.x, near.y - e.y);
       if (e.kind === 'moth') go(-e.dx, -e.dy, 0.6);
       if (e.kind === 'popper' && near) go(e.dx, e.dy, 0.4);
+      if ((e.kind === 'waddle' || e.kind === 'sprout') && near && e.t < m.windup - 12) [e.dx, e.dy] = normalize(near.x - e.x, near.y - e.y);
       if (e.t >= m.windup) setEnemy(e, 'active');
       break;
     case 'active':
@@ -165,6 +175,44 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
             e.dy = Math.sin(a);
             emit(w, { e: 'clank', x: e.x, y: e.y });
           }
+          break;
+        }
+        case 'waddle': {
+          // Belly down and away. It slows as it goes.
+          const v = 640 * (1 - (e.t / m.active) * 0.6);
+          vx = e.dx * v;
+          vy = e.dy * v;
+          strikeCircle(w, e, e.radius + 4, strike);
+          break;
+        }
+        case 'scarab':
+          if (e.t !== 1 || !near) break;
+          // Aims at where you are standing now, and one where you are heading.
+          for (const k of [0, 1]) addHazard(w, { kind: 'blast', x: near.x + e.dx * k * 95, y: near.y + e.dy * k * 95, r: 68, delay: 52 + k * 16, warn: 52 + k * 16, life: 9, damage: m.damage * e.power });
+          emit(w, { e: 'pop', x: e.x, y: e.y });
+          break;
+        case 'puffer':
+          if (e.t !== 1) break;
+          for (let i = 0; i < 8; i++) fire(w, e, 'pin', (i / 8) * Math.PI * 2 + e.id, 270, { damage: m.damage, life: 85, pink: i % 4 === 0 });
+          emit(w, { e: 'pins', x: e.x, y: e.y });
+          break;
+        case 'sprout':
+          if (e.t % 13 !== 1) break;
+          if (near) [e.dx, e.dy] = normalize(near.x - e.x, near.y - e.y);
+          fire(w, e, 'seed', Math.atan2(e.dy, e.dx), 400, { damage: m.damage, r: 11, life: 110, pink: e.t > 26 });
+          emit(w, { e: 'pop', x: e.x, y: e.y });
+          break;
+        case 'twinkle': {
+          const k = e.t / m.active;
+          vx = (e.tx - e.x) / (Math.max(1, m.active - e.t) * DT);
+          vy = (e.ty - e.y) / (Math.max(1, m.active - e.t) * DT);
+          e.z = 4 * 90 * k * (1 - k);
+          if (e.t < m.active) break;
+          e.z = 0;
+          vx = vy = 0;
+          strikeCircle(w, e, 58, strike);
+          w.rings.push({ id: w.nextId++, x: e.x, y: e.y, r: 40, speed: 270, max: 190, damage: 9 * e.power, delay: 0, struck: [] });
+          emit(w, { e: 'slam', x: e.x, y: e.y });
           break;
         }
         default:

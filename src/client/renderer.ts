@@ -336,7 +336,7 @@ export class Renderer {
       const open = !e.needs || e.needs.every(has);
       const secret = e.to === 'jar' || e.to === 'floor';
       if (secret && !has(e.to === 'jar' ? 'crack:jar' : 'crack:floor')) return;
-      this.prop(`exit${i}`, 'exit', open ? 1 + loop(tick, 7, 6) : 0, e.x, e.y - 14, 70);
+      this.prop(`exit${i}`, e.art ?? 'exit', open ? 1 + loop(tick, 7, 6) : 0, e.x, e.y - 14, 70);
     });
     z.chests.forEach((c, i) => {
       const guarded = c.guard && view.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - c.x, e.y - c.y) < 1100);
@@ -375,6 +375,8 @@ export class Renderer {
     this.shadow(e.x, e.y, (boss ? 116 * RIGS[e.kind as BossKind].size : 30) * (1 - e.z / 700), boss && e.z > 0 ? 0.5 : 0.3);
     if (!boss) {
       if (e.state === 'windup' && e.kind === 'soldier') this.slice(e.x, e.y, Math.atan2(e.dy, e.dx), 420, 0.03, RED, 0.25, 0.2);
+      if (e.state === 'windup' && e.kind === 'waddle') this.slice(e.x, e.y, Math.atan2(e.dy, e.dx), 330, 0.07, RED, 0.25, 0.2);
+      if (e.state === 'active' && e.kind === 'twinkle') this.ring(e.tx, e.ty, 58).fill({ color: RED, alpha: 0.2 }).stroke({ color: INK, width: 4, alpha: 0.6 });
       if (e.state === 'windup' && e.kind === 'popper') this.ring(e.x, e.y, 105).fill({ color: RED, alpha: 0.2 }).stroke({ color: INK, width: 4, alpha: 0.6 });
       if (e.hp < e.maxHp && e.hp > 0) {
         this.air.roundRect(e.x - 30, e.y * SQUASH - 118, 60, 9, 4).fill(INK);
@@ -628,7 +630,21 @@ export class Renderer {
   private drawWind(view: View): void {
     const f = Math.hypot(view.wind.x, view.wind.y);
     const a = arenaOf(view);
-    if (f < 5 || !a) return;
+    if (f < 5) return;
+    // Outdoors there is no ring to fill, so blow across whatever is on screen.
+    if (!a) {
+      const { width, height } = this.app.screen;
+      const [w, h] = [width / this.cam.zoom, height / this.cam.zoom];
+      const [ux, uy] = [view.wind.x / f, view.wind.y / f];
+      const n = Math.round(clamp(f / 5, 4, 20));
+      for (let i = 0; i < n; i++) {
+        const wrap = (v: number, q: number) => ((v % q) + q) % q;
+        const x = this.cam.x - w / 2 + wrap(i * 331 + this.clock * ux * f * 0.09 - this.cam.x, w);
+        const y = this.cam.y - h / 2 + wrap(i * 197 + this.clock * uy * f * 0.07 - this.cam.y, h);
+        this.air.moveTo(x, y).lineTo(x + ux * f * 0.7, y + uy * f * 0.7 * SQUASH).stroke({ color: CREAM, width: 5, alpha: clamp(f / 220, 0.15, 0.5), cap: 'round' });
+      }
+      return;
+    }
     const [ux, uy] = [view.wind.x / f, view.wind.y / f];
     for (let i = 0; i < 22; i++) {
       const along = (((this.clock * 11 + i * 211) % (a.r * 2.2)) - a.r * 1.1);

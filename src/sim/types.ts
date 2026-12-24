@@ -1,4 +1,4 @@
-import type { Bag, CharmId, ItemId, Mods, WeaponId } from './items.ts';
+import type { Bag, CharmId, ItemId, Mods, TrimId, WeaponId } from './items.ts';
 
 export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
@@ -81,6 +81,10 @@ export interface Player {
   /** Totals from hero, stats, weapon and charms. Worked out by the server when gear changes. */
   mods: Mods;
   charms: CharmId[];
+  /** Trimmings sewn on during this voyage, oldest first. Repeats stack. */
+  trims: TrimId[];
+  /** Trimmings to choose one of, after a boss falls on a voyage. */
+  offer: TrimId[];
   x: number;
   y: number;
   dx: number;
@@ -120,10 +124,13 @@ export interface Player {
   pending: (Hit & { t: number }) | null;
 }
 
-export type MobKind = 'lint' | 'moth' | 'peg' | 'soldier' | 'sock' | 'popper' | 'cog';
+export type MobKind = 'lint' | 'moth' | 'peg' | 'soldier' | 'sock' | 'popper' | 'cog'
+  | 'waddle' | 'scarab' | 'puffer' | 'sprout' | 'twinkle';
 export type BossKind =
   | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking'
-  | 'biglint' | 'snapper' | 'marshal' | 'crackjaw';
+  | 'biglint' | 'snapper' | 'marshal' | 'crackjaw'
+  | 'tusk' | 'cayenne' | 'octavo' | 'flora' | 'lune'
+  | 'slump' | 'humps' | 'pinch' | 'stag' | 'comet';
 export type EnemyKind = MobKind | BossKind;
 export type EnemyState =
   | 'sleep' | 'wake' | 'stalk' | 'windup' | 'active' | 'recover' | 'stagger' | 'roar' | 'dead';
@@ -175,7 +182,7 @@ export interface Enemy {
   };
 }
 
-export type ShotKind = 'pin' | 'needle' | 'button' | 'bubble' | 'lid' | 'ball' | 'card' | 'shot' | 'dust' | 'spark' | 'bomb';
+export type ShotKind = 'pin' | 'needle' | 'button' | 'bubble' | 'lid' | 'ball' | 'card' | 'shot' | 'dust' | 'spark' | 'bomb' | 'ice' | 'seed' | 'ink' | 'star';
 
 export interface Projectile {
   id: number;
@@ -262,7 +269,8 @@ export type Act =
   | { a: 'sharpen'; id: WeaponId }
   | { a: 'buy'; id: string }
   | { a: 'travel'; id: string }
-  | { a: 'tier'; id: Difficulty };
+  | { a: 'tier'; id: Difficulty }
+  | { a: 'trim'; id: TrimId };
 
 export type Fight = 'none' | 'active';
 
@@ -280,6 +288,8 @@ export type GameEvent =
   | { e: 'rest'; who: number }
   | { e: 'line'; id: string }
   | { e: 'fight' | 'victory'; boss: BossKind }
+  /** A voyage began, was finished, or was cut short. */
+  | { e: 'voyage'; how: 'out' | 'home' | 'lost' }
   | { e: 'zone' | 'wipe' };
 
 export interface World {

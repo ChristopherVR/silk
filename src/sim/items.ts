@@ -113,6 +113,14 @@ export interface Mods {
   leech: number;
   /** Parries burst for this much around you. */
   riposte: number;
+  /** Rolling leaves embers that burn for this much. */
+  trail: number;
+  /** Being hit hurts everything near you this much. */
+  thorns: number;
+  /** Heavy attacks throw a spark for this much. */
+  echo: number;
+  /** Fraction of stamina handed back when something dies nearby, and of a flask's worth of health. */
+  feast: number;
 }
 
 export interface CharmDef {
@@ -140,10 +148,41 @@ export const CHARMS = {
   whistle: { name: 'Kettle Whistle', says: 'Specials cost 15 less meter.', mod: { specialCost: -15 } },
   padding: { name: 'Cotton Padding', says: 'Take 12% less damage.', mod: { armor: 0.12 } },
   gauze: { name: 'Royal Gauze', says: '+12% damage, and hits mend you a touch.', mod: { power: 1.12, leech: 1 } },
+  bosun: { name: "Bosun's Button", says: 'Take 6% less damage, and break poise faster.', mod: { armor: 0.06, poise: 1.2 } },
+  chilli: { name: 'Dried Chilli', says: 'Rolling leaves hot embers behind you.', mod: { trail: 9 } },
+  pearl: { name: 'Black Pearl', says: 'Specials cost 10 less meter. Oil mends 10 more.', mod: { specialCost: -10, heal: 10 } },
+  evergreen: { name: 'Evergreen Seed', says: '+15 health. Felling things mends you.', mod: { hp: 15, feast: 0.12 } },
+  moonbeam: { name: 'Sliver of Moon', says: 'Heavy attacks throw a spark.', mod: { echo: 26 } },
 } as const satisfies Record<string, CharmDef>;
 export type CharmId = keyof typeof CHARMS;
 export const CHARM_IDS = Object.keys(CHARMS) as CharmId[];
 export const CHARM_SLOTS = 3;
+
+/**
+ * Trimmings: sewn on during a voyage and gone when it ends. One is chosen from three after each
+ * boss. The same one can be picked again, up to TRIM_MAX times, and stacks.
+ */
+export const TRIMS = {
+  lining: { name: 'Quilted Lining', says: '+22 health.', mod: { hp: 22 } },
+  bootlace: { name: 'Waxed Bootlace', says: '+18 stamina, and it comes back faster.', mod: { stamina: 18, regen: 1.08 } },
+  whetstone: { name: 'Pocket Whetstone', says: '+14% damage.', mod: { power: 1.14 } },
+  leadhem: { name: 'Lead Weight Hem', says: '+25% poise damage.', mod: { poise: 1.25 } },
+  oilskin: { name: 'Oilskin Collar', says: 'Take 8% less damage.', mod: { armor: 0.08 } },
+  heelplates: { name: 'Brass Heel Plates', says: '+7% speed.', mod: { speed: 1.07 } },
+  silkslip: { name: 'Silk Slip', says: 'Longer safety while rolling, for less stamina.', mod: { iframes: 2, dodgeCost: 0.85 } },
+  hipflask: { name: 'Hip Flask', says: 'Carry one more oil, and each mends 6 more.', mod: { flasks: 1, heal: 6 } },
+  epaulettes: { name: 'Loud Epaulettes', says: 'Specials cost 8 less meter.', mod: { specialCost: -8 } },
+  mirrorbutton: { name: 'Mirror Button', says: 'Easier parries that burst for damage.', mod: { parryTo: 2, riposte: 26 } },
+  burrs: { name: 'Coat of Burrs', says: 'Whatever hurts you is hurt too, along with its friends.', mod: { thorns: 20 } },
+  matchbook: { name: 'Struck Matchbook', says: 'Rolling leaves hot embers behind you.', mod: { trail: 8 } },
+  firework: { name: 'Firework Tassel', says: 'Heavy attacks throw a spark.', mod: { echo: 22 } },
+  napkin: { name: 'Picnic Napkin', says: 'Felling things mends you and gives back stamina.', mod: { feast: 0.12 } },
+  redthread: { name: 'One Red Thread', says: '+30% damage when nearly undone.', mod: { desperate: 0.3 } },
+  boutonniere: { name: 'Fresh Boutonniere', says: '+16% damage while unhurt.', mod: { proud: 0.16 } },
+} as const satisfies Record<string, CharmDef>;
+export type TrimId = keyof typeof TRIMS;
+export const TRIM_IDS = Object.keys(TRIMS) as TrimId[];
+export const TRIM_MAX = 3;
 
 export const ITEMS = {
   pepper: { name: 'Pepper Bomb', says: 'Throw it. Everything sneezes.' },
@@ -190,19 +229,22 @@ export const newBag = (hero: HeroId): Bag => ({
   weapon: HEROES[hero].start, worn: [], item: 'pepper',
 });
 
-export function derive(hero: HeroId, stats: Stats, bag: Bag): Mods {
+export function derive(hero: HeroId, stats: Stats, bag: Bag, trims: readonly TrimId[] = []): Mods {
   const h = HEROES[hero];
   const m: Mods = {
     hp: h.hp + stats.vigor * 12, stamina: h.stamina + stats.grit * 8, speed: h.speed, regen: 42, dodgeCost: 22, iframes: 15,
     parryTo: 11, heal: 50, flasks: 3, specialCost: 50, armor: 0, poise: 1, thread: 1, revive: 1, greed: 1, luck: 1,
-    desperate: 0, proud: 0, leech: 0, riposte: 0,
+    desperate: 0, proud: 0, leech: 0, riposte: 0, trail: 0, thorns: 0, echo: 0, feast: 0,
     power: (1 + stats.edge * 0.08) * WEAPONS[bag.weapon].power * (1 + (bag.weapons[bag.weapon] ?? 0) * 0.1),
   };
-  for (const mod of [h.mod, ...bag.worn.map((c): Partial<Mods> => CHARMS[c].mod)]) {
+  for (const mod of [h.mod, ...bag.worn.map((c): Partial<Mods> => CHARMS[c].mod), ...trims.map((t): Partial<Mods> => TRIMS[t].mod)]) {
     for (const k of Object.keys(mod) as (keyof Mods)[]) m[k] = SCALES.includes(k) ? m[k] * mod[k]! : m[k] + mod[k]!;
   }
   if (WEAPONS[bag.weapon].perk === 'leech') m.leech += 2;
   m.armor = clamp(m.armor, 0, 0.5);
+  // Trimmings stack, so keep the ends of the scale in sight.
+  m.specialCost = Math.max(15, m.specialCost);
+  m.dodgeCost = Math.max(9, m.dodgeCost);
   return m;
 }
 

@@ -4,8 +4,9 @@ import { HEROES, STATS, newBag } from '../src/sim/data.ts';
 import { BOSSES } from '../src/sim/enemies/bosses.ts';
 import { angleDiff, dist, normalize, segmentDistance } from '../src/sim/math.ts';
 import { Btn, type BossKind, type Campaign, type Enemy, type HeroId, type Player, type PlayerInput, type World } from '../src/sim/types.ts';
-import { addPlayer, arenaOf, createWorld, newCampaign, stepWorld, zoneOf } from '../src/sim/world.ts';
-import { ZONES } from '../src/sim/zone.ts';
+import { addPlayer, arenaOf, createWorld, embark, newCampaign, stepWorld, zoneOf } from '../src/sim/world.ts';
+import { PLACES, PLACE_IDS, isVoyage, setSail } from '../src/sim/voyage.ts';
+import { ZONES, zoneById, type Zone } from '../src/sim/zone.ts';
 
 export const input = (o: Partial<PlayerInput> = {}): PlayerInput => ({ seq: 0, mx: 0, my: 0, ax: 0, ay: 0, buttons: 0, ...o });
 
@@ -29,12 +30,17 @@ export function run(w: World, ticks: number, brain: (p: Player, t: number) => Pa
 }
 
 export const bossOf = (w: World, kind?: BossKind) => w.enemies.find((e) => (kind ? e.kind === kind : e.kind in BOSSES))!;
-export const zoneWith = (kind: BossKind) => Object.values(ZONES).find((z) => z.arenas.some((a) => a.id === kind))!;
+export const zoneWith = (kind: BossKind): Zone => {
+  const place = PLACE_IDS.find((p) => PLACES[p].boss === kind || PLACES[p].mini === kind);
+  return place ? zoneById(setSail(0.5, place))! : Object.values(ZONES).find((z) => z.arenas.some((a) => a.id === kind))!;
+};
 
 /** Drop the party into a boss's arena and start the fight. */
 export function duel(kind: BossKind, heroes: HeroId[], o: Parameters<typeof party>[2] = {}): { w: World; ps: Player[]; e: Enemy } {
   const z = zoneWith(kind);
-  const { w, ps } = party(heroes, z.lamps[0]!.id, o);
+  const away = isVoyage(z.id);
+  const { w, ps } = party(heroes, away ? 'box' : z.lamps[0]!.id, away ? { ...o, flags: ['boss:baron', ...(o?.flags ?? [])] } : o);
+  if (away) embark(w, z.id);
   const a = z.arenas.find((q) => q.id === kind)!;
   w.enemies = w.enemies.filter((e) => e.kind === kind);
   ps.forEach((p, i) => Object.assign(p, { x: a.x + (i - 0.5) * 90, y: a.y + a.r * 0.6 }));

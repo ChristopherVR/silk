@@ -242,7 +242,8 @@ describe('the house', () => {
     expect(w.flags).toContain(`boss:${kind}`);
     expect(w.fight).toBe('none');
     for (const p of ps) expect(p.buttons).toBeGreaterThan(50);
-    if (!BOSSES[kind].mini) {
+    // The house bosses each end in a scene. Those met in the trunk do not.
+    if (['baron', 'mangle', 'kettle', 'jack', 'stitcher', 'mothking'].includes(kind)) {
       run(w, 340);
       expect(w.scene).not.toBeNull();
     }

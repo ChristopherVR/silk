@@ -6,12 +6,15 @@ import { VOICE_TICKS } from './voice.gen.ts';
  */
 export type Speaker =
   | 'narrator' | 'specs' | 'iron' | 'penny'
-  | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking' | 'biglint' | 'snapper' | 'marshal' | 'crackjaw';
+  | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking' | 'biglint' | 'snapper' | 'marshal' | 'crackjaw'
+  | 'tusk' | 'cayenne' | 'octavo' | 'flora' | 'lune' | 'slump' | 'humps' | 'pinch' | 'stag' | 'comet';
 
 export const NAMES: Record<Speaker, string> = {
   narrator: '', specs: 'Auntie Specs', iron: 'Old Flatiron', penny: 'Penny Purse',
   baron: 'Baron Pincushion', mangle: 'Madame Mangle', kettle: 'Chef Kettleblack', jack: 'Jolly Jack', stitcher: 'The Great Stitcher',
   mothking: 'The Moth King', biglint: 'Big Lint', snapper: 'Snapper', marshal: 'The Mousetrap Marshal', crackjaw: 'Sergeant Crackjaw',
+  tusk: 'Commodore Tusk', cayenne: 'Duchess Cayenne', octavo: 'Professor Octavo', flora: 'Dame Floribunda', lune: 'Monsieur Lune',
+  slump: 'Mister Slump', humps: 'Old Humps', pinch: 'Pinch', stag: 'Sir Stag', comet: 'Little Comet',
 };
 
 const L = (who: Speaker, text: string) => ({ who, text });
@@ -92,6 +95,35 @@ export const LINES: Record<string, { who: Speaker; text: string }> = {
   snapper_intro: L('snapper', 'Snip, snap! Who left lunch on the line?'),
   marshal_intro: L('marshal', 'Cheese is served. Do step up. A little closer.'),
   crackjaw_intro: L('crackjaw', 'Halt! No toys past this point without a hall pass!'),
+  // --- out of the steamer trunk
+  trunk1: L('specs', 'That is her steamer trunk, dears. She went everywhere with it, and brought a little of everywhere home. Mind how you open it. The souvenirs have been left alone a long while.'),
+  trunk2: L('specs', 'It never packs itself the same way twice. Sew on whatever you find in there, and do not get attached. Trimmings never survive the journey home.'),
+  tusk_intro: L('tusk', 'Who goes there? This vessel sailed forty years ago, and I will not have stowaways!'),
+  tusk_phase2: L('tusk', 'All hands! Break the ice, and break them with it!'),
+  tusk_win: L('tusk', 'Man overboard. Carry on.'),
+  tusk_end: L('tusk', 'Is that... a thaw? Permission... to go ashore.'),
+  cayenne_intro: L('cayenne', 'Visitors, and so terribly bland. Come closer, darlings. Let me season you.'),
+  cayenne_phase2: L('cayenne', 'Now you have made me hot!'),
+  cayenne_win: L('cayenne', 'Too mild. They always are.'),
+  cayenne_end: L('cayenne', 'Water... no. Never water. Milk...'),
+  octavo_intro: L('octavo', 'Late! Sit down, all of you. Today we shall study drowning, with a practical.'),
+  octavo_phase2: L('octavo', 'Eight arms, and not one of you has raised a hand! Pay attention!'),
+  octavo_win: L('octavo', 'See me after class.'),
+  octavo_end: L('octavo', 'Hm. Full marks. How very... irregular.'),
+  flora_intro: L('flora', 'My audience! At last! Nobody leaves before the final note. Nobody ever has.'),
+  flora_phase2: L('flora', 'You coughed. In my aria. You coughed!'),
+  flora_win: L('flora', 'Delicious. I mean, thank you, thank you!'),
+  flora_end: L('flora', 'No flowers, please... Oh, very well. One flower.'),
+  lune_intro: L('lune', 'Ah, company. She cut me out one night, with her good scissors, and told me I would never have to set.'),
+  lune_phase2: L('lune', 'Then let us have it dark, and do this properly.'),
+  lune_phase3: L('lune', 'Look up! Look up, all of you! I am still here!'),
+  lune_win: L('lune', 'Goodnight. Goodnight. Goodnight.'),
+  lune_end: L('lune', 'So this is what the morning is for.'),
+  slump_intro: L('slump', 'Spring? Never heard of it. Get out.'),
+  humps_intro: L('humps', 'I have carried tea across nine deserts. I can certainly carry you out.'),
+  pinch_intro: L('pinch', 'Occupied! This cup is occupied!'),
+  stag_intro: L('stag', 'Halt, and have at thee! Mind the compost.'),
+  comet_intro: L('comet', 'Tag! You are it! You are it for ever and ever!'),
   // --- the announcer
   go1: L('narrator', 'Needles up!'),
   go2: L('narrator', 'Mind the gap, and mend it!'),
@@ -144,11 +176,21 @@ export function sceneAt(id: string, t: number): { index: number; card: Card; t: 
   return { index, card: c, t, ticks: cardTicks(c), line };
 }
 
+/**
+ * Tunes borrowed until a place or boss has a recording of its own. Add `music/<id>.opus` and
+ * delete its row here.
+ */
+const BORROWED: Record<string, string> = {
+  globe: 'attic', spice: 'pantry', reef: 'laundry', jungle: 'jar', moon: 'floor', tusk: 'mangle', cayenne: 'kettle', octavo: 'jack', flora: 'baron', lune: 'mothking',
+};
+export const trackFor = (id: string) => BORROWED[id] ?? id;
+
 /** What someone says depends on how far you are. The last entry that fits wins. */
 export const TALK: { npc: string; when: (has: (flag: string) => boolean, loop: number) => boolean; lines: string[] }[] = [
   { npc: 'specs', when: () => true, lines: ['specs1', 'specs2'] },
   { npc: 'specs', when: (_h, loop) => loop > 0, lines: ['specs9'] },
   { npc: 'specs', when: (h) => h('boss:baron'), lines: ['specs3'] },
+  { npc: 'specs', when: (h) => h('boss:baron') && !h('boss:mangle') && !h('boss:kettle') && !h('trunk:done'), lines: ['specs3', 'trunk1', 'trunk2'] },
   { npc: 'specs', when: (h) => h('boss:mangle') !== h('boss:kettle'), lines: ['specs4'] },
   { npc: 'specs', when: (h) => h('boss:mangle') && h('boss:kettle'), lines: ['specs5'] },
   { npc: 'specs', when: (h) => h('boss:jack'), lines: ['specs6', 'specs7'] },

@@ -3,13 +3,14 @@ import type { BossKind } from '../src/sim/types.ts';
 import { bot, duel, run } from '../test/helpers.ts';
 
 const LEVEL: Record<string, [number, number]> = { biglint: [1, 0], baron: [3, 0], snapper: [6, 1], marshal: [6, 1], mangle: [8, 1], kettle: [8, 1], crackjaw: [12, 2], jack: [15, 2], stitcher: [22, 3], mothking: [22, 3] };
+const AWAY: [number, number] = [8, 1];
 const runs = Number(process.argv[3] ?? 12);
 for (const kind of (process.argv[2] ?? 'kettle').split(',') as BossKind[]) {
   const by: Record<string, number> = {};
   let wins = 0;
   let left = 0;
   for (let s = 0; s < runs; s++) {
-    const [level, sharp] = LEVEL[kind]!;
+    const [level, sharp] = LEVEL[kind] ?? AWAY;
     const { w, e } = duel(kind, ['bobbin'], { level, sharp });
     w.rng = s * 7919 + 1;
     const brain = bot(w, 0.95, s + 1);

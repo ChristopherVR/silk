@@ -20,7 +20,8 @@ export const setEnemy = (e: Enemy, state: Enemy['state'], move = e.move) => {
   e.t = 0;
 };
 
-const BIG = new Set<string>(['baron', 'mangle', 'kettle', 'jack', 'stitcher', 'mothking', 'biglint', 'snapper', 'marshal', 'crackjaw']);
+const BIG = new Set<string>(['baron', 'mangle', 'kettle', 'jack', 'stitcher', 'mothking', 'biglint', 'snapper', 'marshal', 'crackjaw',
+  'tusk', 'cayenne', 'octavo', 'flora', 'lune', 'slump', 'humps', 'pinch', 'stag', 'comet']);
 export const isBoss = (e: { kind: string }) => BIG.has(e.kind);
 
 export const isTargetable = (e: Enemy) =>
@@ -125,7 +126,10 @@ function resolveSpecial(w: World, p: Player): void {
 
 /** Resolve whatever a player is in the middle of. Called right after each stepPlayer. */
 export function resolveSwing(w: World, p: Player): void {
-  if (p.state === 'dodge' && p.t === 0) emit(w, { e: 'dodge', x: p.x, y: p.y, who: p.id });
+  if (p.state === 'dodge' && p.t === 0) {
+    emit(w, { e: 'dodge', x: p.x, y: p.y, who: p.id });
+    if (p.mods.trail > 0) addHazard(w, { kind: 'ember', x: p.x, y: p.y, r: 62, life: 120, damage: p.mods.trail });
+  }
   if (p.state === 'heal' && p.t === PLAYER.heal.at) emit(w, { e: 'heal', x: p.x, y: p.y, who: p.id });
   if (p.state === 'special') resolveSpecial(w, p);
   if (p.state !== 'attack' && p.state !== 'heavy') return;
@@ -133,6 +137,7 @@ export function resolveSwing(w: World, p: Player): void {
   if (p.t < s.windup || p.t >= s.windup + s.active) return;
   const heavy = p.state === 'heavy';
   const last = !heavy && p.combo === movesetOf(p).light.length - 1;
+  if (p.t === s.windup && heavy && p.mods.echo > 0) shoot(w, p, 'spark', 640, p.mods.echo, 18, 50);
   if (p.t === s.windup && WEAPONS[p.weapon].perk === 'spark' && last) shoot(w, p, 'spark', 700, 22, 16, 45);
   if (s.shot) {
     if (p.t === s.windup) {
@@ -176,6 +181,7 @@ function land(w: World, p: Player, hit: Hit): void {
   p.kx = nx * hit.knock;
   p.ky = ny * hit.knock;
   emit(w, { e: 'ouch', x: p.x, y: p.y, n: taken, who: p.id });
+  if (p.mods.thorns > 0) for (const o of w.enemies) if (isTargetable(o) && dist(o.x, o.y, p.x, p.y) < 170 + o.radius) damageEnemy(w, o, p.mods.thorns, 8, p);
   if (p.hp > 0) {
     if (hit.pin) return pinPlayer(w, p, hit.enemy);
     setState(p, 'hurt');

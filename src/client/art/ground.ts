@@ -2,6 +2,7 @@ import type { BossKind } from '../../sim/types.ts';
 import { TAU } from '../../sim/math.ts';
 import type { Arena, Floor, Theme, Zone } from '../../sim/zone.ts';
 import { INK, line, pen, type Ctx } from './ink.ts';
+import { PLACE_ARENAS, PLACE_LOOKS } from './souvenirs/places.ts';
 
 /** Floor squash that fakes the three-quarter camera. */
 export const SQUASH = 0.72;
@@ -17,8 +18,8 @@ export function groundBox(z: Zone): { l: number; t: number; r: number; b: number
   };
 }
 
-type Rnd = () => number;
-interface Look {
+export type Rnd = () => number;
+export interface Look {
   /** Beyond the edge of the floor. */
   void: string;
   drape: [string, string];
@@ -30,17 +31,17 @@ interface Look {
   beyond: (c: Ctx, r: Rnd) => void;
 }
 
-const fill = (c: Ctx, color: string, x: number, y: number, w: number, h: number) => {
+export const fill = (c: Ctx, color: string, x: number, y: number, w: number, h: number) => {
   c.fillStyle = color;
   c.fillRect(x, y, w, h);
 };
-const disc = (c: Ctx, x: number, y: number, r: number, color: string) => {
+export const disc = (c: Ctx, x: number, y: number, r: number, color: string) => {
   c.beginPath();
   c.arc(x, y, r, 0, TAU);
   c.fillStyle = color;
   c.fill();
 };
-const ringOf = (c: Ctx, x: number, y: number, r: number, w: number, color: string, dash: number[] = []) => {
+export const ringOf = (c: Ctx, x: number, y: number, r: number, w: number, color: string, dash: number[] = []) => {
   c.beginPath();
   c.arc(x, y, r, 0, TAU);
   c.setLineDash(dash);
@@ -94,6 +95,7 @@ const planks = (colors: string[], nail: string) => (c: Ctx, n: number, r: Rnd, _
 };
 
 const LOOKS: Record<Theme, Look> = {
+  ...PLACE_LOOKS,
   box: {
     void: '#2a1c26', drape: ['#4a2c3a', '#17101a'], trim: '#b8433a', tile: 128, paint: quilt(CLOTHS),
     beyond: (c, r) => {
@@ -248,6 +250,7 @@ function shape(p: Path2D, f: Floor, g: number): void {
 const ROSE = ['#b9544a', '#cf7a5c', '#d99a5e'];
 /** What is embroidered, painted or bolted onto each arena. Origin at its middle. */
 const ARENAS: Record<BossKind, (c: Ctx, R: number, r: Rnd) => void> = {
+  ...PLACE_ARENAS,
   baron: (c, R) => {
     linen(c, R, '#ead9ae');
     // A great rose, stitch by stitch.
@@ -390,7 +393,7 @@ function stitched(c: Ctx, x: number, y: number, rx: number, ry: number, a: numbe
   c.stroke();
   c.setLineDash([]);
 }
-function starAt(c: Ctx, x: number, y: number, r: number, color: string): void {
+export function starAt(c: Ctx, x: number, y: number, r: number, color: string): void {
   c.beginPath();
   for (let k = 0; k < 10; k++) {
     const a = -Math.PI / 2 + (k / 10) * TAU;
