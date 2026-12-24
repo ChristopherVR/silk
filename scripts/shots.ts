@@ -27,7 +27,8 @@ const TIPS = 'move,hit,parry,heal,special,thread,kit';
 
 async function open(save?: Campaign, url = URL_): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
-  page.setDefaultTimeout(10_000);
+  // Without a graphics card the game runs at a fraction of its speed, and so do its cues.
+  page.setDefaultTimeout(45_000);
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
   page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GL Driver Message') && errors.push(m.text()));
   if (save) await page.addInitScript(([s, t]) => {

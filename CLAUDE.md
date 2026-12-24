@@ -6,7 +6,7 @@ Co-op action RPG in the browser, seen from a low, turned camera (2.5D). 1930s ru
 
 - `pnpm dev:up`: start the review build at http://localhost:5174 in the background (does nothing if already up). The user reviews there and wants it always running, so check it is up when starting work and still loads after changes. Log: `dev.log`. Stop: `pnpm dev:down`. Ports are `config` in `package.json`. After a big merge, restart it: Vite can hold on to old modules.
 - `pnpm check`: typecheck and tests.
-- `pnpm shots [group[:ids]] ...`: plays the game in headless Chrome, fails on any page error, writes `shots/*.png`. Groups: menus scenes zones bosses journey moments pads online. Run the ones you touched and look at the pictures. `sh scripts/montage.sh out.png 3 a.png b.png ...` tiles them.
+- `pnpm shots [group[:ids]] ...`: plays the game in headless Chrome, fails on any page error, writes `shots/*.png`. Groups: menus scenes zones bosses voyages journey moments pads online. Run the ones you touched and look at the pictures. `sh scripts/montage.sh out.png 3 a.png b.png ...` tiles them.
 - `pnpm sheet bosses,poses:jack,ground:attic,cards,moves,...`: contact sheets of the drawings alone.
 - `NODE_OPTIONS= node scripts/probe.ts kettle,jack 12`: which attacks hurt the bots most.
 - `pnpm start`: production build and server on one port (8787, or `PORT`).

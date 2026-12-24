@@ -68,7 +68,7 @@ const list: Zone[] = [
       { x: 600, y: -190, to: 'pantry', needs: ['boss:baron'], label: 'The Pantry', locked: 'Tied shut. The Baron keeps the scissors.' },
       { x: 600, y: 180, to: 'attic', needs: ['boss:mangle', 'boss:kettle'], label: 'The Attic', locked: 'The hatch wants two colours: blue and gold.' },
       // Not a zone: the trunk lays out a new voyage each time it is opened.
-      { x: 0, y: 385, to: 'trunk', art: 'trunk', needs: ['boss:baron'], label: 'The Steamer Trunk', locked: 'A steamer trunk, strapped shut. The Baron keeps the scissors.' },
+      { x: -80, y: 385, to: 'trunk', art: 'trunk', needs: ['boss:baron'], label: 'The Steamer Trunk', locked: 'A steamer trunk, strapped shut. The Baron keeps the scissors.' },
       { x: 0, y: -590, to: 'machine', needs: THREADS, label: 'The Machine', locked: 'Four threads open this door: red, blue, gold and green.' },
     ],
     npcs: [{ id: 'specs', x: -170, y: -70 }, { id: 'iron', x: 330, y: 60 }, { id: 'penny', x: -330, y: 90 }],
