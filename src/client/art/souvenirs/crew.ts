@@ -9,7 +9,7 @@ export const PLACE_MOBS: Record<AwayMob, MobDraw> = {
   // A clockwork penguin. Upright until it isn't.
   waddle: (c, { anim, i, t, s, eye, r }) => {
     const slide = anim === 'active';
-    c.translate(0, slide ? -20 : -44);
+    c.translate(0, slide ? -34 : -44);
     c.rotate(slide ? 1.35 : anim === 'windup' ? -0.14 - i * 0.08 : anim === 'stalk' ? s * 0.2 : anim === 'stagger' ? s * 0.4 : 0);
     if (!slide) for (const k of [-1, 1]) shoe(c, k * 12, 40 - (anim === 'stalk' ? Math.max(0, s * k) * 9 : 0), 9, 0, '#f0902c', r);
     // The key in its back.
@@ -29,7 +29,7 @@ export const PLACE_MOBS: Record<AwayMob, MobDraw> = {
     // A ship's scarf.
     line(c, [[-22, 1], [2, 8], [25, 0]], 11);
     line(c, [[-22, 1], [2, 8], [25, 0]], 6, '#d8432f');
-    if (slide) for (const k of [0, 1, 2]) line(c, [[-16 + k * 14, 58], [-16 + k * 14, 76 + k * 5]], 4.5);
+    if (slide) for (const k of [0, 1, 2]) line(c, [[-16 + k * 14, 54], [-16 + k * 14, 72 + k * 5]], 4.5);
   },
 
   // A beetle in a nutmeg shell, with a spoon.

@@ -3,14 +3,15 @@ import '@fontsource/ranchers';
 import './style.css';
 import { HEROES, HERO_IDS } from '../sim/data.ts';
 import { BOSSES } from '../sim/enemies/bosses.ts';
-import { LINES, NAMES, SCENES, sceneAt, talkFor } from '../sim/story.ts';
+import { LINES, NAMES, SCENES, sceneAt, talkFor, trackFor } from '../sim/story.ts';
 import { DT, type BossKind, type HeroId } from '../sim/types.ts';
-import { SQUASH } from './art/ground.ts';
 import { audioState, playEvent, setTrack, startAudio, toggleMute } from './audio.ts';
+import { isVoyage } from '../sim/voyage.ts';
+import { zoneOf } from '../sim/world.ts';
 import { Hud } from './hud.ts';
 import { NEUTRAL, endInputTick, joiners, padNav, pads, read, setMenus, startInput, type Device } from './input.ts';
 import { buildTitle, heroPicks, openControls, openSettings, sheet, type TitleChoice } from './menus.ts';
-import { Panels } from './panels.ts';
+import { Panels, type PanelKind } from './panels.ts';
 import { Renderer } from './renderer.ts';
 import { loadHero, loadStory, mergeStory, resetStory, saveHero, saveStory } from './saves.ts';
 import { Session, type Local, type View } from './session.ts';
@@ -129,7 +130,26 @@ function pause(): void {
   ], 'Back to it', () => void (paused = null));
 }
 
-function openPanel(l: Local, kind: 'lamp' | 'kit' | 'shop' | 'smith'): void {
+/** A keeper has fallen: let everyone here choose a trimming, one after another. */
+function offerTrims(view: View): void {
+  if (!session || view.fight === 'active' || view.scene || view.wipe || anyScreen()) return;
+  for (const l of session.locals) {
+    const p = view.players.find((o) => o.id === l.pid);
+    const key = p?.offer.join() ?? '';
+    if (!key) shown.delete(l.pid!);
+    if (!p || !key || p.hp <= 0 || shown.get(l.pid!) === key) continue;
+    // Let the applause finish first.
+    if ((applause ||= performance.now() + 1600) > performance.now()) return;
+    applause = 0;
+    shown.set(l.pid!, key);
+    return openPanel(l, 'trim');
+  }
+}
+let applause = 0;
+/** The last offer each player here was shown, so putting it off does not bring it straight back. */
+const shown = new Map<number, string>();
+
+function openPanel(l: Local, kind: PanelKind): void {
   if (!session || anyScreen()) return;
   owner = l.device;
   panels.open(session, l, kind);
@@ -236,7 +256,7 @@ function tick(s: Session): void {
   }
   s.step((l) => {
     if (panels.owner === l.pid || (talk && owner === l.device) || (paused && !s.online)) return NEUTRAL;
-    const i = read(l.device, l.now ? renderer.toScreen(l.now.x, l.now.y) : { x: 0, y: 0 }, SQUASH);
+    const i = read(l.device, l.now ? renderer.toScreen(l.now.x, l.now.y) : { x: 0, y: 0 });
     if (!sticky.has(l.device)) return i;
     if (!i.buttons) sticky.delete(l.device);
     return { ...i, buttons: 0 };
@@ -248,9 +268,9 @@ function tick(s: Session): void {
 function score(view: View): void {
   if (view.scene) return setTrack(SCENES[view.scene.id]!.music);
   if (view.wipe) return setTrack('');
-  if (view.fight !== 'active') return setTrack(view.zone);
+  if (view.fight !== 'active') return setTrack(trackFor(isVoyage(view.zone) ? zoneOf(view).theme : view.zone));
   const boss = view.enemies.find((e) => e.kind === view.arena);
-  setTrack(BOSSES[view.arena as BossKind].mini ? 'mini' : view.arena, 1 + ((boss?.phase ?? 1) - 1) * 0.045);
+  setTrack(BOSSES[view.arena as BossKind].mini ? 'mini' : trackFor(view.arena), 1 + ((boss?.phase ?? 1) - 1) * 0.045);
 }
 
 function hear(view: View, s: Session): void {
@@ -305,6 +325,7 @@ function frame(now: number): void {
     if (line !== speech.current) speech.cut(line);
   } else if (!frozen) speech.update(dt);
   score(view);
+  offerTrims(view);
   panels.update(view);
   renderer.draw(view, s.locals.map((l) => l.pid), s.online, frozen ? 0 : dt);
   hud.subtitle(talk ? '' : speech.current, !!view.scene);

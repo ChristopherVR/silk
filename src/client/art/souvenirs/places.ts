@@ -1,8 +1,10 @@
 import { TAU } from '../../../sim/math.ts';
 import type { BossKind } from '../../../sim/types.ts';
 import type { Place } from '../../../sim/voyage.ts';
-import { disc, fill, ringOf, starAt, type Look, type Rnd } from '../ground.ts';
-import { INK, blobPath, line, type Ctx, type Pt } from '../ink.ts';
+import { disc, fill, ringOf, starAt } from '../brush.ts';
+import type { Look, Rnd } from '../ground.ts';
+import { INK, blob, blobPath, gouache, line, round, star, type Ctx, type Pt } from '../ink.ts';
+import { curtain, type WallPaint } from '../walls.ts';
 
 /** A soft-edged closed shape with no ink round it, for things painted on a floor. */
 const daub = (c: Ctx, pts: Pt[], color: string) => {
@@ -38,9 +40,125 @@ const lace = (c: Ctx, R: number, color: string) => {
   }
 };
 
+const slab = (c: Ctx, color: string, x: number, y: number, w: number, h: number) => fill(c, color, x, y, w, h);
+
+/** Back walls. The foot is y = 0 and up is negative. */
+const WALLS: Record<Place, WallPaint> = {
+  // Curved glass, snow heaped against it, a town painted on the far side.
+  globe: (c, w, h, r, i) => {
+    slab(c, 'rgba(150,200,232,.5)', 0, -h, w + 0.5, h);
+    const roof = 34 + r() * 40;
+    if (h > 110) {
+      slab(c, 'rgba(38,70,112,.6)', w * 0.14, -40 - roof, w * 0.6, roof + 40);
+      c.beginPath();
+      c.moveTo(w * 0.06, -40 - roof);
+      c.lineTo(w * 0.44, -72 - roof);
+      c.lineTo(w * 0.82, -40 - roof);
+      c.closePath();
+      c.fillStyle = 'rgba(240,248,253,.9)';
+      c.fill();
+      if (i % 3) slab(c, '#ffd98a', w * 0.36, -24 - roof, 13, 16);
+    }
+    if (i % 3 === 0) slab(c, 'rgba(255,255,255,.4)', w * 0.2, -h, 12, h);
+    if (i % 3 === 1) slab(c, 'rgba(255,255,255,.22)', w * 0.55, -h, 26, h);
+    blob(c, round(w * 0.3, -4, w * 0.5, 26 + r() * 14, r, 0.04), '#f3f9fc', { line: 5, shade: 0.12 });
+    blob(c, round(w * 0.85, -2, w * 0.34, 18 + r() * 10, r, 0.04), '#fbfdff', { line: 5, shade: 0.12 });
+    slab(c, INK, 0, -2, w + 0.5, 4);
+  },
+  // Mud brick with a painted band, and arched windows onto the evening.
+  spice: (c, w, h, r, i) => {
+    slab(c, '#c4713a', 0, -h, w + 0.5, h);
+    for (let y = 0, k = 0; y < h; y += 26, k++) for (let x = k % 2 ? -w / 4 : 0; x < w; x += w / 2) {
+      const [a, b] = [Math.max(0, x + 2), Math.min(w, x + w / 2 - 2)];
+      if (r() < 0.6) slab(c, ['#cf8046', '#b9652f', '#d68c50'][Math.floor(r() * 3)]!, a, -y - 24, b - a, 22);
+    }
+    slab(c, INK, 0, -62, w + 0.5, 36);
+    slab(c, '#2f7f7a', 0, -58, w + 0.5, 28);
+    for (const x of [w * 0.25, w * 0.75]) starAt(c, x, -44, 11, '#f0b23c');
+    if (i % 4 !== 1 || h < 170) return;
+    const arch = (q: number, color: string) => {
+      c.beginPath();
+      c.moveTo(w / 2 - q, -84);
+      c.lineTo(w / 2 - q, -h * 0.62);
+      c.quadraticCurveTo(w / 2 - q, -h * 0.62 - q, w / 2, -h * 0.62 - q * 1.7);
+      c.quadraticCurveTo(w / 2 + q, -h * 0.62 - q, w / 2 + q, -h * 0.62);
+      c.lineTo(w / 2 + q, -84);
+      c.closePath();
+      c.fillStyle = color;
+      c.fill();
+    };
+    arch(35, INK);
+    arch(29, '#f0b23c');
+    arch(21, '#7a2a4a');
+    disc(c, w / 2 + 3, -h * 0.6, 9, '#ffe0a0');
+  },
+  // The side of the tank: water, weed, and a waterline.
+  reef: (c, w, h, r, i) => {
+    slab(c, '#1f7f90', 0, -h, w + 0.5, h);
+    slab(c, 'rgba(120,220,220,.25)', 0, -h, w + 0.5, h * 0.4);
+    slab(c, 'rgba(235,255,250,.75)', 0, -h + 6, w + 0.5, 6);
+    for (let k = 0; k < 3; k++) {
+      const [x, t, s] = [10 + r() * (w - 20), Math.min(h - 40, 60 + r() * 90), r() < 0.5 ? 9 : -9];
+      for (const [q, color] of [[17, INK], [10, ['#4fae7a', '#2f8f6c', '#d8694a'][Math.floor(r() * 3)]!]] as const) line(c, [[x, 0], [x + s, -t * 0.35], [x - s, -t * 0.7], [x + s * 0.6, -t]], q, color);
+    }
+    for (let k = 0; k < 3; k++) ringOf(c, r() * w, -40 - r() * (h - 50), 4 + r() * 6, 3, 'rgba(235,255,250,.7)');
+    if (i % 4 === 2 && h > 130) {
+      // Somebody swimming by outside.
+      const y = -h * 0.66;
+      blob(c, [[w * 0.2, y], [w * 0.02, y - 16], [w * 0.05, y], [w * 0.02, y + 16]], '#f0902c', { line: 4 });
+      gouache(c, () => blobPath(c, round(w * 0.5, y, 28, 18, r, 0.01)), '#f7b23c', { line: 5, dx: -4, dy: -4 });
+      disc(c, w * 0.66, y - 4, 4, INK);
+    }
+    if (i % 3 === 0) slab(c, 'rgba(255,255,255,.2)', w * 0.3, -h, 15, h);
+  },
+  // Greenhouse panes on white iron, and the jungle pressing to get in.
+  jungle: (c, w, h, r, i) => {
+    slab(c, '#a9d8c0', 0, -h, w + 0.5, h);
+    for (let k = 0; k < 6; k++) leaf(c, r() * w, -r() * h * 0.7, -0.4 - r() * 2.3, 46 + r() * 40, ['rgba(60,130,80,.75)', 'rgba(90,160,90,.7)', 'rgba(40,100,66,.8)'][k % 3]!);
+    for (const x of [0, w / 2]) line(c, [[x, -h], [x, 0]], 11), line(c, [[x, -h], [x, 0]], 5, '#eef3e6');
+    for (let y = 78; y < h; y += 74) line(c, [[0, -y], [w, -y]], 10), line(c, [[0, -y], [w, -y]], 4.5, '#eef3e6');
+    slab(c, INK, 0, -46, w + 0.5, 46);
+    for (let x = 0, k = 0; x < w - 1; x += w / 3, k++) for (const y of [0, 21]) slab(c, (k + i + y) % 2 ? '#a5523c' : '#b8664a', x + 2, -y - 21, w / 3 - 4, 18);
+    if (i % 3 === 1) {
+      const t = Math.min(h - 10, 130);
+      for (const [q, color] of [[12, INK], [6, '#4d8240']] as const) line(c, [[w * 0.3, -h], [w * 0.42, -h + t * 0.5], [w * 0.3, -h + t]], q, color);
+      star(c, w * 0.3, -h + t, 14, '#ea7f9e', 5);
+      disc(c, w * 0.3, -h + t, 5, '#f2c230');
+    }
+  },
+  // Painted flats: paper clouds on wires in front of the night.
+  moon: (c, w, h, r, i) => {
+    slab(c, '#23285e', 0, -h, w + 0.5, h);
+    for (let k = 0; k < 6; k++) disc(c, r() * w, -30 - r() * (h - 34), 1.6 + r() * 2.4, '#dfe4ff');
+    if (i % 2 === 0 && h > 120) {
+      const y = -h * (0.42 + r() * 0.25);
+      line(c, [[w / 2, -h], [w / 2, y]], 2.5, 'rgba(246,227,161,.8)');
+      star(c, w / 2, y, 16 + r() * 7, '#f6d25a');
+    }
+    for (const [y, color] of [[54, '#5a62b4'], [28, '#8890dc']] as const) {
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(0, -y);
+      for (let k = 0; k < 2; k++) c.quadraticCurveTo(((k + 0.5) * w) / 2, -y - 40, ((k + 1) * w) / 2, -y);
+      c.lineTo(w, 0);
+      c.closePath();
+      c.fillStyle = color;
+      c.fill();
+      c.beginPath();
+      c.moveTo(0, -y);
+      for (let k = 0; k < 2; k++) c.quadraticCurveTo(((k + 0.5) * w) / 2, -y - 40, ((k + 1) * w) / 2, -y);
+      c.lineWidth = 5;
+      c.strokeStyle = INK;
+      c.stroke();
+    }
+  },
+};
+
 export const PLACE_LOOKS: Record<Place, Look> = {
   // Ice over deep blue water, under a dome of glass.
   globe: {
+    wall: WALLS.globe,
+    light: { ambient: 0xc4d4ee, glow: 0xffe2a8, motes: { color: 0xffffff, size: 4.4, vx: 26, vy: 34 } },
     void: '#16304e', drape: ['#2f5d8a', '#0f2138'], trim: '#e8f4fa', tile: 170,
     paint: (c, n, r, ix, iy) => {
       fill(c, (ix + iy) % 2 ? '#a9d2e6' : '#b5dbec', 0, 0, n, n);
@@ -66,6 +184,8 @@ export const PLACE_LOOKS: Record<Place, Look> = {
   },
   // Cinnamon dunes and a caravan rug or two.
   spice: {
+    wall: WALLS.spice,
+    light: { ambient: 0xf0d0b0, glow: 0xffc070, motes: { color: 0xffd08a, size: 2.8, vx: 44, vy: 6 } },
     void: '#6d2415', drape: ['#a8421f', '#4a160f'], trim: '#f0b23c', tile: 180,
     paint: (c, n, r, ix, iy) => {
       fill(c, (ix + iy) % 2 ? '#dc8f42' : '#e2994a', 0, 0, n, n);
@@ -94,6 +214,8 @@ export const PLACE_LOOKS: Record<Place, Look> = {
   },
   // Aquarium gravel, painted shells, light wobbling down from above.
   reef: {
+    wall: WALLS.reef,
+    light: { ambient: 0xa8d4dc, glow: 0xd8fff0, motes: { color: 0xd8fff8, size: 3.6, vx: 4, vy: -26 } },
     void: '#0d3d4d', drape: ['#1c6f80', '#082733'], trim: '#ff9d7a', tile: 150,
     paint: (c, n, r) => {
       fill(c, '#d9c795', 0, 0, n, n);
@@ -118,6 +240,8 @@ export const PLACE_LOOKS: Record<Place, Look> = {
   },
   // Terracotta tiles that the garden has nearly taken back.
   jungle: {
+    wall: WALLS.jungle,
+    light: { ambient: 0xccdcb8, glow: 0xffe8a0, motes: { color: 0xe8ff9a, size: 3, vx: 8, vy: -8 } },
     void: '#123322', drape: ['#2c6a3c', '#0a2016'], trim: '#c4683c', tile: 140,
     paint: (c, n, r, ix, iy) => {
       fill(c, (ix + iy) % 2 ? '#a9654a' : '#b57052', 0, 0, n, n);
@@ -139,6 +263,8 @@ export const PLACE_LOOKS: Record<Place, Look> = {
   },
   // Midnight-blue sugar paper with a pencilled star chart.
   moon: {
+    wall: WALLS.moon,
+    light: { ambient: 0xa8acdc, glow: 0xfff0b0, motes: { color: 0xfff0b0, size: 3.2, vx: -6, vy: 12 } },
     void: '#0f1230', drape: ['#2b2f66', '#090a1f'], trim: '#f6e3a1', tile: 190,
     paint: (c, n, r, ix, iy) => {
       fill(c, (ix + iy) % 2 ? '#3f4690' : '#454c98', 0, 0, n, n);
@@ -358,4 +484,12 @@ export const PLACE_ARENAS: Record<Away, Arena> = {
     starAt(c, 0, 0, 92, '#f6e3a1');
     starAt(c, 0, 0, 50, '#ff9d5c');
   },
+};
+
+
+/** Bosses who hang curtains of their own. */
+export const PLACE_STAGES: Partial<Record<Away, WallPaint>> = {
+  cayenne: curtain(['#a8261a', '#d8572c'], '#f0b23c'),
+  flora: curtain(['#2f6a3c', '#a82f56'], '#f6d9ec'),
+  lune: curtain(['#2b2f66', '#3a4088'], '#f6e3a1'),
 };

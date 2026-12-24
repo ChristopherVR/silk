@@ -69,8 +69,8 @@ export const CAST: Record<Away, Rig> = {
     behind: (c, p, cy, r) => {
       // The tail comes over the top, pepper by pepper.
       const curl = Math.sin(p.t * Math.PI * 2) * 10 + (p.busy ? -16 : 0);
-      const pts: Pt[] = [[-64, cy + 34], [-118, cy - 8], [-140, cy - 70], [-116, cy - 128 + curl], [-62, cy - 166 + curl], [0, cy - 172 + curl]];
-      pts.forEach(([x, y], i) => blob(c, round(x, y, 33 - i * 2.6, 29 - i * 2.4, r), i % 2 ? '#e8502c' : '#c8321f', { line: 6, dx: -6, dy: -6 }));
+      const pts: Pt[] = [[-56, cy + 40], [-98, cy + 20], [-126, cy - 16], [-139, cy - 58], [-132, cy - 100 + curl * 0.6], [-106, cy - 136 + curl], [-68, cy - 160 + curl], [-28, cy - 170 + curl], [6, cy - 172 + curl]];
+      pts.forEach(([x, y], i) => blob(c, round(x, y, 34 - i * 1.6, 30 - i * 1.4, r), i % 2 ? '#e8502c' : '#c8321f', { line: 6, dx: -6, dy: -6 }));
       gouache(c, () => blobPath(c, [[8, cy - 194 + curl], [44, cy - 186 + curl], [78, cy - 140 + curl], [40, cy - 156 + curl], [10, cy - 152 + curl]]), p.phase > 1 ? '#ffb23c' : '#5a1610', { line: 6, dx: -4, dy: -5 });
       if (p.phase > 1) for (const [x, y, q] of [[80, -134, 15], [92, -158, 10]] as const) star(c, x, cy + y + curl, q, '#ffd36a', 6, p.t * 5);
       for (const s of [-1, 1]) for (const k of [0, 1, 2]) {
@@ -367,7 +367,7 @@ export const CAST: Record<Away, Rig> = {
   pinch: {
     size: 0.8, limb: '#e8604f', shoulder: 84, upright: true,
     behind: (c, p, cy) => {
-      for (const s of [-1, 1]) for (const k of [0, 1, 2]) hose(c, [s * 46, cy + 62], [s * (66 + k * 30) + Math.sin(p.t * 6.28 + k * 2) * 9, -2], s * -20, 10, '#c8432f');
+      for (const s of [-1, 1]) for (const k of [0, 1, 2]) hose(c, [s * 30 + 14, cy + 22], [s * (66 + k * 30) + Math.sin(p.t * 6.28 + k * 2) * 9, -2], s * -20, 11, '#c8432f');
     },
     body: (c, p, r) => {
       // Teacup on its side for a house, the tenant hanging out of it.

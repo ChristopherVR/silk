@@ -1,21 +1,24 @@
 import type { BossKind } from '../../sim/types.ts';
 import { TAU } from '../../sim/math.ts';
 import type { Arena, Floor, Theme, Zone } from '../../sim/zone.ts';
+import { ONTO_FLOOR, SQUASH, px, py } from '../iso.ts';
 import { INK, line, pen, type Ctx } from './ink.ts';
-import { PLACE_ARENAS, PLACE_LOOKS } from './souvenirs/places.ts';
+import { disc, fill, ringOf, starAt } from './brush.ts';
+import { PLACE_ARENAS, PLACE_LOOKS, PLACE_STAGES } from './souvenirs/places.ts';
+import { CORNER, rim, type Run } from './rim.ts';
+import { STAGES, WALLS, hem, raise, type WallPaint } from './walls.ts';
 
-/** Floor squash that fakes the three-quarter camera. */
-export const SQUASH = 0.72;
-const MARGIN = 420;
+/** How far down the side of the floor can be seen. */
+const DEPTH = 170;
 
-/** The painting's bounds, in squashed floor space. */
+/** The painting's bounds on the page: the floor, its walls and its sides. */
 export function groundBox(z: Zone): { l: number; t: number; r: number; b: number } {
-  const xs = z.floor.flatMap((f) => (f.kind === 'rect' ? [f.x0, f.x1] : [f.x - f.r, f.x + f.r]));
-  const ys = z.floor.flatMap((f) => (f.kind === 'rect' ? [f.y0, f.y1] : [f.y - f.r, f.y + f.r]));
-  return {
-    l: Math.min(...xs) - MARGIN, r: Math.max(...xs) + MARGIN,
-    t: Math.floor((Math.min(...ys) - MARGIN) * SQUASH), b: Math.ceil((Math.max(...ys) + MARGIN) * SQUASH),
-  };
+  // A disc is as wide on the page as on the floor; a room is as wide as its corners.
+  const pts = z.floor.flatMap((f) => (f.kind === 'rect'
+    ? [[f.x0, f.y0], [f.x1, f.y0], [f.x0, f.y1], [f.x1, f.y1]].map(([x, y]) => [px(x!, y!), py(x!, y!)])
+    : [[-1, 0], [1, 0], [0, -SQUASH], [0, SQUASH]].map(([x, y]) => [px(f.x, f.y) + x! * f.r, py(f.x, f.y) + y! * f.r])));
+  const [xs, ys] = [pts.map((p) => p[0]!), pts.map((p) => p[1]!)];
+  return { l: Math.floor(Math.min(...xs)) - 50, r: Math.ceil(Math.max(...xs)) + 50, t: Math.floor(Math.min(...ys)) - 330, b: Math.ceil(Math.max(...ys)) + DEPTH + 40 };
 }
 
 export type Rnd = () => number;
@@ -27,29 +30,22 @@ export interface Look {
   /** Paints a 1-tile square at 0,0..n,n. */
   tile: number;
   paint: (c: Ctx, n: number, r: Rnd, ix: number, iy: number) => void;
-  /** Loose things scattered in the dark outside. */
+  /** One of the loose things far below, in the dark. Keep it big and simple. */
   beyond: (c: Ctx, r: Rnd) => void;
+  /** The back wall. Left out, it is the one in `WALLS` for this theme. */
+  wall?: WallPaint;
+  light?: Mood;
+}
+/** The weather of a place. */
+export interface Mood {
+  /** What unlit things are multiplied by. Keep it above half, or telegraphs get lost. */
+  ambient: number;
+  /** Lamps, doors and the beams from above. */
+  glow: number;
+  /** Specks in the air: colour, size, and drift in units a second. */
+  motes: { color: number; size: number; vx: number; vy: number };
 }
 
-export const fill = (c: Ctx, color: string, x: number, y: number, w: number, h: number) => {
-  c.fillStyle = color;
-  c.fillRect(x, y, w, h);
-};
-export const disc = (c: Ctx, x: number, y: number, r: number, color: string) => {
-  c.beginPath();
-  c.arc(x, y, r, 0, TAU);
-  c.fillStyle = color;
-  c.fill();
-};
-export const ringOf = (c: Ctx, x: number, y: number, r: number, w: number, color: string, dash: number[] = []) => {
-  c.beginPath();
-  c.arc(x, y, r, 0, TAU);
-  c.setLineDash(dash);
-  c.lineWidth = w;
-  c.strokeStyle = color;
-  c.stroke();
-  c.setLineDash([]);
-};
 
 const CLOTHS = ['#c9a878', '#a9604f', '#6f8f86', '#d6bd8a', '#8a6a7c', '#b98a4e'];
 const quilt = (colors: string[]) => (c: Ctx, n: number, r: Rnd) => {
@@ -222,6 +218,20 @@ const LOOKS: Record<Theme, Look> = {
 };
 export const voidColor = (z: Zone) => LOOKS[z.theme].void;
 
+const mood = (ambient: number, glow: number, color: number, size: number, vx: number, vy: number): Mood => ({ ambient, glow, motes: { color, size, vx, vy } });
+const MOODS: Partial<Record<Theme, Mood>> = {
+  box: mood(0xc8b5bf, 0xffd08a, 0xffe9c0, 2.6, 7, -9),
+  drawer: mood(0xbcb2ab, 0xffcf8a, 0xf4e0b0, 2.8, 9, -7),
+  laundry: mood(0xe6edf4, 0xfff0c8, 0xffffff, 5, 34, -14),
+  pantry: mood(0xc5b1aa, 0xffb868, 0xfff3dc, 2.6, 6, 11),
+  attic: mood(0xada8c8, 0xffd890, 0xe6dcff, 2.8, 6, 6),
+  machine: mood(0xb2a4af, 0xffa860, 0xffa050, 3, 10, -46),
+  jar: mood(0xbdd4cb, 0xe8ffe0, 0xe8fff6, 3.4, 4, -12),
+  floor: mood(0x9fa4c4, 0xc8d6ff, 0xc8d6ff, 2.8, 4, 8),
+};
+const wallOf = (t: Theme): WallPaint => LOOKS[t].wall ?? (WALLS as Partial<Record<Theme, WallPaint>>)[t] ?? WALLS.box;
+export const moodOf = (z: Zone): Mood => LOOKS[z.theme].light ?? MOODS[z.theme] ?? MOODS.box!;
+
 /** Loose washes of colour so flats never look like flats. */
 function washes(c: Ctx, x: number, y: number, w: number, h: number, n: number, r: Rnd): void {
   for (let i = 0; i < n; i++) {
@@ -240,7 +250,7 @@ function washes(c: Ctx, x: number, y: number, w: number, h: number, n: number, r
 
 /** Add one floor shape, grown by `g`, to a path. */
 function shape(p: Path2D, f: Floor, g: number): void {
-  if (f.kind === 'rect') p.roundRect(f.x0 - g, f.y0 - g, f.x1 - f.x0 + g * 2, f.y1 - f.y0 + g * 2, 26 + g);
+  if (f.kind === 'rect') p.roundRect(f.x0 - g, f.y0 - g, f.x1 - f.x0 + g * 2, f.y1 - f.y0 + g * 2, CORNER + g);
   else {
     p.moveTo(f.x + f.r + g, f.y);
     p.arc(f.x, f.y, f.r + g, 0, TAU);
@@ -393,16 +403,6 @@ function stitched(c: Ctx, x: number, y: number, rx: number, ry: number, a: numbe
   c.stroke();
   c.setLineDash([]);
 }
-export function starAt(c: Ctx, x: number, y: number, r: number, color: string): void {
-  c.beginPath();
-  for (let k = 0; k < 10; k++) {
-    const a = -Math.PI / 2 + (k / 10) * TAU;
-    c.lineTo(x + Math.cos(a) * (k % 2 ? r * 0.45 : r), y + Math.sin(a) * (k % 2 ? r * 0.45 : r));
-  }
-  c.closePath();
-  c.fillStyle = color;
-  c.fill();
-}
 
 function paintArena(c: Ctx, a: Arena, trim: string, r: Rnd): void {
   c.save();
@@ -414,7 +414,11 @@ function paintArena(c: Ctx, a: Arena, trim: string, r: Rnd): void {
   c.beginPath();
   c.arc(0, 0, a.r, 0, TAU);
   c.clip();
+  c.save();
+  // Turned back to face the camera, so pictures and lettering are the right way up.
+  c.rotate(-Math.PI / 4);
   ARENAS[a.id](c, a.r, r);
+  c.restore();
   washes(c, -a.r, -a.r, a.r * 2, a.r * 2, 40, r);
   const edge = c.createRadialGradient(0, 0, a.r * 0.72, 0, 0, a.r);
   edge.addColorStop(0, 'rgba(50,20,30,0)');
@@ -424,43 +428,65 @@ function paintArena(c: Ctx, a: Arena, trim: string, r: Rnd): void {
   c.restore();
 }
 
-/** Paint a zone's floor once per state of its doors, in squashed floor space. */
+/** The dark a long way under the floor: a square that repeats. `near` is the clearer, closer layer. */
+export const DEEP = 1024;
+export function drawDeep(c: Ctx, zone: Zone, near: boolean): void {
+  const look = LOOKS[zone.theme];
+  const r = pen(near ? 91 : 17);
+  /** Draw something near an edge again on the far side, so the seams never show. */
+  const wrapped = (x: number, y: number, k: number, seed: number, draw: (r: Rnd) => void) => {
+    for (const dx of [-DEEP, 0, DEEP]) {
+      for (const dy of [-DEEP, 0, DEEP]) {
+        c.save();
+        c.translate(x + dx, y + dy);
+        c.scale(k, k * SQUASH);
+        draw(pen(seed));
+        c.restore();
+      }
+    }
+  };
+  if (!near) {
+    fill(c, look.void, 0, 0, DEEP, DEEP);
+    for (let i = 0; i < 9; i++) {
+      const q = 170 + r() * 190;
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, q);
+      const color = look.drape[i % 2]!;
+      g.addColorStop(0, color);
+      g.addColorStop(1, `${color}00`);
+      wrapped(r() * DEEP, r() * DEEP, 1, 1, () => {
+        c.fillStyle = g;
+        c.fillRect(-q, -q, q * 2, q * 2);
+      });
+    }
+  }
+  for (let i = 0; i < (near ? 9 : 14); i++) wrapped(r() * DEEP, r() * DEEP, near ? 1.9 : 1.1, i + 40, (q) => look.beyond(c, q));
+}
+
+/** The edges of the floor as they stand with these doors open. */
+export function edges(zone: Zone, open: number): { floors: Floor[]; runs: Run[] } {
+  const floors = zone.floor.filter((_, i) => open & (1 << i));
+  const tall = (f: Floor) => {
+    if (f.kind === 'rect') return Math.min(f.x1 - f.x0, f.y1 - f.y0) < 240 ? 66 : 176;
+    return f.r > 600 ? 280 : 200;
+  };
+  return { floors, runs: rim(floors, 20, (i) => tall(floors[i]!)) };
+}
+
+/** Paint a zone once per state of its doors, as the camera sees it. Outside the floor stays clear. */
 export function drawGround(c: Ctx, zone: Zone, open: number): void {
   const look = LOOKS[zone.theme];
   const r = pen(zone.id.length * 37 + 42);
-  const b = groundBox(zone);
-  const [t, h] = [b.t / SQUASH, (b.b - b.t) / SQUASH];
-  const w = b.r - b.l;
+  const { floors, runs } = edges(zone, open);
+  // Far things first: a side can hang in front of the room below it, never over its floor.
+  const deep = [...runs].sort((a, b) => a.pts[0]!.y - b.pts[0]!.y);
+  for (const run of deep) if (!run.wall) hem(c, run, look.drape, DEPTH);
   c.save();
-  c.scale(1, SQUASH);
-  fill(c, look.void, b.l, t, w, h);
-  for (let y = t; y < t + h; y += 130) {
-    c.globalAlpha = 0.16;
-    line(c, [[b.l, y + r() * 40], [b.l + w * r(), y + 60 + r() * 120], [b.r, y + r() * 40]], 16 + r() * 34, look.drape[Math.floor(r() * 2)]!);
-  }
-  c.globalAlpha = 1;
-  for (let i = 0; i < (w * h) / 130_000; i++) {
-    c.save();
-    c.translate(b.l + r() * w, t + r() * h);
-    look.beyond(c, r);
-    c.restore();
-  }
-
-  const floors = zone.floor.filter((_, i) => open & (1 << i));
+  c.transform(...ONTO_FLOOR);
   const grown = (g: number) => {
     const p = new Path2D();
     for (const f of floors) shape(p, f, g);
     return p;
   };
-  // Thickness first: the floor is a slab with a side you can see.
-  c.save();
-  c.translate(0, 46);
-  c.fillStyle = 'rgba(0,0,0,.45)';
-  c.fill(grown(26));
-  c.translate(0, -18);
-  c.fillStyle = INK;
-  c.fill(grown(20));
-  c.restore();
   for (const [g, color] of [[20, INK], [14, look.trim], [5, INK]] as const) {
     c.fillStyle = color;
     c.fill(grown(g));
@@ -529,4 +555,24 @@ export function drawGround(c: Ctx, zone: Zone, open: number): void {
     }
   }
   c.restore();
+  const walls = deep.filter((q) => q.wall);
+  // The floor darkens where it meets a wall.
+  c.save();
+  const onPage = new Path2D();
+  onPage.addPath(grown(4), new DOMMatrix([...ONTO_FLOOR]));
+  c.clip(onPage);
+  c.lineCap = c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(40,12,36,.055)';
+  const feet = new Path2D();
+  for (const run of walls) run.pts.forEach((p, i) => (i ? feet.lineTo(p.x, p.y) : feet.moveTo(p.x, p.y)));
+  for (const width of [170, 145, 120, 96, 74, 54, 36, 20]) {
+    c.lineWidth = width;
+    c.stroke(feet);
+  }
+  c.restore();
+  walls.forEach((run, i) => {
+    const f = floors[run.floor]!;
+    const arena = f.kind === 'circle' ? zone.arenas.find((a) => a.x === f.x && a.y === f.y) : undefined;
+    raise(c, run, (arena && { ...STAGES, ...PLACE_STAGES }[arena.id]) ?? wallOf(zone.theme), look.trim, i + 1);
+  });
 }

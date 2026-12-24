@@ -74,6 +74,7 @@ const TIPS: { id: string; when: (v: View, p: Player) => boolean; says: (d: Devic
   { id: 'cast', when: (v, p) => v.zone !== 'box' && v.enemies.some((e) => { const q = Math.hypot(e.x - p.x, e.y - p.y); return e.hp > 0 && q > 260 && q < 520; }) && p.recent.length > 1, says: (d) => `Hold ${keyFor(d, 'thread')} and press ${keyFor(d, 'attack')} to throw your thread. Small things come to you; you go to big ones.` },
   { id: 'grand', when: (_v, p) => p.meter >= PLAYER.grand.meter, says: (d) => `Full meter! Hold ${keyFor(d, 'thread')} and press ${keyFor(d, 'special')} for the big one.` },
   { id: 'thread', when: (v) => v.players.length > 1 && v.fight === 'active', says: (d) => `Both hold ${keyFor(d, 'thread')} to pull a thread tight. It trips whatever it crosses.` },
+  { id: 'trims', when: (_v, p) => p.trims.length > 0, says: (d) => `Trimmings last until the voyage ends. ${keyFor(d, 'kit')}: see what you are wearing.` },
   { id: 'kit', when: (_v, p) => p.charms.length > 0, says: (d) => `${keyFor(d, 'kit')}: change weapons, charms and items, and see every move.` },
 ];
 const moveName = (p: Player, id: string): string =>
@@ -148,6 +149,11 @@ export class Hud {
         break;
       case 'victory': this.announce('Unstitched!'); break;
       case 'wipe': this.announce('Unravelled', true); break;
+      case 'voyage':
+        if (e.how === 'out') this.announce('All aboard!');
+        else if (e.how === 'home') this.announce('Home again!');
+        else this.say('The voyage is over, and the trimmings came undone. Everything else is still yours.', 7000);
+        break;
       case 'lever': this.say('Something heavy slides open. A shortcut!'); break;
       case 'reveal': if (!view.rites.length && view.fight !== 'active') this.say('The wall gives way!'); break;
       case 'art': {
@@ -259,7 +265,7 @@ export class Hud {
       case 'soak': return alone ? 'Stand firm in the circle!' : 'Everyone in the circle: share the blow!';
       case 'pads': return alone ? 'Get on a button!' : 'One of you on each button!';
       case 'tether': return alone ? 'Run until the cord snaps!' : 'Pull apart until the cord snaps!';
-      default: return Math.hypot(view.wind.x, view.wind.y) > 5 ? 'Lean into the wind!' : '';
+      default: return view.fight === 'active' && Math.hypot(view.wind.x, view.wind.y) > 40 ? 'Lean into the wind!' : '';
     }
   }
 

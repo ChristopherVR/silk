@@ -1,4 +1,5 @@
 import { Btn, type PlayerInput } from '../sim/types.ts';
+import { SQUASH, steer } from './iso.ts';
 
 export type Device = 'keys' | 'keys2' | `pad${0 | 1 | 2 | 3}`;
 
@@ -78,14 +79,24 @@ const bits = (map: Record<string, number>) => Object.entries(map).reduce((b, [k,
 
 export const pads = () => [...navigator.getGamepads()].filter((p): p is Gamepad => !!p?.connected && p.index < 4);
 
-/** Read a device. `origin` is where that player stands on screen, for mouse aim. */
-export function read(device: Device, origin: { x: number; y: number }, squash: number): Raw {
+/** Read a device, in floor directions. `origin` is where that player stands on screen, for mouse aim. */
+export function read(device: Device, origin: { x: number; y: number }): Raw {
+  const raw = readScreen(device, origin);
+  const [mx, my] = steer(raw.mx, raw.my);
+  const [ax, ay] = steer(raw.ax, raw.ay);
+  // The server clips each axis on its own, which would bend a diagonal.
+  const over = Math.max(1, Math.abs(mx), Math.abs(my));
+  return { mx: mx / over, my: my / over, ax, ay, buttons: raw.buttons };
+}
+
+/** The same, still as the hand made it: up is up the screen. */
+function readScreen(device: Device, origin: { x: number; y: number }): Raw {
   if (device === 'keys') {
     let buttons = bits(KEYS);
     if (held('Mouse0')) buttons |= Btn.Attack;
     if (held('Mouse2')) buttons |= Btn.Heavy;
     const dx = mouse.x - origin.x;
-    const dy = (mouse.y - origin.y) / squash;
+    const dy = (mouse.y - origin.y) / SQUASH;
     const l = Math.hypot(dx, dy);
     const aim = mouse.seen && l > 8;
     return { mx: axis('KeyA', 'KeyD'), my: axis('KeyW', 'KeyS'), ax: aim ? dx / l : 0, ay: aim ? dy / l : 0, buttons };

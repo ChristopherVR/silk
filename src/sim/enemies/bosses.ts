@@ -224,7 +224,7 @@ export const BOSSES: BossTable = {
       pollen: blasts(8, 80, 9, { kind: 'puddle', life: 460, cooldown: 700 }),
       aria: noose(64, 19),
       duet: rite('tether', 56, 270, { weight: 3 }),
-      finale: burst('seed', 14, 3, 265, { gap: 32, damage: 14 }),
+      finale: burst('seed', 12, 2, 265, { gap: 36, damage: 12 }),
     },
   },
   // ---------------------------------------------------------------- the Paper Moon

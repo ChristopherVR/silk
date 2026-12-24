@@ -2,7 +2,7 @@
  * Plays the real game in headless Chrome and saves screenshots to ./shots.
  * Needs the dev build running (pnpm dev:up). Exits non-zero on any page error.
  *   pnpm shots                    everything
- *   pnpm shots zones bosses       only some: menus scenes zones bosses journey moments pads online
+ *   pnpm shots zones bosses       only some: menus scenes zones bosses voyages journey moments pads online
  *   pnpm shots bosses:jack        one boss, more pictures
  */
 import { mkdirSync } from 'node:fs';
@@ -11,12 +11,13 @@ import { chromium, type Page } from 'playwright-core';
 import pkg from '../package.json' with { type: 'json' };
 import { BOSSES } from '../src/sim/enemies/bosses.ts';
 import type { Campaign } from '../src/sim/types.ts';
-import { LAMPS, ZONES } from '../src/sim/zone.ts';
+import { PLACES, PLACE_IDS } from '../src/sim/voyage.ts';
+import { LAMPS, ZONES, zoneById } from '../src/sim/zone.ts';
 
 const out = join(import.meta.dirname, '../shots');
 mkdirSync(out, { recursive: true });
 const URL_ = process.env.SILK_URL ?? `http://localhost:${pkg.config.webPort}`;
-const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+const browser = await chromium.launch({ channel: 'chrome', args: [...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
 const errors: string[] = [];
 const wants = process.argv.slice(2);
 
@@ -28,7 +29,7 @@ async function open(save?: Campaign, url = URL_): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
   page.setDefaultTimeout(10_000);
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
-  page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && errors.push(m.text()));
+  page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GL Driver Message') && errors.push(m.text()));
   if (save) await page.addInitScript(([s, t]) => {
     localStorage.setItem('silk:story', s!);
     localStorage.setItem('silk:tips', t!);
@@ -123,6 +124,44 @@ async function scenes(): Promise<void> {
   await a.close();
 }
 
+/** Each place in the trunk: arriving, its regulars, both keepers, and choosing a trimming. */
+async function voyages(only: string[]): Promise<void> {
+  for (const place of PLACE_IDS.filter((p) => !only.length || only.includes(p))) {
+    const a = await open(story('box', ['boss:baron', 'thread:red']));
+    await begin(a, true);
+    const id = `${PLACES[place].letter}~shots`;
+    const z = zoneById(id)!;
+    await a.evaluate(async (id) => (await import('/src/sim/world.ts' as string)).embark((window as any).silk.session().debugWorld, id), id);
+    await a.waitForTimeout(1500);
+    await shot(a, `voyage-${place}-0`);
+    const m = z.mobs[0]!;
+    await cheat(a, `w.players.forEach((p, i) => Object.assign(p, { x: ${m.x} + i * 90 - 45, y: ${m.y} + 150, iframes: 600 }));`);
+    await a.waitForTimeout(1500);
+    await shot(a, `voyage-${place}-1`);
+    for (const ring of [...z.arenas].reverse()) {
+      await cheat(a, `w.players.forEach((p, i) => { p.x = ${ring.x} + i * 240 - 120; p.y = ${ring.y} + ${ring.r} * 0.4; p.mods.hp = p.hp = 3000; });`);
+      for (let i = 0; i < 4; i++) {
+        await a.waitForTimeout(i ? 1100 : 2600);
+        if (i === 2) await cheat(a, `const e = w.enemies.find((o) => o.kind === '${ring.id}'); e.hp = e.maxHp * 0.2;`);
+        await shot(a, `voyage-${place}-${ring.id}-${i}`);
+      }
+      console.log(ring.id, JSON.stringify(await state(a)), JSON.stringify(await a.evaluate(() => (window as any).silk.audio())));
+      await cheat(a, `w.enemies.find((o) => o.kind === '${ring.id}').hp = 0;`);
+      await a.waitForSelector('.panel');
+      await a.waitForTimeout(200);
+      await shot(a, `voyage-${place}-${ring.id}-trim`);
+      for (let i = 0; i < 2; i++) {
+        await a.locator('.panel .item').first().click();
+        await a.waitForTimeout(300);
+        if (!i) await a.waitForFunction(() => (window as any).silk.view().players.some((p: any) => p.offer.length === 0));
+        await a.waitForTimeout(1900);
+      }
+      if (await a.evaluate(() => (window as any).silk.view().players.some((p: any) => p.offer.length || !p.trims.length))) errors.push(`${place}: somebody could not choose a trimming`);
+    }
+    await a.close();
+  }
+}
+
 const HOME: Record<string, string> = Object.fromEntries(Object.values(ZONES).flatMap((z) => z.arenas.map((r) => [r.id, z.lamps[0]!.id])));
 async function zones(only: string[]): Promise<void> {
   for (const z of Object.values(ZONES).filter((z) => z.id !== 'box' && (!only.length || only.includes(z.id)))) {
@@ -141,7 +180,7 @@ async function zones(only: string[]): Promise<void> {
 }
 
 async function bosses(only: string[]): Promise<void> {
-  const ids = (Object.keys(BOSSES) as (keyof typeof BOSSES)[]).filter((id) => !only.length || only.includes(id));
+  const ids = (Object.keys(BOSSES) as (keyof typeof BOSSES)[]).filter((id) => HOME[id] && (!only.length || only.includes(id)));
   for (const id of ids) {
     const arena = Object.values(ZONES).flatMap((z) => z.arenas).find((r) => r.id === id)!;
     const a = await open(story(HOME[id]!));
@@ -180,11 +219,11 @@ const hold = async (p: Page, key: string, ms: number) => {
   await p.waitForTimeout(ms);
   await p.keyboard.up(key);
 };
-/** Steer with the arrow of whichever way is furthest off. */
+/** Steer with the key of whichever way is furthest off on screen, where the floor lies turned an eighth. */
 async function walk(p: Page, x: number, y: number): Promise<void> {
   for (let i = 0; i < 40; i++) {
     const q = (await state(p)).players[0];
-    const [dx, dy] = [x - q.x, y - q.y];
+    const [dx, dy] = [(x - q.x - y + q.y) * Math.SQRT1_2, (x - q.x + y - q.y) * Math.SQRT1_2];
     if (Math.hypot(dx, dy) < 30) return;
     const far = Math.max(Math.abs(dx), Math.abs(dy));
     await hold(p, Math.abs(dy) >= Math.abs(dx) ? (dy > 0 ? 's' : 'w') : dx > 0 ? 'd' : 'a', Math.max(40, far * 2.6));
@@ -371,7 +410,7 @@ async function online(): Promise<void> {
   if (h.players.length !== 2 || Math.abs(h.players[1].x - g.players[1].x) > 3) errors.push('host and guest disagree about where the guest is');
 }
 
-const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, zones, bosses, journey, moments, pads, online };
+const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, zones, bosses, voyages, journey, moments, pads, online };
 const picked = wants.length ? wants : Object.keys(all);
 const jobs = picked.map((w) => {
   const [name, ids] = w.split(':');
