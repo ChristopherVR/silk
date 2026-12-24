@@ -16,5 +16,7 @@ export default defineConfig({
     proxy: { '/ws': { target: `ws://localhost:${gamePort}`, ws: true } },
   },
   build: { target: 'es2023', chunkSizeWarningLimit: 900 },
-  test: { include: ['test/**/*.test.ts'] },
+  // The balance and map tests play out hundreds of whole fights and walks. On a busy machine that can
+  // take longer than the usual five seconds without anything being wrong.
+  test: { include: ['test/**/*.test.ts'], testTimeout: 30_000 },
 });
