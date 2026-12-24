@@ -24,7 +24,8 @@ export function startAudio(): void {
   if (ctx) return void ctx.resume();
   ctx = new AudioContext();
   const out = new DynamicsCompressorNode(ctx, { threshold: -12, ratio: 4, attack: 0.004, release: 0.18 });
-  out.connect(ctx.destination);
+  // The compressor makes up its own gain, so leave a little headroom after it.
+  out.connect(new GainNode(ctx, { gain: 0.84 })).connect(ctx.destination);
   master = ctx.createGain();
   // A good theatre loudspeaker: some weight, and only the very top taken off, to sit beside the music.
   const horn = master.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 60 })).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 12000 }));

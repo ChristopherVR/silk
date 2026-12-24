@@ -145,6 +145,10 @@ def master(mix: np.ndarray, target: float, looped: bool) -> np.ndarray:
     lead = min(3 * RATE, len(mix)) if looped else 0
     x = np.concatenate([mix[len(mix) - lead:], mix, mix[:RATE if looped else 0]])
     x = tone(tone(x, floor=34, high=3, highs=1500), high=1.5, highs=7000)
+    # Open up a soft, dark piece, so a quiet scene doesn't sound like it is next door.
+    power = np.abs(rfft(x.mean(1))) ** 2
+    dark = -13 - 10 * np.log10(power[int(2500 * len(x) / RATE):].sum() / power.sum())
+    x = tone(x, high=float(np.clip(dark, 0, 7)), highs=3000)
     x *= 10 ** ((-18 - loudness(x)) / 20)
     # Two to one, slowly, on both sides together.
     level = 10 * np.log10(uniform_filter1d((x**2).sum(1), int(0.12 * RATE)) + 1e-9)
