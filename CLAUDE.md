@@ -13,7 +13,7 @@ Co-op top-down action RPG in the browser. 1930s rubber-hose cartoon look, soulsl
 
 Node runs the TypeScript directly, so imports need `.ts` extensions and syntax must be erasable (no enums, no parameter properties).
 
-This is the cartoon game, on branch `cartoon`. The space opera on `main`/`act1` started from the same code and is separate: do not mix them.
+This is the cartoon game. The space opera *Orihime* started from the same code but is a separate game in its own repo (`ChristopherVR/orihime`): do not mix them.
 
 ## Layout
 
