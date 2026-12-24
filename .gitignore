@@ -5,3 +5,4 @@ shots/
 .env*
 .worktrees/
 tools/.cache/
+tools/audio/score.json

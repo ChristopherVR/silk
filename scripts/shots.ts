@@ -156,7 +156,7 @@ async function bosses(only: string[]): Promise<void> {
       await a.waitForTimeout(110);
       await shot(a, `boss-${id}-${i}`);
     }
-    console.log(id, JSON.stringify(await state(a)));
+    console.log(id, JSON.stringify(await state(a)), JSON.stringify(await a.evaluate(() => (window as any).silk.audio())));
     if (id === 'baron') {
       const gaps = await a.evaluate(() => new Promise<number[]>((done) => {
         const out: number[] = [];

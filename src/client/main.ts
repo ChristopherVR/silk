@@ -6,7 +6,7 @@ import { BOSSES } from '../sim/enemies/bosses.ts';
 import { LINES, NAMES, SCENES, sceneAt, talkFor } from '../sim/story.ts';
 import { DT, type BossKind, type HeroId } from '../sim/types.ts';
 import { SQUASH } from './art/ground.ts';
-import { playEvent, setTrack, startAudio, toggleMute } from './audio.ts';
+import { audioState, playEvent, setTrack, startAudio, toggleMute } from './audio.ts';
 import { Hud } from './hud.ts';
 import { NEUTRAL, endInputTick, joiners, padNav, pads, read, setMenus, startInput, type Device } from './input.ts';
 import { buildTitle, heroPicks, openControls, openSettings, sheet, type TitleChoice } from './menus.ts';
@@ -317,4 +317,4 @@ await renderer.init(stage);
 requestAnimationFrame(frame);
 
 // Handle for scripts/shots.ts and the console; stripped from production builds.
-if (import.meta.env.DEV) Object.assign(window, { silk: { view: () => lastView, session: () => session, renderer } });
+if (import.meta.env.DEV) Object.assign(window, { silk: { view: () => lastView, session: () => session, renderer, audio: audioState } });

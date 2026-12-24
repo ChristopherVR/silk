@@ -1,0 +1,8 @@
+{
+  "name": "silk-strudel-sketches",
+  "private": true,
+  "type": "module",
+  "description": "Dev-only composing tool. Strudel is AGPL-3.0-or-later: nothing from here is bundled or served with the game, only the note events it prints.",
+  "scripts": { "export": "node --experimental-strip-types export.ts" },
+  "dependencies": { "@strudel/core": "1.3.0", "@strudel/mini": "1.3.0", "@strudel/tonal": "1.3.0" }
+}

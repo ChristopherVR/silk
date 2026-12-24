@@ -74,8 +74,8 @@ export function openControls(host: HTMLElement): void {
 }
 
 export const CREDITS = [
-  ['Voices', 'Made with Kokoro (Apache 2.0). No real person is imitated.'],
-  ['Music', 'Composed in code for this game, played on the FluidR3 General MIDI soundfont (MIT).'],
+  ['Voices', 'Computer voices made with Kokoro (Apache 2.0).'],
+  ['Music', 'Written in code for this game with Strudel, and played on the FluidR3 GM soundfont (MIT).'],
   ['Lettering', 'Ranchers by Impallari Type and Limelight by Sorkin Type (Open Font Licence).'],
   ['Drawn with', 'PixiJS (MIT).'],
 ] as const;

@@ -29,6 +29,7 @@ export function startAudio(): void {
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noise.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  for (const id of ['win', 'lose']) void load(`music/${id}`);
   if (wanted) playTrack();
 }
 
@@ -84,6 +85,8 @@ export function hush(): void {
 
 let wanted = '';
 let rate = 1;
+/** The band waits for a sting to finish. */
+let restUntil = 0;
 let playing: { id: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
 /** Which record is on. `speed` nudges the turntable: a boss in its last phase plays a little sharp. */
 export function setTrack(id: string, speed = 1): void {
@@ -111,12 +114,32 @@ function playTrack(): void {
     if (!buffer || wanted !== id || playing) return;
     const src = new AudioBufferSourceNode(ctx!, { buffer, loop: true, playbackRate: rate });
     const gain = new GainNode(ctx!, { gain: 0 });
-    gain.gain.setTargetAtTime(1, ctx!.currentTime, 0.15);
+    const at = Math.max(ctx!.currentTime, restUntil);
+    gain.gain.setTargetAtTime(1, at, 0.15);
     src.connect(gain).connect(music);
-    src.start();
+    src.start(at);
     playing = { id, src, gain };
   });
 }
+/** A short flourish, with the band stopped for it. */
+export function sting(id: 'win' | 'lose'): void {
+  if (!ctx) return;
+  restUntil = ctx.currentTime + 5;
+  if (playing) {
+    playing.src.stop(ctx.currentTime + 0.25);
+    playing.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.06);
+    playing = null;
+    wanted = '';
+  }
+  void load(`music/${id}`).then((buffer) => {
+    if (!buffer) return;
+    const src = new AudioBufferSourceNode(ctx!, { buffer });
+    src.connect(music);
+    src.start();
+  });
+}
+/** For the screenshot script: what is on, and is it really running. */
+export const audioState = () => ({ state: ctx?.state, track: playing?.id, seconds: playing?.src.buffer?.duration, speaking: !!speaking });
 
 // ---- effects
 
@@ -180,8 +203,8 @@ export function playEvent(e: GameEvent): void {
     case 'snare': return tone('triangle', 200, 210, 0.3, 0.4);
     case 'pickup': return tone('square', 900, 1400, 0.12, 0.14);
     case 'rest': return [392, 494, 587, 784].forEach((f, i) => tone('sine', f, f, 0.6, 0.2, i * 0.12));
-    case 'wipe': return [440, 415, 392, 330].forEach((f, i) => tone('triangle', f, f * 0.97, 0.45, 0.34, i * 0.32));
-    case 'victory': return [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone('square', f, f, 0.24, 0.16, i * 0.13));
+    case 'wipe': return sting('lose');
+    case 'victory': return sting('win');
     case 'fight': return [0, 0.09, 0.18, 0.4].forEach((at) => hiss(1500, 0.9, 0.09, 0.5, at));
     case 'boom':
       tone('sine', 210, 50, 0.3, 0.6);
