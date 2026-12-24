@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import type { EnemyView } from '../net/protocol.ts';
-import { PLAYER, WEAPONS, swingOf } from '../sim/data.ts';
+import { PLAYER, WEAPONS, rankOf, specialTicks, swingOf } from '../sim/data.ts';
 import { BOSSES } from '../sim/enemies/bosses.ts';
 import { MOBS } from '../sim/enemies/mobs.ts';
 import { TAU, clamp, lerp } from '../sim/math.ts';
@@ -36,6 +36,17 @@ const loop = (t: number, hold: number, n: number) => Math.floor(Math.max(0, t) /
 /** Pick the drawing for a one-shot spread over `ticks`. */
 const once = (t: number, ticks: number, n: number) => clamp(Math.floor((t / ticks) * n), 0, n - 1);
 
+/** Arts borrow poses: spins spin, flurries flicker between two thrusts, the rest are one good strike. */
+function artPose(p: Player, s: ReturnType<typeof swingOf>): [HeroAnim, number] {
+  const into = p.t - s.windup;
+  const during = into >= 0 && into < s.active;
+  if (s.half >= 3) return during || into >= 0 && into < s.active + 4 ? ['spin', loop(p.t, 3, 6)] : ['attack0', into < 0 ? once(p.t, s.windup, 2) : 5];
+  if ((s.hits ?? 1) > 2 && during) return [Math.floor((into * s.hits!) / s.active) % 2 ? 'attack0' : 'attack2', 2 + loop(into, 2, 2)];
+  const anim: HeroAnim = p.art === 'rise' ? 'rise' : p.art === 'turn' ? 'attack1' : p.state === 'heavy' ? 'attack0' : 'attack2';
+  if (into < 0) return [anim, once(p.t, s.windup, 2)];
+  return [anim, into < s.active + 6 ? 2 + once(into, s.active + 6, 2) : 4 + once(into - s.active - 6, Math.max(1, s.recover - 6), 2)];
+}
+
 function heroCel(p: Player, clock: number, back: boolean): Cel {
   let anim: HeroAnim = 'idle';
   let i = 0;
@@ -45,9 +56,19 @@ function heroCel(p: Player, clock: number, back: boolean): Cel {
       anim = p.moving ? 'run' : 'idle';
       i = p.moving ? loop(clock, 4, n('run')) : loop(clock + p.id * 11, 6, n('idle'));
       break;
+    case 'sprint': anim = 'run'; i = loop(clock, 2.5, n('run')); break;
+    case 'cast':
+      // Hold the throw for as long as the thread is pulling.
+      anim = 'cast';
+      i = p.t < PLAYER.cast.at ? once(p.t, PLAYER.cast.at, 2) : 2 + loop(p.t, 5, 3);
+      break;
     case 'attack':
     case 'heavy': {
       const s = swingOf(p);
+      if (p.art) {
+        [anim, i] = artPose(p, s);
+        break;
+      }
       const type = WEAPONS[p.weapon].type;
       anim = type === 'sling' ? 'attack2' : p.state === 'heavy' ? 'heavy' : type === 'hook' && p.combo === 0 ? 'attack2' : (['attack0', 'attack1', type === 'needle' ? 'attack2' : 'attack0', 'attack2'] as const)[p.combo % 4]!;
       const wind = anim === 'heavy' ? 4 : 2;
@@ -62,7 +83,7 @@ function heroCel(p: Player, clock: number, back: boolean): Cel {
     case 'parry': anim = 'parry'; i = once(p.t, PLAYER.parry.ticks, n('parry')); break;
     case 'heal': anim = 'heal'; i = once(p.t, PLAYER.heal.ticks, n('heal')); break;
     case 'item': anim = 'item'; i = once(p.t, PLAYER.item.ticks, n('item')); break;
-    case 'special': anim = 'special'; i = once(p.t, PLAYER.special.ticks, n('special')); break;
+    case 'special': anim = 'special'; i = p.art === 'grand' && p.t > PLAYER.special.at ? 3 + loop(p.t, 5, 3) : once(p.t, specialTicks(p) * (p.art === 'grand' ? 0.5 : 1), n('special')); break;
     case 'thread': anim = 'thread'; i = loop(clock, 5, n('thread')); break;
     case 'hurt': anim = 'hurt'; i = once(p.t, PLAYER.hurt.ticks, n('hurt')); break;
     case 'pinned': anim = 'pinned'; i = loop(clock, 4, n('pinned')); break;
@@ -131,6 +152,15 @@ interface Smear {
   color: number;
 }
 
+/** A thrown thread, for the few frames it is in the air. */
+interface Line {
+  who: number;
+  x: number;
+  y: number;
+  caught: boolean;
+  t: number;
+}
+
 export class Renderer {
   readonly app = new Application();
   private readonly world = new Container();
@@ -149,6 +179,9 @@ export class Renderer {
   private readonly cam = { x: 0, y: 0, zoom: 1, ready: false };
   private fx: Fx[] = [];
   private smears: Smear[] = [];
+  private lines: Line[] = [];
+  private ghosts: { sprite: Sprite; t: number }[] = [];
+  private lastGhost = 0;
   private shake = 0;
   private clock = 0;
   private zone = '';
@@ -220,6 +253,16 @@ export class Renderer {
         this.burst('star', 5, e.x, y - 80, 58, 44, 0.8);
         this.jolt(5);
         break;
+      case 'slip':
+        this.burst('star', 6, e.x, y - 70, 66, 50, 0.7, 4);
+        this.spark('spark', e.x, y - 80, 1.2, 4);
+        this.jolt(4, 0.35);
+        break;
+      case 'cast': this.lines.push({ who: e.who, x: e.x2, y: e.y2, caught: e.caught, t: 0 }); if (e.caught) this.spark('spark', e.x2, e.y2 * SQUASH - 40, 0.8); break;
+      case 'launch': this.spark('puff', e.x, y - 4, 0.9); this.spark('star', e.x, y - 70, 0.8); this.jolt(4); break;
+      case 'splat': this.spark('pow', e.x, y - 40, 1); this.jolt(5); break;
+      case 'wound': this.burst('spark', 4, e.x, y - 90, 40, 30, 0.6); break;
+      case 'grand': this.jolt(16, 1); this.burst('star', 12, e.x, y - 50, 120, 90, 1.2, 5); break;
       case 'evade': this.spark('star', e.x, y - 90, 0.6); break;
       case 'dodge': this.spark('puff', e.x, y - 6, 0.55); break;
       case 'heal': case 'revived': case 'levelup': case 'freed':
@@ -244,10 +287,13 @@ export class Renderer {
       case 'lever': this.jolt(10); this.burst('puff', 4, e.x, y, 40, 20, 0.7); break;
       case 'clank': this.spark('spark', e.x, y - 40, 0.6); this.jolt(3); break;
       case 'pinned': this.jolt(10, 0.6); this.burst('spark', 4, e.x, y - 30, 40, 30, 0.6); break;
-      case 'bonk': case 'break':
-        this.jolt(14, 0.8);
-        this.spark('pow', e.x, y - 120, 2.4, 5);
+      case 'bonk': case 'break': {
+        // A regular losing its footing is not the event a boss doing so is.
+        const small = e.e === 'break' && !view.enemies.some((o) => isBoss(o) && Math.hypot(o.x - e.x, o.y - e.y) < 60);
+        this.jolt(small ? 5 : 14, small ? 0 : 0.8);
+        this.spark('pow', e.x, y - (small ? 60 : 120), small ? 0.9 : 2.4, small ? 3 : 5);
         break;
+      }
       case 'roar': this.jolt(24, 1); break;
       case 'pins': this.spark('puff', e.x, y - 110, 1.1); break;
       case 'snare': this.spark('spark', e.x, y - 40, 1); break;
@@ -412,6 +458,7 @@ export class Renderer {
     a.back = back;
     if (Math.abs(p.dx) > 0.15) a.flip = Math.sign(p.dx);
     const color = slotColor(p.slot);
+    this.drawFlair(p, a, color);
     if (a.flash > 0) a.sprite.tint = 0xff8f7a;
     else if (p.iframes > 0 && p.state !== 'dodge' && Math.floor(this.clock / 4) % 2) a.sprite.alpha = 0.45;
     else if (p.starch > 0) a.sprite.tint = 0xeaf2ff;
@@ -450,6 +497,64 @@ export class Renderer {
       a.label.text = p.name;
       a.label.position.set(p.x, p.y * SQUASH - 160);
     }
+  }
+
+  /** Speed ghosts, a heavy winding up, the glint that says answer now, and how hot the band is. */
+  private drawFlair(p: Player, a: Actor, color: number): void {
+    const y = p.y * SQUASH;
+    const fast = p.state === 'sprint' || (p.state === 'cast' && p.hook) || p.art === 'dash' || p.art === 'reply' || (p.state === 'special' && p.hero === 'zip');
+    if (fast && !settings.calm && this.clock - this.lastGhost > 4 && this.ghosts.length < 24) {
+      this.lastGhost = this.clock;
+      const sprite = new Sprite(a.sprite.texture);
+      sprite.anchor.copyFrom(a.sprite.anchor);
+      sprite.scale.set(a.sprite.scale.x, a.sprite.scale.y);
+      sprite.position.copyFrom(a.sprite.position);
+      sprite.zIndex = p.y - 1;
+      sprite.tint = color;
+      this.things.addChild(sprite);
+      this.ghosts.push({ sprite, t: 0 });
+    }
+    if (p.charge > 0 && p.state === 'heavy' && p.t < swingOf(p).windup) {
+      const k = p.charge / PLAYER.charge.ticks;
+      this.ring(p.x, p.y, 34 + (1 - k) * 60).stroke({ color: k >= 1 ? 0xffffff : 0xf2c230, width: 4 + k * 5, alpha: 0.5 + k * 0.5 });
+      a.sprite.x += Math.sin(this.clock * 2.4) * 2.5 * k;
+    }
+    if (p.counter > 0) {
+      const k = p.counter / PLAYER.window.counter;
+      this.ring(p.x, p.y, 38 + k * 26).stroke({ color: PINK, width: 6, alpha: 0.9 });
+    }
+    const rank = rankOf(p.verve);
+    if (rank > 1) {
+      // Notes of thread circling the feet, one for each rank.
+      for (let i = 0; i < rank; i++) {
+        const q = this.clock * 0.07 + (i / rank) * TAU;
+        this.floor.circle(p.x + Math.cos(q) * 46, y + Math.sin(q) * 46 * SQUASH, 5).fill(rank > 3 ? PINK : 0xf2c230).stroke({ color: INK, width: 3 });
+      }
+    }
+  }
+
+  private drawCasts(view: View, dt: number): void {
+    this.lines = this.lines.filter((l) => {
+      l.t += dt * 60;
+      const p = view.players.find((o) => o.id === l.who);
+      const life = l.caught ? 22 : 14;
+      if (!p || l.t > life) return false;
+      const k = Math.min(1, l.t / 4);
+      const [x0, y0] = [p.x, p.y * SQUASH - 56];
+      const [x1, y1] = [lerp(p.x, l.x, k), lerp(y0, l.y * SQUASH - 40, k)];
+      const sag = l.caught ? Math.sin(this.clock * 1.9) * 5 : l.t * 3;
+      const alpha = clamp((life - l.t) / 6, 0, 1);
+      for (const [width, c] of [[9, INK], [4.5, slotColor(p.slot)]] as const) this.air.moveTo(x0, y0).quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + sag, x1, y1).stroke({ color: c, width, alpha, cap: 'round' });
+      this.air.circle(x1, y1, 8).fill({ color: CREAM, alpha }).stroke({ color: INK, width: 4, alpha });
+      return true;
+    });
+    this.ghosts = this.ghosts.filter((g) => {
+      g.t += dt * 60;
+      g.sprite.alpha = 0.45 * (1 - g.t / 14);
+      if (g.t < 14) return true;
+      g.sprite.destroy();
+      return false;
+    });
   }
 
   private drawThreads(view: View): void {
@@ -612,7 +717,7 @@ export class Renderer {
       const outer: number[] = [];
       const inner: number[] = [];
       // Drawn wider than the true arc: a thin crescent reads as speed, a stubby one as a wedge.
-      const half = s.half + 0.35;
+      const half = Math.min(s.half + 0.35, Math.PI * 0.98);
       const from = s.a - half + half * 2 * Math.max(0, k * 1.5 - 0.5);
       const to = s.a - half + half * 2 * Math.min(1, k * 2 + 0.6);
       for (let i = 0; i <= 14; i++) {
@@ -762,6 +867,7 @@ export class Renderer {
       this.drawGate(view);
       this.drawWind(view);
       this.drawSmears(dt);
+      this.drawCasts(view, dt);
     }
 
     this.fx = this.fx.filter((f) => {
@@ -810,6 +916,9 @@ export class Renderer {
     }
     this.actors.clear();
     for (const f of this.fx) f.sprite.destroy();
+    for (const g of this.ghosts) g.sprite.destroy();
+    this.ghosts = [];
+    this.lines = [];
     this.fx = [];
     this.smears = [];
   }

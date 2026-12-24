@@ -7,11 +7,11 @@ import { INK, blob, blobPath, glove, gouache, grin, hose, line, pen, pieEye, rou
 export const SLOT_COLORS = ['#d8432f', '#2f9c95', '#e3a72f', '#8562b8'] as const;
 
 export type HeroAnim =
-  | 'idle' | 'run' | 'item' | 'pinned' | 'attack0' | 'attack1' | 'attack2' | 'heavy' | 'dodge' | 'parry' | 'heal' | 'special' | 'thread' | 'hurt' | 'down' | 'dead';
+  | 'idle' | 'run' | 'item' | 'pinned' | 'attack0' | 'attack1' | 'attack2' | 'heavy' | 'rise' | 'spin' | 'cast' | 'dodge' | 'parry' | 'heal' | 'special' | 'thread' | 'hurt' | 'down' | 'dead';
 
 /** Drawings per action. Attack-like ones are split windup / active / recover: see `heroFrame`. */
 export const HERO_FRAMES: Record<HeroAnim, number> = {
-  idle: 8, run: 8, item: 6, pinned: 4, attack0: 6, attack1: 6, attack2: 6, heavy: 7, dodge: 7, parry: 4, heal: 7, special: 6, thread: 4, hurt: 3, down: 6, dead: 1,
+  idle: 8, run: 8, item: 6, pinned: 4, attack0: 6, attack1: 6, attack2: 6, heavy: 7, rise: 6, spin: 6, cast: 5, dodge: 7, parry: 4, heal: 7, special: 6, thread: 4, hurt: 3, down: 6, dead: 1,
 };
 
 interface Pose {
@@ -88,6 +88,23 @@ function poseFor(anim: HeroAnim, i: number): Pose {
         : i === 4
           ? { lean: 0.5, x: 10, stretch: 0.8, right: [70, -14], left: [52, -26], weapon: 0.5, footR: [42, 0], footL: [-38, 0], eye: 'angry', mouth: 'teeth' }
           : { lean: 0.36, x: 8, stretch: 0.86 + (i - 5) * 0.07, right: [62, -12], left: [38, -26], weapon: 0.6, footR: [36, 0], footL: [-30, 0], eye: 'shut', mouth: 'oh' };
+      break;
+    case 'rise':
+      p = strike(i,
+        { lean: 0.3, stretch: 0.76, right: [-26, -8], left: [34, -40], weapon: 2.7, footL: [-26, 0], footR: [26, 0], eye: 'angry', mouth: 'flat' },
+        { lean: -0.16, y: -10, stretch: 1.2, right: [40, -122], left: [-46, -30], weapon: -1.25, footL: [-20, -4], footR: [18, -14], eye: 'angry', mouth: 'teeth' },
+        { lean: -0.1, stretch: 1.02, right: [18, -112], left: [-40, -44], weapon: -1.7, footR: [22, 0], eye: 'open', mouth: 'oh' });
+      break;
+    case 'spin': {
+      // Arms flung wide and swapped from side to side: a top, seen by a camera that only knows two views.
+      const s = i % 2 ? -1 : 1;
+      p = { lean: s * 0.14, stretch: 0.94 + (i % 3) * 0.04, right: [s * 66, -52], left: [s * -54, -58], weapon: s > 0 ? 0 : Math.PI, footL: [-12 * s, i % 3 ? 0 : -12], footR: [18 * s, 0], eye: 'angry', mouth: 'teeth' };
+      break;
+    }
+    case 'cast':
+      p = i < 2
+        ? { lean: -0.34, stretch: 0.92, left: [-52, -92], right: [38, -34], footL: [-28, 0], footR: [22, -8], eye: 'angry', mouth: 'flat' }
+        : { lean: 0.4, x: 6, stretch: 0.96, left: [74, -62], open: true, right: [-34, -40], weapon: 2.4, footR: [38, 0], footL: [-34, 0], eye: 'wide', mouth: 'teeth' };
       break;
     case 'dodge':
       p = i === 0

@@ -7,7 +7,7 @@ Co-op top-down action RPG in the browser. 1930s rubber-hose cartoon look, soulsl
 - `pnpm dev:up`: start the review build at http://localhost:5174 in the background (does nothing if already up). The user reviews there and wants it always running, so check it is up when starting work and still loads after changes. Log: `dev.log`. Stop: `pnpm dev:down`. Ports are `config` in `package.json`. After a big merge, restart it: Vite can hold on to old modules.
 - `pnpm check`: typecheck and tests.
 - `pnpm shots [group[:ids]] ...`: plays the game in headless Chrome, fails on any page error, writes `shots/*.png`. Groups: menus scenes zones bosses journey moments pads online. Run the ones you touched and look at the pictures. `sh scripts/montage.sh out.png 3 a.png b.png ...` tiles them.
-- `pnpm sheet bosses,poses:jack,ground:attic,cards,...`: contact sheets of the drawings alone.
+- `pnpm sheet bosses,poses:jack,ground:attic,cards,moves,...`: contact sheets of the drawings alone.
 - `NODE_OPTIONS= node scripts/probe.ts kettle,jack 12`: which attacks hurt the bots most.
 - `pnpm start`: production build and server on one port (8787, or `PORT`).
 
@@ -31,7 +31,7 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 - The server decides everything. Couch play is the same `Room` running inside the tab; do not add an offline-only path.
 - `stepPlayer` may only touch the player it is given, because the client runs the same function to predict. Anything affecting others goes in `world.ts` or `combat.ts`.
 - Menu choices are an `Act`, checked again in `applyAct`. Never trust the client's idea of what it can afford.
-- Tuning numbers live in `src/sim/data.ts` and `items.ts`; boss moves in `enemies/bosses.ts`. Units are ticks and world units.
+- Tuning numbers live in `src/sim/data.ts`, `items.ts` and `arts.ts` (finishers, launchers and other moves); boss moves in `enemies/bosses.ts`. Units are ticks and world units.
 - Anything from a socket goes through the cleaners in `src/net/protocol.ts`. Player names reach the DOM through `textContent` only.
 - Bump `PROTOCOL` when message shapes or sim behaviour change.
 - Loot is never competitive: every player gets the full reward.

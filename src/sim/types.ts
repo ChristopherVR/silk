@@ -1,3 +1,4 @@
+import type { ArtId } from './arts.ts';
 import type { Bag, CharmId, ItemId, Mods, TrimId, WeaponId } from './items.ts';
 
 export const TICK_RATE = 60;
@@ -52,7 +53,7 @@ export interface Campaign {
 }
 
 export type PlayerState =
-  | 'free' | 'attack' | 'heavy' | 'dodge' | 'parry' | 'heal' | 'special' | 'item' | 'thread' | 'hurt' | 'pinned' | 'down' | 'dead';
+  | 'free' | 'sprint' | 'cast' | 'attack' | 'heavy' | 'dodge' | 'parry' | 'heal' | 'special' | 'item' | 'thread' | 'hurt' | 'pinned' | 'down' | 'dead';
 
 export interface Hit {
   damage: number;
@@ -65,6 +66,8 @@ export interface Hit {
   enemy: number;
   /** On landing, stitches the victim to the floor. */
   pin?: boolean;
+  /** Burning floors and the like: rolling through one is no feat. */
+  dull?: boolean;
 }
 
 export interface Player {
@@ -96,6 +99,23 @@ export interface Player {
   /** Ticks spent in the current state. */
   t: number;
   combo: number;
+  /** Which art this attack is, if it is not part of the plain string. See arts.ts. */
+  art: ArtId | 'grand' | '';
+  /** Ticks a held heavy has been winding up. */
+  charge: number;
+  /** Ticks left to: carry on a string, attack out of a roll, answer a parry or slipstitch. */
+  linger: number;
+  rush: number;
+  counter: number;
+  /** Where a thrown thread caught, while it pulls you there. */
+  hook: { x: number; y: number } | null;
+  /** This move has already hit something. */
+  landed: boolean;
+  /** Style, 0 to 100, and how long until it starts to fade. */
+  verve: number;
+  verveRest: number;
+  /** The last few moves landed. */
+  recent: string[];
   /** Increments per swing so one swing hits each enemy once. */
   swing: number;
   hp: number;
@@ -124,7 +144,7 @@ export interface Player {
   pending: (Hit & { t: number }) | null;
 }
 
-export type MobKind = 'lint' | 'moth' | 'peg' | 'soldier' | 'sock' | 'popper' | 'cog'
+export type MobKind = 'lint' | 'moth' | 'peg' | 'soldier' | 'sock' | 'popper' | 'cog' | 'dummy'
   | 'waddle' | 'scarab' | 'puffer' | 'sprout' | 'twinkle';
 export type BossKind =
   | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking'
@@ -177,6 +197,11 @@ export interface Enemy {
     /** Player held by a grab. */
     held: number;
     last: string;
+    /** Thrown about by players: rising speed, sliding speed, and the damage a spike lands with. */
+    vz: number;
+    sx: number;
+    sy: number;
+    spike: number;
     /** Summoned: worth nothing, gone when the fight ends. */
     minion: boolean;
   };
@@ -203,6 +228,8 @@ export interface Projectile {
   /** Homing strength, radians per tick. */
   home: number;
   hit: number[];
+  /** The move that sent it, for verve. */
+  move?: string;
 }
 
 /** Expanding shockwave on the floor. */
@@ -276,12 +303,16 @@ export type Fight = 'none' | 'active';
 
 export type GameEvent =
   | { e: 'swing'; x: number; y: number; a: number; range: number; half: number; big: boolean; who: number }
+  /** A move with a name landed. */
+  | { e: 'art'; x: number; y: number; who: number; id: string }
+  /** A thread was thrown, and where its end is. */
+  | { e: 'cast'; x: number; y: number; x2: number; y2: number; who: number; caught: boolean }
   | { e: 'hit'; x: number; y: number; n: number; big: boolean; id: number }
   | { e: 'ouch'; x: number; y: number; n: number; who: number }
   | { e: 'parry'; x: number; y: number; who: number }
   | { e: 'evade'; x: number; y: number; who: number }
-  | { e: 'dodge' | 'heal' | 'special' | 'down' | 'revived' | 'levelup' | 'shoot' | 'use' | 'freed' | 'pinned'; x: number; y: number; who: number }
-  | { e: 'poof' | 'slam' | 'bonk' | 'roar' | 'pins' | 'snare' | 'pickup' | 'break' | 'whoosh' | 'clank' | 'boom' | 'snap' | 'pop' | 'lever' | 'chest' | 'reveal'; x: number; y: number }
+  | { e: 'slip' | 'wound' | 'grand' | 'dodge' | 'heal' | 'special' | 'down' | 'revived' | 'levelup' | 'shoot' | 'use' | 'freed' | 'pinned'; x: number; y: number; who: number }
+  | { e: 'launch' | 'splat' | 'poof' | 'slam' | 'bonk' | 'roar' | 'pins' | 'snare' | 'pickup' | 'break' | 'whoosh' | 'clank' | 'boom' | 'snap' | 'pop' | 'lever' | 'chest' | 'reveal'; x: number; y: number }
   /** Something was gained by one player. */
   | { e: 'loot'; who: number; what: 'weapon' | 'charm' | 'item' | 'wax'; id: string; n: number }
   | { e: 'talk'; who: number; npc: string }

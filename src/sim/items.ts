@@ -15,6 +15,17 @@ export interface Swing {
   lunge: number;
   /** Fires a button instead of swinging. */
   shot?: number;
+  /** Buttons fired at once, and the angle they cover. */
+  fan?: number;
+  spread?: number;
+  /** Separate hits, spread evenly over the active ticks. */
+  hits?: number;
+  /** Throws regulars into the air at this speed. */
+  launch?: number;
+  /** Sends regulars sliding away at this speed. Negative: reels them in to your feet. */
+  shove?: number;
+  /** Ticks a regular is left tangled for. */
+  bind?: number;
 }
 
 export type WeaponType = 'needle' | 'mallet' | 'snips' | 'hook' | 'sling';
@@ -121,6 +132,13 @@ export interface Mods {
   echo: number;
   /** Fraction of stamina handed back when something dies nearby, and of a flask's worth of health. */
   feast: number;
+  /** Extra ticks in which a roll counts as a slipstitch. */
+  slip: number;
+  /** Multipliers: replies after a parry or slipstitch, hits on airborne regulars, speed of winding up a heavy, verve earned. */
+  reply: number;
+  juggle: number;
+  wind: number;
+  verve: number;
 }
 
 export interface CharmDef {
@@ -129,7 +147,7 @@ export interface CharmDef {
   /** Added to the base value, or multiplied when the key is in SCALES. */
   mod: Partial<Mods>;
 }
-const SCALES: (keyof Mods)[] = ['speed', 'regen', 'dodgeCost', 'power', 'poise', 'thread', 'revive', 'greed', 'luck'];
+const SCALES: (keyof Mods)[] = ['speed', 'regen', 'dodgeCost', 'power', 'poise', 'thread', 'revive', 'greed', 'luck', 'reply', 'juggle', 'wind', 'verve'];
 
 export const CHARMS = {
   spare: { name: 'Spare Button', says: '+25 health.', mod: { hp: 25 } },
@@ -179,6 +197,10 @@ export const TRIMS = {
   napkin: { name: 'Picnic Napkin', says: 'Felling things mends you and gives back stamina.', mod: { feast: 0.12 } },
   redthread: { name: 'One Red Thread', says: '+30% damage when nearly undone.', mod: { desperate: 0.3 } },
   boutonniere: { name: 'Fresh Boutonniere', says: '+16% damage while unhurt.', mod: { proud: 0.16 } },
+  fobwatch: { name: 'Slow Fob Watch', says: 'Rolls dodge at the last instant more easily.', mod: { slip: 3 } },
+  retort: { name: 'Ready Retort', says: '+35% damage when you answer a parry or a last-instant dodge.', mod: { reply: 1.35 } },
+  kitestring: { name: 'Kite String', says: '+40% damage to anything in the air.', mod: { juggle: 1.4 } },
+  mainspring: { name: 'Overwound Mainspring', says: 'Heavies wind up a third faster.', mod: { wind: 1.34 } },
 } as const satisfies Record<string, CharmDef>;
 export type TrimId = keyof typeof TRIMS;
 export const TRIM_IDS = Object.keys(TRIMS) as TrimId[];
@@ -234,7 +256,7 @@ export function derive(hero: HeroId, stats: Stats, bag: Bag, trims: readonly Tri
   const m: Mods = {
     hp: h.hp + stats.vigor * 12, stamina: h.stamina + stats.grit * 8, speed: h.speed, regen: 42, dodgeCost: 22, iframes: 15,
     parryTo: 11, heal: 50, flasks: 3, specialCost: 50, armor: 0, poise: 1, thread: 1, revive: 1, greed: 1, luck: 1,
-    desperate: 0, proud: 0, leech: 0, riposte: 0, trail: 0, thorns: 0, echo: 0, feast: 0,
+    desperate: 0, proud: 0, leech: 0, riposte: 0, trail: 0, thorns: 0, echo: 0, feast: 0, slip: 0, reply: 1, juggle: 1, wind: 1, verve: 1,
     power: (1 + stats.edge * 0.08) * WEAPONS[bag.weapon].power * (1 + (bag.weapons[bag.weapon] ?? 0) * 0.1),
   };
   for (const mod of [h.mod, ...bag.worn.map((c): Partial<Mods> => CHARMS[c].mod), ...trims.map((t): Partial<Mods> => TRIMS[t].mod)]) {

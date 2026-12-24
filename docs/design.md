@@ -17,6 +17,8 @@ The prologue, a card for each thread, and both endings are narrated storybook pl
 
 ## The house
 
+The Sewing Box has a practice dummy that cannot be beaten, and Kit has a Moves page for whatever you are holding.
+
 | Zone | Boss | Mini-boss | Opens |
 | --- | --- | --- | --- |
 | The Sewing Box | hub: Specs, Flatiron (smith), Penny (shop) | | |
@@ -36,6 +38,15 @@ Regulars: Lint Bunnies pounce, Clothes Moths flit about and puff dust from a dis
 
 - Stamina gates attacks, rolls and parries. Any stamina lets you act; emptying it delays recovery.
 - A roll has a moment of safety. Pink can be parried for special meter and poise damage.
+- **Arts** need no extra buttons. What you were doing decides what Attack and Heavy become, and every weapon family has its own version (`src/sim/arts.ts`):
+  - Attack then Heavy, or two or more Attacks then Heavy: two finishers. A short breath does not break a string.
+  - Attack or Heavy out of a roll, a sprint or a thread pull: a lunge, or a launcher.
+  - Attack after a parry or a *slipstitch* (a roll in the last eight ticks): a reply. Heavy there comes ready wound.
+  - Hold a plain Heavy to wind it up, for up to double damage.
+- **Up and about**: launched regulars can be juggled, a heavy spikes them into the floor, shoved ones bowl over others and splat on walls. Bosses keep their feet; they lose poise instead.
+- **Movement**: keep holding Roll to sprint. Thread and Attack throws the thread: regulars come to you, you go to a boss or a friend.
+- **Verve**: landing varied moves without being hit raises a rank from Swing to Showstopper, worth up to 16% damage and faster meter. Repeating yourself earns almost nothing; a knock costs half.
+- **Grand specials**: a full meter with Thread held. One per hero.
 - Breaking poise staggers a boss for a big opening.
 - **Thread**: two players holding it pull a taut line. It holds regulars, wears down a boss's poise, and floors one that charges into it.
 - Downed players last until a friend stitches them up or they unravel.
