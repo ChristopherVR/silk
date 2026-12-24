@@ -175,16 +175,6 @@ export function sceneAt(id: string, t: number): { index: number; card: Card; t: 
   }
   return { index, card: c, t, ticks: cardTicks(c), line };
 }
-
-/**
- * Tunes borrowed until a place or boss has a recording of its own. Add `music/<id>.opus` and
- * delete its row here.
- */
-const BORROWED: Record<string, string> = {
-  globe: 'attic', spice: 'pantry', reef: 'laundry', jungle: 'jar', moon: 'floor', tusk: 'mangle', cayenne: 'kettle', octavo: 'jack', flora: 'baron', lune: 'mothking',
-};
-export const trackFor = (id: string) => BORROWED[id] ?? id;
-
 /** What someone says depends on how far you are. The last entry that fits wins. */
 export const TALK: { npc: string; when: (has: (flag: string) => boolean, loop: number) => boolean; lines: string[] }[] = [
   { npc: 'specs', when: () => true, lines: ['specs1', 'specs2'] },

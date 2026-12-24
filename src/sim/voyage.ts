@@ -43,6 +43,8 @@ export const isPassing = (flag: string) => /^(run:|(lamp|chest):run)/.test(flag)
 
 const placeOf = (letter: string) => PLACE_IDS.find((p) => PLACES[p].letter === letter);
 export const isVoyage = (zone: string) => zone.includes('~');
+/** The place a voyage's stop is, or the zone itself: what its music, air and footsteps go by. */
+export const placeAt = (zone: string): string => (isVoyage(zone) ? (placeOf(zone[stopOf(zone)] ?? '') ?? zone) : zone);
 /** 0 for the first stop. */
 export const stopOf = (zone: string) => zone.indexOf('~') - 1;
 

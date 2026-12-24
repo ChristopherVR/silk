@@ -1,3 +1,4 @@
+import { fx } from './audio.ts';
 import {
   CHARMS, CHARM_SLOTS, DIFFICULTY, ITEMS, ITEM_IDS, MAX_STAT, MAX_WEAPON, MOVESETS, PERKS, SHOP, STATS, STAT_SAYS, TIERS, TRIMS, TRIM_IDS, WEAPONS, levelCost, waxCost, waxFee,
   ARTS, GRANDS, HEROES, HOW, type CharmId, type ItemId, type Press, type TrimId, type WeaponId,
@@ -89,6 +90,7 @@ export class Panels {
   }
 
   private act(a: Act): void {
+    if (a.a === 'buy' || a.a === 'sharpen') fx('buy');
     if (this.who) this.session?.act(this.who.pid, a);
   }
 

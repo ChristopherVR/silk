@@ -25,8 +25,9 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 | `src/client` | Input, prediction, rendering, HUD, menus, sound. |
 | `src/client/iso.ts` | The camera: how floor x and y land on the page, and back. |
 | `src/client/light.ts` | Room light: ambient colour, lamps, spots and beams. |
+| `src/client/{audio,score,foley}.ts` | The sound desk; which record suits the moment; and the sounds of what is happening. |
 | `src/client/art` | Everything drawn, as code. |
-| `tools/audio` | Makes the voices and music in `public/audio`. Needs a kit that is not in the repository; see its README. |
+| `tools/audio` | Makes the voices, music, effects and ambience in `public/audio`. Needs a kit that is not in the repository; see its README. |
 
 ## Rules that keep co-op working
 
@@ -45,9 +46,11 @@ The sim is flat and square-on; only the client turns it. On screen north (-y) ru
 
 ## Adding things
 
-- **Boss**: an entry in `BOSSES` built from the move kit in `enemies/boss.ts`, an arena in `zone.ts`, a rig in `art/bodies.ts`, `<id>_intro/_phase2/_win/_end` lines in `story.ts`, a song. Poses are shared, so a new move usually needs no new drawing. Pink attacks are always parryable.
-- **Enemy**: `MOBS` in `enemies/mobs.ts`, a drawing in `art/mobs.ts`, places in `zone.ts`.
-- **Zone**: `zone.ts`, a painting in `art/ground.ts`, its light and air in `MOODS` there, and a back wall in `art/walls.ts`. Walls stand on north and west edges and shorten themselves in front of other floor, so leave about 250 units clear behind a room to get a tall one. `test/zones.test.ts` walks it to prove everything can be reached.
+- **Boss**: an entry in `BOSSES` built from the move kit in `enemies/boss.ts`, an arena in `zone.ts` (or a place in `voyage.ts`), a rig in `art/bodies.ts`, `<id>_intro/_phase2/_win/_end` lines in `story.ts`, a song with a hot layer (`HOT` in `score.ts`), a `boss_<id>` sound in `tools/audio/effects.py`. Poses are shared, so a new move usually needs no new drawing. Pink attacks are always parryable.
+- **Enemy**: `MOBS` in `enemies/mobs.ts`, a drawing in `art/mobs.ts`, places in `zone.ts` or `voyage.ts`, a `mob_<id>` sound in `tools/audio/effects.py`.
+- **Zone**: `zone.ts`, a painting in `art/ground.ts`, its light and air in `MOODS` there, a back wall in `art/walls.ts`, a song with a hot layer, an ambience in `effects.py`, and a room size in `score.ts`. Walls stand on north and west edges and shorten themselves in front of other floor, so leave about 250 units clear behind a room to get a tall one. `test/zones.test.ts` walks it to prove everything can be reached.
+- **Place in the trunk**: `PLACES` in `voyage.ts` (boss, mini-boss, regulars, two props), its weather in `weather.ts`, everything drawn in `art/souvenirs`, then the same sounds as a zone under the place's id. Its maps are dealt by `chart(id)` from the zone id alone, `<places so far>~<seed>`, so nothing about them may depend on anything else. `pnpm shots voyages:<place>` looks at it.
+- **Trimming**: `TRIMS` in `items.ts`, and an icon in `TRIM_ICON` in `panels.ts`.
 - **Words**: `story.ts` only, then re-run `tools/audio/voices.py`. Scenes are timed by the recordings.
 - **Scene**: cards in `SCENES`, plates in `art/cards.ts`.
 - **Hand-drawn art**: `registerCel(key, …)` in `art/cels.ts` replaces a code-drawn frame with a texture.

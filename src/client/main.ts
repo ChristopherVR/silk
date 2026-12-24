@@ -2,17 +2,16 @@ import '@fontsource/limelight';
 import '@fontsource/ranchers';
 import './style.css';
 import { HEROES, HERO_IDS } from '../sim/data.ts';
-import { BOSSES } from '../sim/enemies/bosses.ts';
-import { LINES, NAMES, SCENES, sceneAt, talkFor, trackFor } from '../sim/story.ts';
-import { DT, type BossKind, type HeroId } from '../sim/types.ts';
-import { audioState, playEvent, setTrack, startAudio, toggleMute } from './audio.ts';
-import { isVoyage } from '../sim/voyage.ts';
-import { zoneOf } from '../sim/world.ts';
+import { LINES, NAMES, sceneAt, talkFor } from '../sim/story.ts';
+import { DT, type HeroId } from '../sim/types.ts';
+import { audioState, muffle, setAir, setHeat, setTrack, startAudio, toggleMute } from './audio.ts';
+import { Foley, playEvent } from './foley.ts';
 import { Hud } from './hud.ts';
 import { NEUTRAL, endInputTick, joiners, padNav, pads, read, setMenus, startInput, type Device } from './input.ts';
 import { buildTitle, heroPicks, openControls, openSettings, sheet, type TitleChoice } from './menus.ts';
 import { Panels, type PanelKind } from './panels.ts';
 import { Renderer } from './renderer.ts';
+import { Score } from './score.ts';
 import { loadHero, loadStory, mergeStory, resetStory, saveHero, saveStory } from './saves.ts';
 import { Session, type Local, type View } from './session.ts';
 import { onSettings, settings } from './settings.ts';
@@ -97,6 +96,7 @@ function leave(why = ''): void {
   lastView = null;
   owner = null;
   speech.cut('');
+  foley = new Foley();
   renderer.reset();
   hud.show(false);
   history.replaceState(null, '', location.pathname);
@@ -264,20 +264,23 @@ function tick(s: Session): void {
   endInputTick();
 }
 
-/** Which record suits this moment, and how fast to spin it. */
-function score(view: View): void {
-  if (view.scene) return setTrack(SCENES[view.scene.id]!.music);
-  if (view.wipe) return setTrack('');
-  if (view.fight !== 'active') return setTrack(trackFor(isVoyage(view.zone) ? zoneOf(view).theme : view.zone));
-  const boss = view.enemies.find((e) => e.kind === view.arena);
-  setTrack(BOSSES[view.arena as BossKind].mini ? 'mini' : trackFor(view.arena), 1 + ((boss?.phase ?? 1) - 1) * 0.045);
+const score = new Score();
+let foley = new Foley();
+/** Set the sound desk for this moment. */
+function mix(view: View, mine: number[], dt: number): void {
+  const desk = score.read(view, dt);
+  setTrack(desk.track, desk.speed);
+  setHeat(desk.heat);
+  setAir(desk.air);
+  muffle(anyScreen() && !talk);
+  foley.watch(view, mine, dt);
 }
 
 function hear(view: View, s: Session): void {
   for (const e of view.events) {
     renderer.react(e, view);
     hud.react(e, s, view);
-    playEvent(e);
+    playEvent(e, view);
     if (e.e === 'fight') {
       speech.cut(`go${1 + (view.tick % 3)}`);
     } else if (e.e === 'victory') speech.cut('win1');
@@ -301,6 +304,9 @@ function frame(now: number): void {
   const s = session;
   if (!s) {
     setTrack('title');
+    setHeat(0);
+    setAir('title');
+    muffle(false);
     renderer.drawTitle(dt);
     return;
   }
@@ -324,7 +330,7 @@ function frame(now: number): void {
     const { line } = sceneAt(view.scene.id, view.scene.t);
     if (line !== speech.current) speech.cut(line);
   } else if (!frozen) speech.update(dt);
-  score(view);
+  mix(view, s.locals.map((l) => l.pid), frozen ? 0 : dt);
   offerTrims(view);
   panels.update(view);
   renderer.draw(view, s.locals.map((l) => l.pid), s.online, frozen ? 0 : dt);
