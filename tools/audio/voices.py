@@ -66,7 +66,7 @@ CAST = {
     'jack': cast({'am_puck': 0.7, 'af_sky': 0.3}, 1.08, 5, 1.16, 1.6, 'box', 0.22),
     'stitcher': cast({'af_nicole': 0.35, 'bf_emma': 0.65}, 0.9, -2, 0.93, 1.25, 'cavern', 0.13, ['treadle']),
     'mothking': cast({'am_onyx': 0.6, 'bm_george': 0.4}, 0.88, -4, 0.85, 1.2, 'cavern', 0.16, ['dust']),
-    'biglint': cast({'am_santa': 1}, 0.7, 3, 1.2, 1.0, 'hall', 0.14),
+    'biglint': cast({'am_santa': 0.5, 'am_adam': 0.5}, 0.85, 2, 1.12, 1.0, 'hall', 0.1),
     'snapper': cast({'bm_fable': 0.8, 'am_puck': 0.2}, 1.1, 3.5, 1.12, 1.5, 'hall', 0.12),
     'marshal': cast({'bm_daniel': 0.7, 'bm_george': 0.3}, 0.93, -2, 0.94, 1.2, 'hall', 0.14),
     'crackjaw': cast({'am_eric': 0.7, 'am_adam': 0.3}, 1.1, -1, 0.92, 1.3, 'box', 0.18, ['grit']),
