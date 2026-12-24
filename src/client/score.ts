@@ -1,0 +1,80 @@
+import { BOSSES } from '../sim/enemies/bosses.ts';
+import { SCENES, sceneAt } from '../sim/story.ts';
+import type { BossKind } from '../sim/types.ts';
+import type { View } from './session.ts';
+
+/** Songs with a hot layer: <id>.heat.opus, the same length, faded in over the top when things get lively. */
+export const HOT = new Set([
+  'drawer', 'laundry', 'pantry', 'attic', 'machine', 'jar', 'floor', 'globe', 'spice', 'reef', 'jungle', 'moon',
+  'baron', 'mangle', 'kettle', 'jack', 'stitcher', 'mothking', 'tusk', 'cayenne', 'octavo', 'flora', 'lune', 'mini', 'scrap',
+]);
+/** Mini-bosses share two records. Anyone not named here gets `mini`. */
+const MINI: Partial<Record<string, string>> = { marshal: 'scrap', crackjaw: 'scrap', pinch: 'scrap', stag: 'scrap', comet: 'scrap' };
+/** Which record a storybook plate wants. A scene can overrule this with a `music:` cue. */
+const PLATES: Partial<Record<string, string>> = {
+  machine: 'dread', shroud: 'dread', needle: 'dread', letter: 'letter', silver: 'letter', king: 'letter', quiet: 'letter', lamp: 'hope', spool: 'hope', door: 'hope',
+};
+/** What a plate sounds like, on top of the page turning. */
+export const PLATE_SOUNDS: Partial<Record<string, string>> = {
+  machine: 'treadle', shroud: 'stitch', needle: 'treadle', lamp: 'match', spool: 'spool', door: 'door', king: 'creak', key: 'creak', curtain: 'curtain',
+};
+/** How big a room is: seconds of ring, and how much of it you hear. */
+export const ROOMS: Record<string, [seconds: number, wet: number]> = {
+  title: [0.8, 0.12], box: [0.5, 0.12], drawer: [0.6, 0.18], laundry: [0.9, 0.06], pantry: [0.8, 0.2], attic: [1.3, 0.2], machine: [1.9, 0.26], jar: [1.1, 0.34], floor: [2.4, 0.34],
+  globe: [1.8, 0.32], spice: [0.7, 0.06], reef: [1.6, 0.3], jungle: [0.9, 0.16], moon: [2.8, 0.24], house: [1.4, 0.25],
+};
+
+/** The record a cutscene has asked for by name, until the scene ends. */
+export const request = { track: '' };
+
+/** What the sound desk should be doing right now. */
+export interface Desk {
+  track: string;
+  speed: number;
+  /** 0..1: how much of the hot layer is up. */
+  heat: number;
+  air: string;
+}
+
+/** Follows the game and decides which record suits the moment. Knows nothing about playing one. */
+export class Score {
+  private heat = 0;
+  /** Seconds since anything was awake. */
+  private calm = 99;
+
+  read(view: View, dt: number): Desk {
+    if (view.scene) {
+      this.heat = 0;
+      this.calm = 99;
+      const { art } = sceneAt(view.scene.id, view.scene.t).card;
+      return { track: request.track || PLATES[art] || SCENES[view.scene.id]!.music, speed: 1, heat: 0, air: 'house' };
+    }
+    request.track = '';
+    if (view.wipe) return { track: '', speed: 1, heat: 0, air: view.zone };
+    if (view.fight === 'active') return this.boss(view);
+    const standing = view.players.filter((p) => p.state !== 'down' && p.state !== 'dead');
+    const awake = view.enemies.filter((e) => !(e.kind in BOSSES) && e.hp > 0 && e.state !== 'sleep' && e.state !== 'dead'
+      && standing.some((p) => Math.hypot(p.x - e.x, p.y - e.y) < 1000)).length;
+    this.calm = awake ? 0 : this.calm + dt;
+    // Up at once, but not down until the danger has been gone for a bar or two.
+    if (awake) this.heat = Math.max(this.heat, awake > 2 ? 1 : awake > 1 ? 0.85 : 0.65);
+    else if (this.calm > 3.5) this.heat = 0;
+    return { track: view.zone, speed: 1, heat: this.heat, air: view.zone };
+  }
+
+  private boss(view: View): Desk {
+    this.calm = 99;
+    this.heat = 0;
+    const kind = view.arena as BossKind;
+    const def = BOSSES[kind];
+    const boss = view.enemies.find((e) => e.kind === kind);
+    const left = boss ? boss.hp / boss.maxHp : 1;
+    const turns = def.phases.length;
+    // Each phase stands more of the band up. A boss without phases gets there at half health.
+    const heat = turns ? ((boss?.phase ?? 1) - 1) / turns : left < 0.5 ? 1 : 0;
+    return {
+      track: def.mini ? (MINI[kind] ?? 'mini') : kind, air: view.zone, heat: left < 0.15 ? 1 : heat,
+      speed: 1 + ((boss?.phase ?? 1) - 1) * 0.045,
+    };
+  }
+}

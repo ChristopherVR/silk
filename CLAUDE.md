@@ -23,8 +23,9 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 | `src/net` | Message types and validation, and `Room` (one party's game, transport-agnostic). |
 | `src/server` | Room registry, WebSockets, static files. |
 | `src/client` | Input, prediction, rendering, HUD, menus, sound. |
+| `src/client/{audio,score,foley}.ts` | The sound desk; which record suits the moment; and the sounds of what is happening. |
 | `src/client/art` | Everything drawn, as code. |
-| `tools/audio` | Makes the voices and music in `public/audio`. Needs a kit that is not in the repository; see its README. |
+| `tools/audio` | Makes the voices, music, effects and ambience in `public/audio`. Needs a kit that is not in the repository; see its README. |
 
 ## Rules that keep co-op working
 
@@ -39,9 +40,9 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 
 ## Adding things
 
-- **Boss**: an entry in `BOSSES` built from the move kit in `enemies/boss.ts`, an arena in `zone.ts`, a rig in `art/bodies.ts`, `<id>_intro/_phase2/_win/_end` lines in `story.ts`, a song. Poses are shared, so a new move usually needs no new drawing. Pink attacks are always parryable.
-- **Enemy**: `MOBS` in `enemies/mobs.ts`, a drawing in `art/mobs.ts`, places in `zone.ts`.
-- **Zone**: `zone.ts` and a painting in `art/ground.ts`. `test/zones.test.ts` walks it to prove everything can be reached.
+- **Boss**: an entry in `BOSSES` built from the move kit in `enemies/boss.ts`, an arena in `zone.ts`, a rig in `art/bodies.ts`, `<id>_intro/_phase2/_win/_end` lines in `story.ts`, a song with a hot layer (`HOT` in `score.ts`), a `boss_<id>` sound in `tools/audio/effects.py`. Poses are shared, so a new move usually needs no new drawing. Pink attacks are always parryable.
+- **Enemy**: `MOBS` in `enemies/mobs.ts`, a drawing in `art/mobs.ts`, places in `zone.ts`, a `mob_<id>` sound in `tools/audio/effects.py`.
+- **Zone**: `zone.ts` and a painting in `art/ground.ts`, a song with a hot layer, an ambience in `effects.py`, and a room size in `score.ts`. `test/zones.test.ts` walks it to prove everything can be reached.
 - **Words**: `story.ts` only, then re-run `tools/audio/voices.py`. Scenes are timed by the recordings.
 - **Scene**: cards in `SCENES`, plates in `art/cards.ts`.
 - **Hand-drawn art**: `registerCel(key, …)` in `art/cels.ts` replaces a code-drawn frame with a texture.

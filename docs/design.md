@@ -65,6 +65,10 @@ Loose, Snug, Tight and Knotted change health, damage, boss tempo, oil and button
 
 Every line is voiced. Each zone and big boss has its own piece: hot club for the Baron, electro-swing for Mangle, a jump-blues for the mini-bosses. The Silk theme, a leap up and a slow walk home, belongs to the story; it turns up in minor in the Machine's music, and plainly at the end. Boss music speeds up a touch with each phase.
 
+The music follows the fight. Each place and boss is recorded as two layers of the same tune: the band, and the rest of the band. The second fades in when something wakes up, and cools a few seconds after the last of it is gone; a boss brings more of it in with each phase. Losing runs the gramophone down. A menu puts the band in the next room.
+
+Effects are foley, as a studio drummer would have made them, with several takes of each. They warn as well as decorate: every wind-up has a sound that says which way it is coming, and anything pink rings the same bell, so a parry can be heard. Each boss is made of something you can hear, each floor sounds like what it is, and each place has its own air.
+
 ## Left for later
 
 1. Play with other people and tune feel: roll distance, hit pause, boss tempo. Bots judge fairness, not fun.
