@@ -1,0 +1,70 @@
+import '@fontsource/ranchers';
+import '@fontsource/limelight';
+import { drawBoss, BOSS_FRAMES, type BossAnim } from '../src/client/art/boss.ts';
+import { drawCard } from '../src/client/art/cards.ts';
+import { drawGround, groundBox } from '../src/client/art/ground.ts';
+import { HERO_FRAMES, drawHero, type HeroAnim } from '../src/client/art/hero.ts';
+import type { Ctx } from '../src/client/art/ink.ts';
+import { MOB_FRAMES, drawMob, type MobAnim } from '../src/client/art/mobs.ts';
+import { drawProp, drawShot } from '../src/client/art/props.ts';
+import { HEROES, HERO_IDS, WEAPON_IDS } from '../src/sim/data.ts';
+import { BOSSES } from '../src/sim/enemies/bosses.ts';
+import { MOBS } from '../src/sim/enemies/mobs.ts';
+import { SCENES } from '../src/sim/story.ts';
+import type { BossKind, MobKind, ShotKind } from '../src/sim/types.ts';
+import { ZONES, openMask } from '../src/sim/zone.ts';
+
+await document.fonts.load('44px Ranchers');
+const [show, arg] = (new URLSearchParams(location.search).get('show') ?? 'bosses').split(':');
+
+function grid(cells: { name: string; draw: (c: Ctx) => void }[], w: number, h: number, ox: number, oy: number, k: number): void {
+  const cols = Math.floor(1600 / w);
+  const canvas = document.createElement('canvas');
+  canvas.width = 1600;
+  canvas.height = Math.ceil(cells.length / cols) * h;
+  const c = canvas.getContext('2d')!;
+  cells.forEach(({ name, draw }, i) => {
+    c.save();
+    c.translate((i % cols) * w, Math.floor(i / cols) * h);
+    c.strokeStyle = 'rgba(0,0,0,.2)';
+    c.lineWidth = 1;
+    c.strokeRect(0, 0, w, h);
+    c.fillStyle = '#1d1410';
+    c.font = '13px sans-serif';
+    c.fillText(name, 6, 16);
+    c.beginPath();
+    c.rect(0, 0, w, h);
+    c.clip();
+    c.translate(ox, oy);
+    c.scale(k, k);
+    draw(c);
+    c.restore();
+  });
+  document.body.append(canvas);
+}
+
+const bosses = Object.keys(BOSSES) as BossKind[];
+if (show === 'bosses') grid(bosses.flatMap((b) => (['stalk', 'sweep_w', 'cast_a', 'stagger'] as BossAnim[]).map((a, i) => ({ name: `${b} ${a}`, draw: (c: Ctx) => drawBoss(c, b, a, 1, a === 'cast_a' ? BOSSES[b].phases.length + 1 : 1, i === 1) }))), 400, 330, 190, 300, 0.66);
+if (show === 'poses') grid((Object.keys(BOSS_FRAMES) as BossAnim[]).map((a) => ({ name: a, draw: (c) => drawBoss(c, (arg ?? 'baron') as BossKind, a, Math.min(1, BOSS_FRAMES[a] - 1), 2, false) })), 266, 220, 126, 195, 0.44);
+if (show === 'mobs') grid((Object.keys(MOBS) as MobKind[]).flatMap((m) => (Object.keys(MOB_FRAMES) as MobAnim[]).map((a) => ({ name: `${m} ${a}`, draw: (c: Ctx) => drawMob(c, m, a, 1) }))), 228, 210, 100, 185, 1.3);
+if (show === 'heroes') grid(HERO_IDS.flatMap((h, s) => (Object.keys(HERO_FRAMES) as HeroAnim[]).map((a) => ({ name: `${h} ${a}`, draw: (c: Ctx) => drawHero(c, h, s, a, Math.min(2, HERO_FRAMES[a] - 1), false, HEROES[h].start) }))), 200, 190, 85, 165, 1);
+if (show === 'weapons') grid(WEAPON_IDS.map((w, i) => ({ name: w, draw: (c) => drawHero(c, HERO_IDS[i % 4]!, i % 4, 'attack0', 3, false, w) })), 266, 220, 90, 190, 1.1);
+if (show === 'props') {
+  grid(['spool', 'button', 'cushion', 'soap', 'basket', 'tin', 'bottle', 'cup', 'blocks', 'drum', 'gear', 'spring', 'candle', 'lamp', 'unlit', 'grave', 'lever', 'chest', 'crack', 'exit', 'specs', 'iron', 'penny'].flatMap((k) => (['lever', 'chest', 'exit'].includes(k) ? [0, 1] : [0]).map((i) => ({ name: `${k} ${i}`, draw: (c: Ctx) => drawProp(c, k, i) }))), 200, 200, 100, 180, 0.95);
+  grid((['pin', 'needle', 'button', 'bubble', 'lid', 'ball', 'card', 'shot', 'dust', 'spark', 'bomb'] as ShotKind[]).map((k) => ({ name: k, draw: (c) => drawShot(c, k, false, 1) })), 200, 110, 100, 60, 1);
+}
+if (show === 'ground') {
+  const z = ZONES[arg ?? 'box']!;
+  const b = groundBox(z);
+  const k = Math.min(1600 / (b.r - b.l), 1500 / (b.b - b.t));
+  const canvas = document.createElement('canvas');
+  canvas.width = (b.r - b.l) * k;
+  canvas.height = (b.b - b.t) * k;
+  const c = canvas.getContext('2d')!;
+  c.scale(k, k);
+  c.translate(-b.l, -b.t);
+  drawGround(c, z, openMask(z, z.switches.map((s) => s.sets)));
+  document.body.append(canvas);
+}
+if (show === 'cards') grid(Object.entries(SCENES).flatMap(([id, s]) => s.cards.map((card, i) => ({ name: `${id} ${i}`, draw: (c: Ctx) => drawCard(c, card, 0) }))), 400, 225, 0, 0, 0.25);
+document.title = 'ready';

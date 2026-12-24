@@ -1,15 +1,17 @@
+import type { WeaponId } from '../../sim/data.ts';
 import type { HeroId } from '../../sim/types.ts';
+import { drawWeapon } from './weapons.ts';
 import { INK, blob, blobPath, glove, gouache, grin, hose, line, pen, pieEye, round, shoe, type Ctx, type EyeMood, type Pt } from './ink.ts';
 
 /** Outfit colour per party slot: thread, shorts, scarf. */
 export const SLOT_COLORS = ['#d8432f', '#2f9c95', '#e3a72f', '#8562b8'] as const;
 
 export type HeroAnim =
-  | 'idle' | 'run' | 'attack0' | 'attack1' | 'attack2' | 'heavy' | 'dodge' | 'parry' | 'heal' | 'special' | 'thread' | 'hurt' | 'down' | 'dead';
+  | 'idle' | 'run' | 'item' | 'pinned' | 'attack0' | 'attack1' | 'attack2' | 'heavy' | 'dodge' | 'parry' | 'heal' | 'special' | 'thread' | 'hurt' | 'down' | 'dead';
 
 /** Drawings per action. Attack-like ones are split windup / active / recover: see `heroFrame`. */
 export const HERO_FRAMES: Record<HeroAnim, number> = {
-  idle: 8, run: 8, attack0: 6, attack1: 6, attack2: 6, heavy: 7, dodge: 7, parry: 4, heal: 7, special: 6, thread: 4, hurt: 3, down: 6, dead: 1,
+  idle: 8, run: 8, item: 6, pinned: 4, attack0: 6, attack1: 6, attack2: 6, heavy: 7, dodge: 7, parry: 4, heal: 7, special: 6, thread: 4, hurt: 3, down: 6, dead: 1,
 };
 
 interface Pose {
@@ -111,6 +113,14 @@ function poseFor(anim: HeroAnim, i: number): Pose {
     case 'hurt':
       p = { lean: -0.45, y: [-14, -9, 0][i]!, stretch: [1.16, 1.06, 0.84][i]!, left: [-52, -88], right: [52, -84], footL: [-34, -6], footR: [32, -14], weapon: -2, open: true, eye: 'cross', mouth: 'oh' };
       break;
+    case 'item':
+      p = i < 3
+        ? { lean: -0.2, stretch: 0.96, left: [-38, -92], right: [34, -30], eye: 'open', mouth: 'flat' }
+        : { lean: 0.24, left: [58, -64], open: true, right: [30, -34], footR: [28, 0], eye: 'angry', mouth: 'oh' };
+      break;
+    case 'pinned':
+      p = { x: (i % 2) * 6 - 3, lean: i % 2 ? 0.12 : -0.12, stretch: 0.88, left: [-44, -70 - (i % 2) * 14], right: [46, -58 - ((i + 1) % 2) * 14], weapon: null, open: true, eye: 'wide', mouth: 'teeth' };
+      break;
     case 'down':
       p = { stretch: 0.62 + sin(t) * 0.02, left: [-46, -5], right: [48, -4], footL: [-30, 0], footR: [32, 0], nod: 10 + sin(t) * 3, weapon: null, open: true, eye: 'shut', mouth: 'flat' };
       break;
@@ -119,37 +129,6 @@ function poseFor(anim: HeroAnim, i: number): Pose {
       break;
   }
   return { ...REST, ...p };
-}
-
-function drawNeedle(c: Ctx, color: string): void {
-  blobPath(c, [[-16, -3], [-10, -6], [60, -4], [98, 0], [60, 4], [-10, 6], [-16, 3]]);
-  c.fillStyle = '#dfe6e4';
-  c.fill();
-  c.lineWidth = 4;
-  c.strokeStyle = INK;
-  c.stroke();
-  line(c, [[0, -1], [70, -1]], 2, '#ffffff');
-  line(c, [[-13, 0], [-6, 0]], 3.5);
-  line(c, [[-12, 0], [-30, 22], [-46, 6]], 4, color);
-}
-
-function drawMallet(c: Ctx, color: string, r: () => number): void {
-  line(c, [[-22, 0], [62, 0]], 13);
-  line(c, [[-20, 0], [62, 0]], 6.5, '#c58a4a');
-  c.save();
-  c.translate(70, 0);
-  blob(c, round(0, 0, 25, 34, r, 0.01), color, { line: 5 });
-  c.beginPath();
-  c.ellipse(0, 0, 16, 24, 0, 0, Math.PI * 2);
-  c.lineWidth = 2.5;
-  c.stroke();
-  c.fillStyle = INK;
-  for (const [x, y] of [[-5, -8], [5, -8], [-5, 8], [5, 8]] as const) {
-    c.beginPath();
-    c.ellipse(x, y, 2.8, 3.6, 0, 0, Math.PI * 2);
-    c.fill();
-  }
-  c.restore();
 }
 
 function face(c: Ctx, p: Pose, y: number): void {
@@ -215,12 +194,54 @@ function thimbleHead(c: Ctx, p: Pose, color: string, back: boolean, r: () => num
   blob(c, [[-18, 38], [-34, 40 + p.nod], [-48, 50 + p.nod * 2], [-40, 56 + p.nod], [-20, 46]], color, { line: 4, shade: 0 });
 }
 
+/** Zipper-pull head: brass slider, tab for a quiff. */
+function zipHead(c: Ctx, p: Pose, color: string, back: boolean, r: () => number): void {
+  c.save();
+  c.translate(-2, -34);
+  c.rotate(-0.5 - p.nod * 0.06 - p.lean * 0.6);
+  gouache(c, () => { c.beginPath(); c.roundRect(-9, -40, 18, 42, 8); }, color, { line: 5, dx: -3, dy: -3 });
+  c.beginPath();
+  c.ellipse(0, -28, 3.5, 5.5, 0, 0, Math.PI * 2);
+  c.fillStyle = INK;
+  c.fill();
+  c.restore();
+  gouache(c, () => blobPath(c, [[-22, -32], [0, -38], [22, -32], [33, -14], [26, 14], [14, 32], [0, 36], [-14, 32], [-26, 14], [-33, -14]]), '#e0b64c', { line: 5, shade: 0.22 });
+  line(c, [[-22, -20], [-20, 6]], 5, 'rgba(255,255,255,.7)');
+  if (!back) {
+    blob(c, round(10, -2, 21, 19, r, 0.015), '#f9e6c4', { line: 0, shade: 0.08, dx: -3, dy: -3 });
+    face(c, p, -7);
+  }
+  // Teeth run down the chin like a goatee.
+  for (let i = 0; i < 3; i++) line(c, [[-7, 30 + i * 6], [7, 30 + i * 6]], 4, i % 2 ? INK : '#c8ccd0');
+}
+
+/** Patchwork doll: calico face, woollen bunches, one button eye. */
+function patchHead(c: Ctx, p: Pose, color: string, back: boolean, r: () => number): void {
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) hose(c, [s * 24, -18], [s * (46 + i * 3) + p.nod, -4 + i * 11 + p.nod * s], s * -10, 6, color);
+    blob(c, round(s * 28, -18, 7, 7, r), '#fff3cf', { line: 3.5, shade: 0 });
+  }
+  gouache(c, () => blobPath(c, round(0, 0, 33, 32, pen(12), 0.02, 14)), '#e9c9a0', { line: 5 });
+  gouache(c, () => blobPath(c, [[-32, -2], [-30, -26], [0, -38], [30, -26], [33, -4], [14, -18], [-12, -20]]), color, { line: 4.5, dx: -3, dy: -4 });
+  if (back) return;
+  gouache(c, () => { c.beginPath(); c.roundRect(-27, 2, 19, 17, 3); }, '#7fa8b8', { line: 3, shade: 0.1, dx: -2, dy: -2 });
+  for (const [x, y] of [[-27, 7], [-27, 14], [-20, 19], [-12, 19]] as const) line(c, [[x - 3, y], [x + 3, y + 1]], 2.5, '#fff3cf');
+  face(c, p, -2);
+  if (p.eye === 'open' || p.eye === 'angry') {
+    blob(c, round(21, -2, 9.5, 11, r), '#2f7f7a', { line: 3.6, shade: 0.15, dx: -2, dy: -2 });
+    for (const [x, y] of [[18, -5], [24, -5], [18, 2], [24, 2]] as const) blob(c, round(x, y, 1.5, 1.7, r), INK, { line: 0.5, shade: 0 });
+  }
+}
+
+const HEADS: Record<HeroId, typeof bobbinHead> = { bobbin: bobbinHead, thimble: thimbleHead, zip: zipHead, patch: patchHead };
+const SHORTS: Record<HeroId, string> = { bobbin: '', thimble: '#4d6fa8', zip: '#3b4a5a', patch: '#a9604f' };
+
 /** Draw one cel. Origin is the ground between the feet; the figure faces right, about 135 units tall. */
-export function drawHero(c: Ctx, hero: HeroId, slot: number, anim: HeroAnim, i: number, back: boolean): void {
+export function drawHero(c: Ctx, hero: HeroId, slot: number, anim: HeroAnim, i: number, back: boolean, weapon: WeaponId): void {
   const p = poseFor(anim, i);
   const r = pen(i * 31 + anim.length * 7 + slot + 5);
   const color = SLOT_COLORS[slot] ?? SLOT_COLORS[0];
-  const head = hero === 'bobbin' ? bobbinHead : thimbleHead;
+  const head = HEADS[hero];
 
   if (p.curl) {
     c.save();
@@ -255,8 +276,7 @@ export function drawHero(c: Ctx, hero: HeroId, slot: number, anim: HeroAnim, i: 
     c.save();
     c.translate(p.right[0], p.right[1]);
     c.rotate(p.weapon);
-    if (hero === 'bobbin') drawNeedle(c, color);
-    else drawMallet(c, color, r);
+    drawWeapon(c, weapon, color, r);
     c.restore();
   };
 
@@ -286,7 +306,7 @@ export function drawHero(c: Ctx, hero: HeroId, slot: number, anim: HeroAnim, i: 
   c.rotate(p.lean * 0.8);
   const w = 1 / Math.sqrt(p.stretch);
   blob(c, [[-13 * w, -34 * p.stretch], [13 * w, -34 * p.stretch], [23 * w, -4], [16 * w, 9], [-16 * w, 9], [-23 * w, -4]], INK, { line: 4, shade: 0 });
-  gouache(c, () => blobPath(c, [[-21 * w, -12], [21 * w, -12], [23 * w, 2], [15 * w, 11], [-15 * w, 11], [-23 * w, 2]]), hero === 'bobbin' ? color : '#4d6fa8', { line: 4 });
+  gouache(c, () => blobPath(c, [[-21 * w, -12], [21 * w, -12], [23 * w, 2], [15 * w, 11], [-15 * w, 11], [-23 * w, 2]]), SHORTS[hero] || color, { line: 4 });
   if (!back) for (const x of [-6, 8]) blob(c, round(x, -4, 4, 4, r), '#fff3cf', { line: 2, shade: 0 });
   c.restore();
 

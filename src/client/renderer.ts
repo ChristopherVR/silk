@@ -1,24 +1,38 @@
-import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
-import { LINT, PLAYER, swingOf } from '../sim/data.ts';
-import { BARON_MOVES } from '../sim/enemies/baron.ts';
-import { TAU, clamp, lerp } from '../sim/math.ts';
-import type { GameEvent, Player } from '../sim/types.ts';
-import { ZONE, tautThreads } from '../sim/world.ts';
+import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import type { EnemyView } from '../net/protocol.ts';
-import { BARON_FRAMES, drawBaron, type BaronAnim } from './art/baron.ts';
-import { cel, type Cel } from './art/cels.ts';
-import { GROUND, SQUASH, TABLE, drawGround } from './art/ground.ts';
+import { PLAYER, WEAPONS, swingOf } from '../sim/data.ts';
+import { BOSSES } from '../sim/enemies/bosses.ts';
+import { MOBS } from '../sim/enemies/mobs.ts';
+import { TAU, clamp, lerp } from '../sim/math.ts';
+import { sceneAt, type Card } from '../sim/story.ts';
+import type { BossKind, GameEvent, Hazard, MobKind, Player, Rite } from '../sim/types.ts';
+import { arenaOf, struggleNeeded, tautThreads, zoneOf } from '../sim/world.ts';
+import { isStanding } from '../sim/player.ts';
+import { BOSS_FRAMES, LOOPS, drawBoss, type BossAnim } from './art/boss.ts';
+import { RIGS } from './art/bodies.ts';
+import { CARD, drawCard } from './art/cards.ts';
+import { cel, dropCels, type Cel } from './art/cels.ts';
+import { SQUASH, drawGround, groundBox, voidColor } from './art/ground.ts';
 import { HERO_FRAMES, SLOT_COLORS, drawHero, type HeroAnim } from './art/hero.ts';
-import { FX_FRAMES, LINT_FRAMES, drawFx, drawLint, drawPin, drawProp, drawThrownNeedle, type FxKind, type LintAnim } from './art/props.ts';
+import { MOB_FRAMES, drawMob, type MobAnim } from './art/mobs.ts';
+import { FX_FRAMES, drawFx, drawProp, drawShot, type FxKind } from './art/props.ts';
 import { createFilm } from './film.ts';
 import type { View } from './session.ts';
+import { settings } from './settings.ts';
 
 const INK = 0x1d1410;
 const CREAM = 0xfff3d2;
 const PINK = 0xff7fb0;
+const RED = 0xc23a2a;
+const TEAL = 0x2f9c95;
+
+const isBoss = (e: { kind: string }): e is { kind: BossKind } => e.kind in BOSSES;
+const slotColor = (slot: number) => Number(`0x${SLOT_COLORS[slot]!.slice(1)}`);
+/** Which boss has to fall before a zone gets its colour back. */
+const KEEPER: Record<string, string> = { drawer: 'baron', laundry: 'mangle', pantry: 'kettle', attic: 'jack', machine: 'stitcher', floor: 'mothking' };
 
 /** Pick the drawing for a looping action: `hold` is ticks per drawing (5 = "on twos"). */
-const loop = (t: number, hold: number, n: number) => Math.floor(t / hold) % n;
+const loop = (t: number, hold: number, n: number) => Math.floor(Math.max(0, t) / hold) % n;
 /** Pick the drawing for a one-shot spread over `ticks`. */
 const once = (t: number, ticks: number, n: number) => clamp(Math.floor((t / ticks) * n), 0, n - 1);
 
@@ -34,7 +48,8 @@ function heroCel(p: Player, clock: number, back: boolean): Cel {
     case 'attack':
     case 'heavy': {
       const s = swingOf(p);
-      anim = p.state === 'heavy' ? 'heavy' : p.hero === 'bobbin' ? (`attack${p.combo}` as HeroAnim) : p.combo === 0 ? 'attack0' : 'attack1';
+      const type = WEAPONS[p.weapon].type;
+      anim = type === 'sling' ? 'attack2' : p.state === 'heavy' ? 'heavy' : type === 'hook' && p.combo === 0 ? 'attack2' : (['attack0', 'attack1', type === 'needle' ? 'attack2' : 'attack0', 'attack2'] as const)[p.combo % 4]!;
       const wind = anim === 'heavy' ? 4 : 2;
       const hit = anim === 'heavy' ? 1 : 2;
       if (p.t < s.windup) i = once(p.t, s.windup, wind);
@@ -46,45 +61,47 @@ function heroCel(p: Player, clock: number, back: boolean): Cel {
     case 'dodge': anim = 'dodge'; i = once(p.t, PLAYER.dodge.ticks, n('dodge')); break;
     case 'parry': anim = 'parry'; i = once(p.t, PLAYER.parry.ticks, n('parry')); break;
     case 'heal': anim = 'heal'; i = once(p.t, PLAYER.heal.ticks, n('heal')); break;
+    case 'item': anim = 'item'; i = once(p.t, PLAYER.item.ticks, n('item')); break;
     case 'special': anim = 'special'; i = once(p.t, PLAYER.special.ticks, n('special')); break;
     case 'thread': anim = 'thread'; i = loop(clock, 5, n('thread')); break;
     case 'hurt': anim = 'hurt'; i = once(p.t, PLAYER.hurt.ticks, n('hurt')); break;
+    case 'pinned': anim = 'pinned'; i = loop(clock, 4, n('pinned')); break;
     case 'down': anim = 'down'; i = loop(clock, 7, n('down')); break;
     case 'dead': anim = 'dead'; break;
   }
-  return cel(`hero:${p.hero}:${p.slot}:${back ? 'b' : 'f'}:${anim}:${i}`, { l: -170, t: -230, r: 190, b: 60 }, 1.6, (c) =>
-    drawHero(c, p.hero, p.slot, anim, i, back));
+  return cel(`hero:${p.hero}:${p.slot}:${p.weapon}:${back ? 'b' : 'f'}:${anim}:${i}`, { l: -170, t: -230, r: 210, b: 60 }, 1.6, (c) =>
+    drawHero(c, p.hero, p.slot, anim, i, back, p.weapon));
 }
 
-function baronCel(e: EnemyView, clock: number): Cel {
-  let anim: BaronAnim = 'stalk';
+function bossCel(e: EnemyView & { kind: BossKind }, clock: number): Cel {
+  let anim: BossAnim = 'stalk';
   let i = 0;
-  const m = BARON_MOVES[e.move];
+  const def = BOSSES[e.kind];
+  const m = def.moves[e.move];
   switch (e.state) {
     case 'sleep': anim = 'sleep'; i = loop(clock, 9, 8); break;
-    case 'wake': anim = 'wake'; i = once(e.t, 100, 8); break;
-    case 'stalk': anim = 'stalk'; i = loop(clock, 6, 8); break;
-    case 'windup': anim = `${e.move}_w` as BaronAnim; i = once(e.t, m?.windup ?? 30, BARON_FRAMES[anim]); break;
-    case 'active':
-      anim = `${e.move}_a` as BaronAnim;
-      i = e.move === 'roll' || e.move === 'burst' ? loop(e.t, 4, BARON_FRAMES[anim]) : once(e.t, m?.active ?? 10, BARON_FRAMES[anim]);
-      break;
+    case 'wake': anim = 'wake'; i = once(e.t, def.wake * 0.9, 8); break;
+    case 'windup': if (m) { anim = `${m.pose}_w`; i = once(e.t, m.windup * (e.phase > 1 ? 0.86 : 1), BOSS_FRAMES[anim]); } break;
+    case 'active': if (m) { anim = `${m.pose}_a`; i = LOOPS.includes(anim) ? loop(e.t, 4, BOSS_FRAMES[anim]) : once(e.t, m.active, BOSS_FRAMES[anim]); } break;
     case 'recover':
       // Hang on the final attack drawing for a beat before sagging.
-      if (e.t < 12 && e.move !== 'burst') { anim = `${e.move}_a` as BaronAnim; i = e.move === 'roll' ? 0 : BARON_FRAMES[anim] - 1; }
+      if (m && e.t < 12 && !['clench', 'spin', 'cast'].includes(m.pose)) { anim = `${m.pose}_a`; i = m.pose === 'roll' ? 0 : BOSS_FRAMES[anim] - 1; }
       else { anim = 'recover'; i = loop(e.t, 8, 6); }
       break;
     case 'stagger': anim = 'stagger'; i = loop(e.t, 6, 8); break;
     case 'roar': anim = 'roar'; i = e.t < 20 ? 0 : 1 + loop(e.t, 4, 5); break;
     case 'dead': anim = 'dead'; break;
+    default: i = loop(clock, 6, 8);
   }
-  return cel(`baron:${e.phase}:${anim}:${i}`, { l: -330, t: -430, r: 370, b: 60 }, 1.25, (c) => drawBaron(c, anim, i, e.phase));
+  const k = RIGS[e.kind].size;
+  const pink = !!m?.tell?.pink && (e.state === 'windup' || e.state === 'active');
+  return cel(`boss:${e.kind}:${e.phase}:${pink}:${anim}:${i}`, { l: -340 * k, t: -440 * k, r: 380 * k, b: 60 }, 1.2, (c) => drawBoss(c, e.kind, anim, i, e.phase, pink));
 }
 
-function lintCel(e: EnemyView, clock: number): Cel {
-  const anim: LintAnim = ({ sleep: 'sleep', stalk: 'hop', windup: 'windup', active: 'leap', recover: 'recover', stagger: 'stagger' } as Record<string, LintAnim>)[e.state] ?? 'sleep';
-  const i = anim === 'windup' ? once(e.t, LINT.windup, 3) : loop(clock + e.id * 7, 5, LINT_FRAMES[anim]);
-  return cel(`lint:${anim}:${i}`, { l: -60, t: -130, r: 60, b: 20 }, 1.6, (c) => drawLint(c, anim, i));
+function mobCel(e: EnemyView & { kind: MobKind }, clock: number): Cel {
+  const anim: MobAnim = e.state in MOB_FRAMES ? (e.state as MobAnim) : 'sleep';
+  const i = anim === 'windup' ? once(e.t, MOBS[e.kind].windup, 3) : loop(clock + e.id * 7, 5, MOB_FRAMES[anim]);
+  return cel(`mob:${e.kind}:${anim}:${i}`, { l: -90, t: -170, r: 100, b: 24 }, 1.6, (c) => drawMob(c, e.kind, anim, i));
 }
 
 interface Actor {
@@ -117,35 +134,41 @@ interface Smear {
 export class Renderer {
   readonly app = new Application();
   private readonly world = new Container();
+  private readonly table = new Graphics().rect(-12000, -12000, 24000, 24000).fill(0xffffff);
+  private readonly ground = new Sprite();
   private readonly floor = new Graphics();
   private readonly things = new Container();
   private readonly air = new Graphics();
   private readonly sparks = new Container();
+  /** Storybook plates and the iris sit over the world but under the projector. */
+  private readonly plate = new Sprite();
+  private readonly iris = new Graphics();
   private readonly film = createFilm();
   private readonly actors = new Map<string, Actor>();
   private readonly seen = new Set<string>();
-  private readonly cam = { x: ZONE.lamp.x, y: ZONE.lamp.y - 100, zoom: 1, ready: false };
+  private readonly cam = { x: 0, y: 0, zoom: 1, ready: false };
   private fx: Fx[] = [];
   private smears: Smear[] = [];
   private shake = 0;
   private clock = 0;
+  private zone = '';
+  private painted = '';
+  /** 0 = shut, 1 = wide open. */
+  private hole = 0;
+  private card = '';
 
   async init(host: HTMLElement): Promise<void> {
     await this.app.init({
-      resizeTo: window, background: TABLE, preference: 'webgl', antialias: true,
+      resizeTo: window, background: '#17101a', preference: 'webgl', antialias: true,
       autoDensity: true, resolution: Math.min(2, window.devicePixelRatio || 1), autoStart: false,
     });
     host.append(this.app.canvas);
     await Promise.all([document.fonts.load('44px Ranchers'), document.fonts.load('44px Limelight')]);
-    const ground = cel('ground', GROUND, 1.25, (c) => drawGround(c, ZONE));
-    const g = new Sprite(ground.texture);
-    g.position.set(GROUND.l, GROUND.t);
-    g.scale.set(ground.scale);
     this.things.sortableChildren = true;
-    // The film filter only sees what is drawn, so the endless tabletop has to be drawn too.
-    const table = new Graphics().rect(-6000, -6000, 12000, 12000).fill(TABLE);
-    this.world.addChild(table, g, this.floor, this.things, this.air, this.sparks);
-    this.app.stage.addChild(this.world);
+    this.plate.anchor.set(0.5);
+    // The film filter only sees what is drawn, so the endless dark has to be drawn too.
+    this.world.addChild(this.table, this.ground, this.floor, this.things, this.air, this.sparks);
+    this.app.stage.addChild(this.world, this.plate, this.iris);
     this.app.stage.filters = [this.film.filter];
     this.app.stage.filterArea = this.app.screen;
   }
@@ -157,60 +180,79 @@ export class Renderer {
   }
 
   private spark(kind: FxKind, x: number, y: number, scale = 1, hold = 3): void {
+    if (this.fx.length > 140) return;
     const sprite = new Sprite();
     this.sparks.addChild(sprite);
     this.fx.push({ kind, x, y, t: 0, hold, scale, sprite });
   }
+  private burst(kind: FxKind, n: number, x: number, y: number, rx: number, ry: number, scale: number, hold = 4): void {
+    for (let i = 0; i < n; i++) this.spark(kind, x + Math.cos((i / n) * TAU) * rx, y + Math.sin((i / n) * TAU) * ry, scale, hold);
+  }
+  private jolt(n: number, punch = 0): void {
+    this.shake = Math.max(this.shake, n);
+    this.film.uniforms.uPunch = Math.max(this.film.uniforms.uPunch, settings.calm ? 0 : punch);
+  }
 
   react(e: GameEvent, view: View): void {
-    const colorOf = (who: number) => Number(`0x${SLOT_COLORS[view.players.find((p) => p.id === who)?.slot ?? 0]!.slice(1)}`);
+    const colorOf = (who: number) => slotColor(view.players.find((p) => p.id === who)?.slot ?? 0);
     const y = 'y' in e ? e.y * SQUASH : 0;
     const flash = (key: string) => {
       const a = this.actors.get(key);
       if (a) a.flash = 6;
     };
     switch (e.e) {
-      case 'swing': this.smears.push({ ...e, t: 0, color: colorOf(e.who) }); break;
+      case 'swing': if (e.range) this.smears.push({ ...e, t: 0, color: colorOf(e.who) }); break;
       case 'hit': {
-        const big = view.enemies.find((o) => o.id === e.id)?.kind === 'baron';
+        const big = view.enemies.some((o) => o.id === e.id && isBoss(o));
         const spread = big ? 60 : 14;
         this.spark('pow', e.x + (Math.random() - 0.5) * spread, y - (big ? 90 : 30) + (Math.random() - 0.5) * spread, e.big ? 1.25 : 0.7);
         flash(`e${e.id}`);
-        this.shake = Math.max(this.shake, e.big ? 7 : 2.5);
+        this.jolt(e.big ? 7 : 2.5);
         break;
       }
       case 'ouch':
         this.spark('pow', e.x, y - 60, 0.9);
         flash(`p${e.who}`);
-        this.shake = Math.max(this.shake, 9);
-        this.film.uniforms.uPunch = 0.6;
+        this.jolt(9, 0.6);
         break;
       case 'parry':
         this.spark('spark', e.x, y - 80, 1.5, 4);
-        for (let i = 0; i < 5; i++) this.spark('star', e.x + Math.cos(i * 1.26) * 58, y - 80 + Math.sin(i * 1.26) * 44, 0.8, 4);
-        this.shake = Math.max(this.shake, 5);
+        this.burst('star', 5, e.x, y - 80, 58, 44, 0.8);
+        this.jolt(5);
         break;
       case 'evade': this.spark('star', e.x, y - 90, 0.6); break;
       case 'dodge': this.spark('puff', e.x, y - 6, 0.55); break;
-      case 'heal': case 'revived': case 'levelup':
+      case 'heal': case 'revived': case 'levelup': case 'freed':
         for (let i = 0; i < 7; i++) this.spark('star', e.x + Math.cos(i * 0.9) * 44, y - 20 - i * 17, 0.8, 5);
         break;
       case 'poof': this.spark('puff', e.x, y - 30, 1.5, 4); break;
       case 'down': this.spark('puff', e.x, y - 20, 1); break;
       case 'slam':
-        this.shake = 20;
-        this.film.uniforms.uPunch = 1;
-        for (let i = 0; i < 10; i++) this.spark('puff', e.x + Math.cos(i * 0.63) * 135, y + Math.sin(i * 0.63) * 95, 1.1, 4);
+        this.jolt(20, 1);
+        this.burst('puff', 10, e.x, y, 135, 95, 1.1);
         break;
+      case 'boom':
+        this.jolt(8, 0.3);
+        this.spark('pow', e.x, y - 20, 1.5, 4);
+        this.burst('puff', 5, e.x, y, 60, 40, 0.8);
+        break;
+      case 'pop': this.spark('drop', e.x, y - 40, 1); break;
+      case 'snap': case 'reveal': case 'chest':
+        this.jolt(6);
+        this.burst('star', 9, e.x, y - 40, 80, 60, 1.1, 5);
+        break;
+      case 'lever': this.jolt(10); this.burst('puff', 4, e.x, y, 40, 20, 0.7); break;
+      case 'clank': this.spark('spark', e.x, y - 40, 0.6); this.jolt(3); break;
+      case 'pinned': this.jolt(10, 0.6); this.burst('spark', 4, e.x, y - 30, 40, 30, 0.6); break;
       case 'bonk': case 'break':
-        this.shake = Math.max(this.shake, 14);
-        this.film.uniforms.uPunch = 0.8;
+        this.jolt(14, 0.8);
         this.spark('pow', e.x, y - 120, 2.4, 5);
         break;
-      case 'roar': this.shake = 24; this.film.uniforms.uPunch = 1; break;
+      case 'roar': this.jolt(24, 1); break;
       case 'pins': this.spark('puff', e.x, y - 110, 1.1); break;
       case 'snare': this.spark('spark', e.x, y - 40, 1); break;
-      case 'pickup': this.spark('star', e.x, y - 20, 1.2, 5); break;
+      case 'pickup': case 'use': this.spark('star', e.x, y - 40, 1.2, 5); break;
+      case 'victory': this.jolt(24, 1); break;
       default: break;
     }
   }
@@ -233,9 +275,16 @@ export class Renderer {
     a.sprite.tint = 0xffffff;
     return a;
   }
+  private prop(key: string, kind: string, i: number, x: number, y: number, shadow = 60): Actor {
+    if (shadow) this.shadow(x + 6, y + 4, shadow);
+    return this.actor(key, cel(`prop:${kind}:${i}`, { l: -110, t: -210, r: 130, b: 60 }, 1.5, (c) => drawProp(c, kind, i)), x, y);
+  }
 
   private shadow(x: number, y: number, r: number, alpha = 0.3): void {
     this.floor.ellipse(x, y * SQUASH, r, r * 0.42).fill({ color: 0x2a1018, alpha });
+  }
+  private ring(x: number, y: number, r: number): Graphics {
+    return this.floor.ellipse(x, y * SQUASH, r, r * SQUASH);
   }
 
   private slice(x: number, y: number, a: number, range: number, half: number, color: number, alpha: number, rim: number): void {
@@ -250,19 +299,19 @@ export class Renderer {
   private frameCamera(view: View, mine: number[], dt: number): void {
     const own = view.players.filter((p) => mine.includes(p.id) && p.state !== 'dead');
     const focus = own.length ? own : view.players.filter((p) => p.state !== 'dead');
+    const { width, height } = this.app.screen;
     if (focus.length) {
-      const boss = view.fight === 'active' ? view.enemies.find((e) => e.kind === 'baron') : undefined;
-      const pts = [...focus.map((p) => ({ x: p.x, y: p.y * SQUASH })), ...(boss ? [{ x: boss.x, y: boss.y * SQUASH - 80 }] : [])];
+      const boss = view.fight === 'active' ? view.enemies.find((e) => e.kind === view.arena) : undefined;
+      const pts = [...focus.map((p) => ({ x: p.x, y: p.y * SQUASH })), ...(boss ? [{ x: boss.x, y: boss.y * SQUASH - 250 * RIGS[boss.kind as BossKind].size }] : [])];
       const [x0, x1] = [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x))];
       const [y0, y1] = [Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y))];
-      const { width, height } = this.app.screen;
       const near = Math.max(height / 860, width / 2000);
-      const zoom = clamp(Math.min(width / (x1 - x0 + 520), height / (y1 - y0 + 460)), near * 0.55, near);
+      const zoom = clamp(Math.min(width / (x1 - x0 + 520), height / (y1 - y0 + 340)), near * 0.55, near);
       const px = focus.reduce((s, p) => s + p.x, 0) / focus.length;
       const py = focus.reduce((s, p) => s + p.y * SQUASH, 0) / focus.length;
       const pull = boss ? 0.42 : 0;
       const tx = focus.length > 1 ? (x0 + x1) / 2 : lerp(px, boss?.x ?? px, pull);
-      const ty = (focus.length > 1 ? (y0 + y1) / 2 : lerp(py, (boss?.y ?? 0) * SQUASH, pull)) - 45;
+      const ty = (focus.length > 1 ? (y0 + y1) / 2 : lerp(py, (boss?.y ?? 0) * SQUASH - 120, pull)) - 45;
       const k = this.cam.ready ? 1 - Math.exp(-dt * 5) : 1;
       this.cam.x = lerp(this.cam.x, tx, k);
       this.cam.y = lerp(this.cam.y, ty, k);
@@ -270,62 +319,124 @@ export class Renderer {
       this.cam.ready = true;
     }
     this.shake *= Math.exp(-dt * 9);
-    const jolt = () => (Math.random() - 0.5) * this.shake * 1.4;
-    const { width, height } = this.app.screen;
+    const jolt = () => (Math.random() - 0.5) * this.shake * 1.4 * settings.shake;
     this.world.scale.set(this.cam.zoom);
     this.world.position.set(width / 2 - this.cam.x * this.cam.zoom + jolt(), height / 2 - this.cam.y * this.cam.zoom + jolt());
   }
 
+  /** Everything the zone comes with: scenery, lamps, doors, chests, people. */
+  private drawPlace(view: View): void {
+    const z = zoneOf(view);
+    const has = (f: string) => view.flags.includes(f);
+    const tick = this.clock;
+    z.props.forEach((o, i) => this.prop(`prop${i}`, o.kind, o.kind === 'candle' ? loop(tick, 6, 4) : 0, o.x, o.y, o.r + 18));
+    z.lamps.forEach((l) => this.prop(`lamp${l.id}`, has(`lamp:${l.id}`) ? 'lamp' : 'unlit', has(`lamp:${l.id}`) ? loop(tick, 8, 8) : 0, l.x, l.y - 8, 0));
+    z.exits.forEach((e, i) => {
+      const open = !e.needs || e.needs.every(has);
+      const secret = e.to === 'jar' || e.to === 'floor';
+      if (secret && !has(e.to === 'jar' ? 'crack:jar' : 'crack:floor')) return;
+      this.prop(`exit${i}`, 'exit', open ? 1 + loop(tick, 7, 6) : 0, e.x, e.y - 14, 70);
+    });
+    z.chests.forEach((c, i) => {
+      const guarded = c.guard && view.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - c.x, e.y - c.y) < 1100);
+      this.prop(`chest${i}`, 'chest', has(`chest:${c.id}`) ? 1 : guarded ? 2 : 0, c.x, c.y, 54);
+    });
+    z.switches.forEach((s, i) => {
+      if (s.kind === 'lever') this.prop(`lever${i}`, 'lever', has(s.sets) ? 1 : 0, s.x, s.y, 40);
+      else if (!has(s.sets)) this.prop(`crack${i}`, 'crack', 0, s.x, s.y + 30, 0);
+    });
+    z.npcs.forEach((n) => {
+      const a = this.prop(`npc${n.id}`, n.id, loop(tick, 7, 8), n.x, n.y, 52);
+      const near = view.players.reduce((q, p) => (Math.hypot(p.x - n.x, p.y - n.y) < Math.hypot(q.x - n.x, q.y - n.y) ? p : q), view.players[0]!);
+      if (near && Math.abs(near.x - n.x) > 30) a.flip = Math.sign(near.x - n.x);
+    });
+  }
+
   private drawEnemy(e: EnemyView, view: View): void {
-    const big = e.kind === 'baron';
-    const c = big ? baronCel(e, this.clock) : lintCel(e, this.clock);
+    const boss = isBoss(e);
+    if (e.z < 0) {
+      // Travelling under the cloth: only a bulge gives it away.
+      const r = boss ? 92 : 38;
+      const w = Math.sin(this.clock * 0.5) * 4;
+      this.floor.ellipse(e.x, e.y * SQUASH - 8, r + w, (r + w) * 0.6).fill({ color: 0x2a1018, alpha: 0.5 }).stroke({ color: INK, width: 5, alpha: 0.8 });
+      this.floor.ellipse(e.x - r * 0.2, e.y * SQUASH - 16, r * 0.6, r * 0.3).fill({ color: CREAM, alpha: 0.25 });
+      if (boss && e.state === 'active') this.ring(e.tx, e.ty, 140).fill({ color: RED, alpha: 0.22 }).stroke({ color: INK, width: 5, alpha: 0.7 });
+      return;
+    }
+    const c = boss ? bossCel(e as EnemyView & { kind: BossKind }, this.clock) : mobCel(e as EnemyView & { kind: MobKind }, this.clock);
     const a = this.actor(`e${e.id}`, c, e.x, e.y, e.z);
-    // Turning mid-swing would mirror the needle, so only flip between attacks.
+    // Turning mid-swing would mirror the weapon, so only flip between attacks.
     if (Math.abs(e.dx) > 0.12 && e.state !== 'active' && e.state !== 'recover') a.flip = Math.sign(e.dx);
     const punch = a.flash > 0 ? 1.05 : 1;
     a.sprite.scale.set(c.scale * a.flip * punch, c.scale / punch);
     if (a.flash > 0) a.sprite.tint = 0xffb59a;
     if (e.bound > 0) a.sprite.tint = 0xd9e6ff;
-    this.shadow(e.x, e.y, (big ? 116 : 30) * (1 - e.z / 700), big && e.z > 0 ? 0.5 : 0.3);
-    if (!big) return;
+    this.shadow(e.x, e.y, (boss ? 116 * RIGS[e.kind as BossKind].size : 30) * (1 - e.z / 700), boss && e.z > 0 ? 0.5 : 0.3);
+    if (!boss) {
+      if (e.state === 'windup' && e.kind === 'soldier') this.slice(e.x, e.y, Math.atan2(e.dy, e.dx), 420, 0.03, RED, 0.25, 0.2);
+      if (e.state === 'windup' && e.kind === 'popper') this.ring(e.x, e.y, 105).fill({ color: RED, alpha: 0.2 }).stroke({ color: INK, width: 4, alpha: 0.6 });
+      if (e.hp < e.maxHp && e.hp > 0) {
+        this.air.roundRect(e.x - 30, e.y * SQUASH - 118, 60, 9, 4).fill(INK);
+        this.air.roundRect(e.x - 28, e.y * SQUASH - 116, 56 * (e.hp / e.maxHp), 5, 2).fill(0xd8432f);
+      }
+      return;
+    }
     // Never lose track of yourself behind the big fellow.
     const hiding = view.players.some((p) => p.state !== 'dead' && p.y < e.y && e.y - p.y < 260 && Math.abs(p.x - e.x) < 120);
     if (hiding && e.state !== 'dead') a.sprite.alpha = 0.6;
-    const m = BARON_MOVES[e.move];
-    if (e.state === 'windup' && m?.tell) {
+    const m = BOSSES[e.kind as BossKind].moves[e.move];
+    if (!m) return;
+    const face = Math.atan2(e.dy, e.dx);
+    if (e.state === 'windup' && m.tell) {
       const k = clamp(e.t / m.windup, 0, 1);
-      this.slice(e.x, e.y, Math.atan2(e.dy, e.dx), m.tell.range, m.tell.half, m.tell.pink ? PINK : 0xc23a2a, 0.1 + k * 0.26, 0.25 + k * 0.5);
+      this.slice(e.x, e.y, face, m.tell.range, m.tell.half, m.tell.pink ? PINK : RED, 0.1 + k * 0.26, 0.25 + k * 0.5);
     }
-    if (e.state === 'active' && m?.tell && e.move !== 'roll' && e.t < 10) {
-      this.slice(e.x, e.y, Math.atan2(e.dy, e.dx), m.tell.range, m.tell.half, CREAM, 0.7 - e.t * 0.06, 0.8);
+    if (e.state === 'active' && m.tell) {
+      if (m.pose === 'spit') {
+        // A hose: keep the cone lit for as long as it burns.
+        this.slice(e.x, e.y, face, m.tell.range, m.tell.half, 0xfbf3e0, 0.75, 0.5);
+        if (loop(this.clock, 3, 2)) this.spark('puff', e.x + Math.cos(face) * m.tell.range * Math.random(), (e.y + Math.sin(face) * m.tell.range * Math.random()) * SQUASH - 20, 1.1);
+      } else if (m.pose !== 'roll' && m.pose !== 'grab' && e.t < 10) this.slice(e.x, e.y, face, m.tell.range, m.tell.half, CREAM, 0.7 - e.t * 0.06, 0.8);
     }
-    if (e.state === 'active' && e.move === 'slam' && e.z > 0) {
-      this.floor.ellipse(e.tx, e.ty * SQUASH, 165, 165 * SQUASH).fill({ color: 0xc23a2a, alpha: 0.2 }).stroke({ color: INK, width: 5, alpha: 0.7 });
-    }
+    if (e.state === 'active' && m.pose === 'spin') this.ring(e.x, e.y, e.radius + 42).stroke({ color: CREAM, width: 10, alpha: 0.5 });
+    if (e.state === 'active' && m.pose === 'leap' && e.z > 0) this.ring(e.tx, e.ty, 165).fill({ color: RED, alpha: 0.2 }).stroke({ color: INK, width: 5, alpha: 0.7 });
   }
 
-  private drawPlayer(p: Player, mine: boolean, online: boolean): void {
+  private drawPlayer(p: Player, mine: boolean, online: boolean, view: View): void {
     const old = this.actors.get(`p${p.id}`);
     const back = p.dy < (old?.back ? -0.4 : -0.6);
     const a = this.actor(`p${p.id}`, heroCel(p, this.clock, back), p.x, p.y);
     a.back = back;
     if (Math.abs(p.dx) > 0.15) a.flip = Math.sign(p.dx);
-    const color = Number(`0x${SLOT_COLORS[p.slot]!.slice(1)}`);
+    const color = slotColor(p.slot);
     if (a.flash > 0) a.sprite.tint = 0xff8f7a;
     else if (p.iframes > 0 && p.state !== 'dodge' && Math.floor(this.clock / 4) % 2) a.sprite.alpha = 0.45;
+    else if (p.starch > 0) a.sprite.tint = 0xeaf2ff;
     if (p.state === 'dead') a.sprite.alpha = 0.5;
     this.shadow(p.x, p.y, 28);
-    this.floor.ellipse(p.x, p.y * SQUASH, 34, 34 * SQUASH).stroke({ color, width: 4, alpha: mine ? 0.95 : 0.5 });
-    if (mine && p.state !== 'dead' && p.state !== 'down') {
+    this.ring(p.x, p.y, 34).stroke({ color, width: 4, alpha: mine ? 0.95 : 0.5 });
+    if (p.sugar > 0 && loop(this.clock, 9, 5) === 0 && p.moving) this.spark('star', p.x, p.y * SQUASH - 10, 0.4);
+    if (mine && isStanding(p) && p.state !== 'pinned') {
       const [nx, ny] = [-p.dy, p.dx];
       const at = (f: number, s: number) => [p.x + p.dx * f + nx * s, (p.y + p.dy * f + ny * s) * SQUASH] as const;
       this.floor.poly([...at(62, 0), ...at(44, 11), ...at(44, -11)]).fill(color).stroke({ color: INK, width: 3 });
     }
+    const dial = (k: number, fill: number) => {
+      const y = p.y * SQUASH - 130;
+      this.air.circle(p.x, y, 25).fill({ color: CREAM, alpha: 0.95 }).stroke({ color: INK, width: 4 });
+      this.air.moveTo(p.x, y).arc(p.x, y, 20, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(k, 0.001, 1)).lineTo(p.x, y).fill(fill);
+    };
     if (p.state === 'down') {
       const k = p.revive / PLAYER.revive.ticks;
-      const y = p.y * SQUASH - 110;
-      this.air.circle(p.x, y, 25).fill({ color: CREAM, alpha: 0.95 }).stroke({ color: INK, width: 4 });
-      this.air.moveTo(p.x, y).arc(p.x, y, 20, -Math.PI / 2, -Math.PI / 2 + TAU * (k || p.bleed / PLAYER.bleed)).lineTo(p.x, y).fill(k > 0 ? 0x4f8a45 : 0xc23a2a);
+      dial(k || p.bleed / PLAYER.bleed, k > 0 ? 0x4f8a45 : RED);
+    }
+    if (p.state === 'pinned') {
+      dial(p.struggle / struggleNeeded(view.players.filter(isStanding).length), 0x4f8a45);
+      const y = p.y * SQUASH;
+      for (const [x0, y0, x1, y1] of [[-42, -52, 42, 6], [42, -52, -42, 6], [-46, -22, 46, -26]] as const) {
+        this.air.moveTo(p.x + x0, y + y0).lineTo(p.x + x1, y + y1).stroke({ color: INK, width: 8, cap: 'round' });
+        this.air.moveTo(p.x + x0, y + y0).lineTo(p.x + x1, y + y1).stroke({ color: CREAM, width: 3.5, cap: 'round' });
+      }
     }
     if (online || !mine) {
       if (!a.label) {
@@ -334,7 +445,7 @@ export class Renderer {
         this.sparks.addChild(a.label);
       }
       a.label.text = p.name;
-      a.label.position.set(p.x, p.y * SQUASH - 150);
+      a.label.position.set(p.x, p.y * SQUASH - 160);
     }
   }
 
@@ -346,9 +457,9 @@ export class Renderer {
         const a = standing[i]!;
         const b = standing[j]!;
         const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (d > PLAYER.thread.range) continue;
-        const [ay, by] = [a.y * SQUASH - 48, b.y * SQUASH - 48];
         const tight = taut.has(`${a.id}-${b.id}`);
+        if (d > PLAYER.thread.range && !tight) continue;
+        const [ay, by] = [a.y * SQUASH - 48, b.y * SQUASH - 48];
         // Slack thread droops; pull it and it sings.
         const sag = tight ? Math.sin(this.clock * 1.9) * 5 : 46 * (1 - d / PLAYER.thread.range) + 8;
         const mid = [(a.x + b.x) / 2, (ay + by) / 2 + sag * (tight ? 1 : 2)] as const;
@@ -359,17 +470,124 @@ export class Renderer {
     }
   }
 
+  /** Pins and thread close the arena while a fight is on. */
   private drawGate(view: View): void {
-    if (view.fight !== 'active') return;
-    // Criss-crossed thread closes the way out.
-    const y = (ZONE.arena.y + ZONE.arena.r - 6) * SQUASH;
-    for (let i = 0; i < 9; i++) {
-      const w = Math.sin(this.clock * 0.09 + i) * 7;
-      for (const [x0, x1] of [[-130 + i * 32, -110 + ((i * 5) % 9) * 28], [-126 + ((i * 7) % 9) * 32, -130 + i * 32]] as const) {
-        this.air.moveTo(x0, y + 26).quadraticCurveTo((x0 + x1) / 2 + w, y - 60, x1, y - 128).stroke({ color: INK, width: 7 });
-        this.air.moveTo(x0, y + 26).quadraticCurveTo((x0 + x1) / 2 + w, y - 60, x1, y - 128).stroke({ color: i % 3 ? CREAM : 0xc23a2a, width: 3 });
+    const a = view.fight === 'active' ? arenaOf(view) : null;
+    if (!a) return;
+    const n = Math.round(a.r / 17);
+    const at = (i: number, up: number): [number, number] => {
+      const q = (i / n) * TAU;
+      return [a.x + Math.cos(q) * (a.r + 14), (a.y + Math.sin(q) * (a.r + 14)) * SQUASH - up];
+    };
+    for (const [up, color] of [[24, CREAM], [44, 0xd8432f]] as const) {
+      for (const [width, c] of [[7, INK], [3, color]] as const) {
+        for (let i = 0; i < n; i++) {
+          const [x0, y0] = at(i, up);
+          const [x1, y1] = at(i + 1, up);
+          const w = Math.sin(this.clock * 0.09 + i * 1.7) * 6 + 5;
+          this.air.moveTo(x0, y0).quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + w, x1, y1).stroke({ color: c, width });
+        }
       }
     }
+    for (let i = 0; i < n; i++) {
+      const [x, y] = at(i, 0);
+      this.air.moveTo(x, y).lineTo(x, y - 58).stroke({ color: INK, width: 9, cap: 'round' });
+      this.air.moveTo(x, y).lineTo(x, y - 58).stroke({ color: 0xdfe6e4, width: 4, cap: 'round' });
+      this.air.circle(x, y - 62, 9).fill(i % 2 ? 0xf2c230 : TEAL).stroke({ color: INK, width: 4 });
+    }
+  }
+
+  private drawHazard(h: Hazard): void {
+    const line = h.x !== h.x2 || h.y !== h.y2;
+    const band = (w: number, color: number, alpha: number) =>
+      this.floor.moveTo(h.x, h.y * SQUASH).lineTo(h.x2, h.y2 * SQUASH).stroke({ color, width: w, alpha, cap: 'round' });
+    if (h.delay > 0) {
+      const k = 1 - h.delay / Math.max(1, h.warn);
+      if (line) {
+        band(h.r * 2 * 0.86, RED, 0.12 + k * 0.24);
+        // Dashes race along the seam as it is about to be sewn.
+        const l = Math.hypot(h.x2 - h.x, h.y2 - h.y);
+        for (let d = 0; d < l; d += 70) {
+          const [a, b] = [d / l, Math.min(1, (d + 38) / l)];
+          if (d / l > k * 1.15) break;
+          this.floor.moveTo(lerp(h.x, h.x2, a), lerp(h.y, h.y2, a) * SQUASH).lineTo(lerp(h.x, h.x2, b), lerp(h.y, h.y2, b) * SQUASH).stroke({ color: CREAM, width: 9, cap: 'round' });
+        }
+        return;
+      }
+      this.ring(h.x, h.y, h.r).fill({ color: h.kind === 'puddle' ? 0x4f8fa8 : RED, alpha: 0.12 + k * 0.2 }).stroke({ color: INK, width: 5, alpha: 0.4 + k * 0.4 });
+      this.ring(h.x, h.y, h.r * k).stroke({ color: CREAM, width: 5, alpha: 0.9 });
+      return;
+    }
+    const fade = clamp(h.life / 30, 0, 1);
+    switch (h.kind) {
+      case 'seam':
+        band(h.r * 2, INK, 0.9);
+        band(h.r * 1.6, CREAM, 0.95);
+        break;
+      case 'blast': this.ring(h.x, h.y, h.r).fill({ color: CREAM, alpha: 0.85 }).stroke({ color: INK, width: 7 }); break;
+      case 'puddle':
+        this.ring(h.x, h.y, h.r).fill({ color: 0x4f9ab8, alpha: 0.6 * fade }).stroke({ color: INK, width: 5, alpha: 0.7 * fade });
+        this.ring(h.x - h.r * 0.2, h.y - h.r * 0.2, h.r * (0.3 + (this.clock % 50) / 110)).stroke({ color: 0xffffff, width: 4, alpha: 0.5 * fade });
+        break;
+      case 'mend':
+        this.ring(h.x, h.y, h.r).fill({ color: 0x7fc48a, alpha: 0.4 * fade }).stroke({ color: CREAM, width: 7, alpha: fade });
+        for (let i = -1; i < 2; i++) this.floor.moveTo(h.x + i * 60 - 16, h.y * SQUASH).lineTo(h.x + i * 60 + 16, h.y * SQUASH).moveTo(h.x + i * 60, h.y * SQUASH - 13).lineTo(h.x + i * 60, h.y * SQUASH + 13).stroke({ color: CREAM, width: 7, alpha: fade });
+        break;
+      default: {
+        this.ring(h.x, h.y, h.r).fill({ color: 0x3a1a14, alpha: 0.55 * fade }).stroke({ color: 0xe8602c, width: 5, alpha: 0.7 * fade });
+        const n = h.r > 70 ? 4 : 3;
+        for (let k = 0; k < n; k++) {
+          const i = loop(this.clock + k * 7 + h.id * 3, 5, 3);
+          const q = (k / n) * TAU + h.id;
+          const c = cel(`fx:flame:${i}`, { l: -80, t: -80, r: 80, b: 80 }, 1.5, (g) => drawFx(g, 'flame', i));
+          this.actor(`h${h.id}.${k}`, c, h.x + Math.cos(q) * h.r * 0.45, h.y + Math.sin(q) * h.r * 0.45).sprite.alpha = fade;
+        }
+      }
+    }
+  }
+
+  private drawRite(r: Rite, view: View): void {
+    const k = clamp(r.t / r.life, 0, 1);
+    const beat = 1 + Math.sin(this.clock * 0.3) * 0.04;
+    if (r.kind === 'soak') {
+      const c = r.pts[0]!;
+      const inside = view.players.filter((p) => isStanding(p) && Math.hypot(p.x - c.x, p.y - c.y) < r.r).length;
+      const good = inside > 1 || view.players.length === 1;
+      this.ring(c.x, c.y, r.r).fill({ color: good ? 0x4f9a4a : 0xe8602c, alpha: 0.3 }).stroke({ color: INK, width: 9 }).stroke({ color: CREAM, width: 4 });
+      this.ring(c.x, c.y, r.r * (1 - k)).stroke({ color: CREAM, width: 6 });
+      for (let i = 0; i < 4; i++) {
+        // Arrows pointing in: come here.
+        const q = (i / 4) * TAU + 0.78;
+        const d = r.r + 46 - ((this.clock * 0.8) % 22);
+        const at = (f: number, s: number) => [c.x + Math.cos(q) * f - Math.sin(q) * s, (c.y + Math.sin(q) * f + Math.cos(q) * s) * SQUASH] as const;
+        this.floor.poly([...at(d - 26, 0), ...at(d, 22), ...at(d, -22)]).fill(CREAM).stroke({ color: INK, width: 4 });
+      }
+      return;
+    }
+    if (r.kind === 'pads') {
+      r.pts.forEach((c, i) => {
+        const on = r.who.includes(i);
+        this.ring(c.x, c.y, r.r * beat).fill({ color: on ? 0x4f9a4a : 0xf2c230, alpha: 0.55 }).stroke({ color: INK, width: 9 });
+        this.ring(c.x, c.y, r.r * 0.7).stroke({ color: CREAM, width: 5 });
+        const y = c.y * SQUASH - 120;
+        this.air.circle(c.x, y, 27).fill(CREAM).stroke({ color: INK, width: 5 });
+        this.air.moveTo(c.x, y).arc(c.x, y, 21, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)).lineTo(c.x, y).fill(k > 0.7 ? RED : 0xf2a52c);
+        this.air.poly([c.x - 13, y + 34, c.x + 13, y + 34, c.x, y + 52]).fill(CREAM).stroke({ color: INK, width: 4 });
+      });
+      return;
+    }
+    const a = view.players.find((p) => p.id === r.who[0]);
+    const b = view.players.find((p) => p.id === r.who[1]) ?? r.pts[0];
+    if (!a || !b) return;
+    const d = Math.hypot(a.x - b.x, a.y - b.y) / r.r;
+    const [ay, by] = [a.y * SQUASH - 44, b.y * SQUASH - (r.who.length > 1 ? 44 : 4)];
+    const sag = 60 * (1 - d) + Math.sin(this.clock * 1.4) * 4;
+    for (const [width, color] of [[17, INK], [10, d > 0.75 ? 0xffffff : 0xd8432f]] as const) {
+      this.air.moveTo(a.x, ay).quadraticCurveTo((a.x + b.x) / 2, (ay + by) / 2 + sag, b.x, by).stroke({ color, width: width * (1.25 - d * 0.5), cap: 'round' });
+    }
+    if (r.pts[0]) this.floor.circle(r.pts[0].x, r.pts[0].y * SQUASH, 16).fill(0xd8432f).stroke({ color: INK, width: 5 });
+    this.air.circle((a.x + b.x) / 2, (ay + by) / 2 + sag - 36, 22).fill(CREAM).stroke({ color: INK, width: 4 });
+    this.air.moveTo((a.x + b.x) / 2, (ay + by) / 2 + sag - 36).arc((a.x + b.x) / 2, (ay + by) / 2 + sag - 36, 17, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)).lineTo((a.x + b.x) / 2, (ay + by) / 2 + sag - 36).fill(RED);
   }
 
   private drawSmears(dt: number): void {
@@ -396,46 +614,128 @@ export class Renderer {
     });
   }
 
+  private drawWind(view: View): void {
+    const f = Math.hypot(view.wind.x, view.wind.y);
+    const a = arenaOf(view);
+    if (f < 5 || !a) return;
+    const [ux, uy] = [view.wind.x / f, view.wind.y / f];
+    for (let i = 0; i < 22; i++) {
+      const along = (((this.clock * 11 + i * 211) % (a.r * 2.2)) - a.r * 1.1);
+      const side = (((i * 137) % 100) / 100 - 0.5) * a.r * 1.8;
+      const [x, y] = [a.x + ux * along - uy * side, (a.y + uy * along + ux * side) * SQUASH - 60];
+      this.air.moveTo(x, y).lineTo(x + ux * 90, y + uy * 90 * SQUASH).stroke({ color: CREAM, width: 5, alpha: 0.55, cap: 'round' });
+    }
+  }
+
+  /** Repaint the floor when the zone or its doors change, and forget the old place entirely. */
+  private paintGround(view: View): void {
+    const key = `ground:${view.zone}:${view.open}`;
+    if (key === this.painted) return;
+    const z = zoneOf(view);
+    if (view.zone !== this.zone) {
+      this.clearActors();
+      dropCels('ground:', 'boss:', 'mob:');
+      this.zone = view.zone;
+      this.cam.ready = false;
+      this.hole = 0;
+    }
+    const b = groundBox(z);
+    const c = cel(key, b, 1, (g) => drawGround(g, z, view.open));
+    this.ground.texture = c.texture;
+    this.ground.scale.set(c.scale);
+    this.ground.position.set(b.l, b.t);
+    this.table.tint = voidColor(z);
+    if (this.painted.startsWith(`ground:${view.zone}:`)) dropCels(this.painted);
+    this.painted = key;
+  }
+
+  /** Hang a storybook plate. `drift` 0..1 pans it slowly. */
+  private hang(key: string, card: Card, drift: number): void {
+    if (key !== this.card) {
+      // Each plate is four big paintings: keep one plate at a time.
+      this.plate.texture = Texture.EMPTY;
+      dropCels('card:');
+      this.card = key;
+    }
+    const i = settings.calm ? 0 : loop(this.clock, 9, 4);
+    const { width, height } = this.app.screen;
+    this.plate.visible = true;
+    this.plate.texture = cel(`${key}:${i}`, { l: 0, t: 0, r: CARD.w, b: CARD.h }, 1, (c) => drawCard(c, card, i)).texture;
+    this.plate.scale.set(Math.max(width / CARD.w, height / CARD.h) * (1.03 + drift * 0.08));
+    this.plate.position.set(width / 2 + (drift - 0.5) * width * 0.02, height / 2);
+  }
+  private unhang(): void {
+    this.plate.visible = false;
+    if (!this.card) return;
+    this.plate.texture = Texture.EMPTY;
+    dropCels('card:');
+    this.card = '';
+    this.hole = 0;
+  }
+
+  /** The picture behind the menu. */
+  drawTitle(dt: number): void {
+    this.clock += dt * 60;
+    this.world.visible = false;
+    this.iris.clear();
+    this.hang('card:title', { art: 'house', lines: [] }, settings.calm ? 0 : 0.5 + Math.sin(this.clock / 700) * 0.5);
+    this.film.uniforms.uFade = this.film.uniforms.uDull = 0;
+    this.project(dt);
+  }
+
+  private drawScene(view: View): void {
+    const s = view.scene;
+    if (!s) return this.unhang();
+    const at = sceneAt(s.id, s.t);
+    const k = clamp(at.t / at.ticks, 0, 1);
+    this.hang(`card:${s.id}:${at.index}`, at.card, settings.calm ? 0 : at.index % 2 ? 1 - k : k);
+    // The iris closes on the last beat of each card and opens on the next.
+    this.hole = Math.min(1, at.t / 30, Math.max(0, (at.ticks - at.t) / 26));
+  }
+
+  private drawIris(view: View, mine: number[], dt: number): void {
+    this.iris.clear();
+    if (!view.scene) this.hole = Math.min(1, this.hole + dt * 1.6);
+    if (this.hole >= 1) return;
+    const { width, height } = this.app.screen;
+    const me = view.scene ? undefined : view.players.find((p) => mine.includes(p.id));
+    const at = me ? this.toScreen(me.x, me.y) : { x: width / 2, y: height / 2 };
+    const wide = Math.hypot(width, height);
+    const r = Math.max(0.5, this.hole ** 1.6 * wide);
+    this.iris.circle(at.x, at.y, r + wide).stroke({ color: 0x0d080b, width: wide * 2 });
+  }
+
   draw(view: View, mine: number[], online: boolean, dt: number): void {
     this.clock += dt * 60;
     this.seen.clear();
     this.floor.clear();
     this.air.clear();
-    this.frameCamera(view, mine, dt);
-
-    ZONE.props.forEach((o, i) => {
-      this.actor(`prop${i}`, cel(`prop:${o.kind}`, { l: -90, t: -170, r: 90, b: 50 }, 1.5, (c) => drawProp(c, o.kind, 0)), o.x, o.y);
-      this.shadow(o.x + 8, o.y + 6, o.r + 18);
-    });
-    const li = loop(this.clock, 8, 8);
-    this.actor('lamp', cel(`lamp:${li}`, { l: -90, t: -190, r: 110, b: 40 }, 1.5, (c) => drawProp(c, 'lamp', li)), ZONE.lamp.x, ZONE.lamp.y - 8);
-
-    for (const r of view.rings) {
-      if (r.delay > 0) continue;
-      const fade = clamp(1.4 - r.r / r.max, 0.2, 1);
-      for (const [w, color] of [[30, INK], [20, CREAM], [8, 0xd9703a]] as const) {
-        this.floor.ellipse(r.x, r.y * SQUASH, r.r, r.r * SQUASH).stroke({ color, width: w, alpha: fade });
+    this.world.visible = !view.scene;
+    if (!view.scene) {
+      this.paintGround(view);
+      this.frameCamera(view, mine, dt);
+      this.drawPlace(view);
+      for (const h of view.hazards) this.drawHazard(h);
+      for (const r of view.rites) this.drawRite(r, view);
+      for (const r of view.rings) {
+        if (r.delay > 0) continue;
+        const fade = clamp(1.4 - r.r / r.max, 0.2, 1);
+        for (const [w, color] of [[30, INK], [20, CREAM], [8, 0xd9703a]] as const) this.ring(r.x, r.y, r.r).stroke({ color, width: w, alpha: fade });
       }
+      for (const g of view.graves) this.prop(`g${g.id}`, 'grave', loop(this.clock, 7, 6), g.x, g.y, 30);
+      for (const e of view.enemies) this.drawEnemy(e, view);
+      for (const p of view.players) this.drawPlayer(p, mine.includes(p.id), online, view);
+      for (const b of view.projectiles) {
+        const i = loop(this.clock, 4, 4);
+        const a = this.actor(`b${b.id}`, cel(`shot:${b.kind}:${b.pink}:${i}`, { l: -160, t: -50, r: 120, b: 50 }, 1.5, (g) => drawShot(g, b.kind, b.pink, i)), b.x, b.y, 44);
+        a.sprite.rotation = Math.atan2(b.vy * SQUASH, b.vx);
+        this.shadow(b.x, b.y, b.r + 2, 0.35);
+      }
+      this.drawThreads(view);
+      this.drawGate(view);
+      this.drawWind(view);
+      this.drawSmears(dt);
     }
-    for (const g of view.graves) {
-      const i = loop(this.clock, 7, 6);
-      this.actor(`g${g.id}`, cel(`grave:${i}`, { l: -40, t: -50, r: 40, b: 20 }, 1.5, (c) => drawProp(c, 'grave', i)), g.x, g.y);
-      this.shadow(g.x, g.y, 30);
-    }
-    for (const e of view.enemies) this.drawEnemy(e, view);
-    for (const p of view.players) this.drawPlayer(p, mine.includes(p.id), online);
-    for (const b of view.projectiles) {
-      const i = loop(this.clock, 4, 4);
-      const c = b.kind === 'pin'
-        ? cel(`pin:${b.pink}:${i}`, { l: -50, t: -30, r: 40, b: 30 }, 1.6, (g) => drawPin(g, b.pink, i))
-        : cel(`needle:${i % 2}`, { l: -160, t: -30, r: 120, b: 30 }, 1.6, (g) => drawThrownNeedle(g, i % 2));
-      const a = this.actor(`b${b.id}`, c, b.x, b.y, 44);
-      a.sprite.rotation = Math.atan2(b.vy * SQUASH, b.vx);
-      this.shadow(b.x, b.y, 15, 0.35);
-    }
-    this.drawThreads(view);
-    this.drawGate(view);
-    this.drawSmears(dt);
 
     this.fx = this.fx.filter((f) => {
       f.t += dt * 60;
@@ -459,15 +759,24 @@ export class Renderer {
       a.label?.destroy();
       this.actors.delete(key);
     }
+    this.drawScene(view);
+    this.drawIris(view, mine, dt);
     const u = this.film.uniforms;
-    u.uFrame = Math.floor(this.clock / 2.5) % 100000;
-    u.uPunch *= Math.exp(-dt * 8);
     u.uFade = lerp(u.uFade, view.wipe > 0 ? 0.85 : 0, 1 - Math.exp(-dt * 3));
+    const keeper = KEEPER[view.zone];
+    u.uDull = lerp(u.uDull, !view.scene && keeper && !view.flags.includes(`boss:${keeper}`) ? 1 : 0, 1 - Math.exp(-dt * 1.2));
+    this.project(dt);
+  }
+
+  private project(dt: number): void {
+    const u = this.film.uniforms;
+    u.uFrame = Math.floor(this.clock / (settings.calm ? 8 : 2.5)) % 100000;
+    u.uGrain = settings.grain ? 1 : 0;
+    u.uPunch *= Math.exp(-dt * 8);
     this.app.renderer.render(this.app.stage);
   }
 
-  /** Forget the last game. */
-  reset(): void {
+  private clearActors(): void {
     for (const a of this.actors.values()) {
       a.sprite.destroy();
       a.label?.destroy();
@@ -476,7 +785,17 @@ export class Renderer {
     for (const f of this.fx) f.sprite.destroy();
     this.fx = [];
     this.smears = [];
+  }
+
+  /** Forget the last game. */
+  reset(): void {
+    this.clearActors();
+    this.world.visible = false;
+    this.unhang();
+    this.iris.clear();
+    this.ground.texture = Texture.EMPTY;
+    this.zone = this.painted = '';
     this.cam.ready = false;
+    dropCels('ground:', 'boss:', 'mob:');
   }
 }
-

@@ -1,9 +1,14 @@
 import type { GameEvent } from '../sim/types.ts';
+import { onSettings, settings } from './settings.ts';
 
-/** Everything is synthesised, so there are no audio assets to license. Swap for recordings later. */
+/**
+ * Effects are synthesised here. Voices and music are recordings made by tools/audio and served
+ * from public/audio; a missing file is simply silent.
+ */
 let ctx: AudioContext | null = null;
 let master: GainNode;
-let band: GainNode;
+let voices: GainNode;
+let music: GainNode;
 let noise: AudioBuffer;
 let muted = false;
 
@@ -11,27 +16,109 @@ let muted = false;
 export function startAudio(): void {
   if (ctx) return void ctx.resume();
   ctx = new AudioContext();
+  const out = new DynamicsCompressorNode(ctx, { threshold: -14, ratio: 4 });
+  out.connect(ctx.destination);
   master = ctx.createGain();
-  master.gain.value = 0.5;
-  // A gramophone horn: no deep bass, no sparkle.
-  const lo = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 130 });
-  const hi = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 5200 });
-  const squash = new DynamicsCompressorNode(ctx, { threshold: -18, ratio: 5 });
-  master.connect(lo).connect(hi).connect(squash).connect(ctx.destination);
-  band = ctx.createGain();
-  band.gain.value = 0.32;
-  band.connect(master);
+  // A gramophone horn for the effects: no deep bass, no sparkle.
+  master.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 130 })).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 5200 })).connect(out);
+  voices = ctx.createGain();
+  voices.connect(out);
+  music = ctx.createGain();
+  music.connect(out);
+  levels();
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noise.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  setInterval(playBand, 60);
+  if (wanted) playTrack();
 }
+
+function levels(): void {
+  if (!ctx) return;
+  const at = ctx.currentTime;
+  const on = muted ? 0 : 1;
+  master.gain.setTargetAtTime(on * settings.effects * 0.7, at, 0.03);
+  voices.gain.setTargetAtTime(on * settings.voice * 1.1, at, 0.03);
+  // The band plays softer while someone is talking.
+  music.gain.setTargetAtTime(on * settings.music * (speaking ? 0.32 : 0.75), at, 0.18);
+}
+onSettings(levels);
 
 export function toggleMute(): boolean {
   muted = !muted;
-  if (ctx) master.gain.value = muted ? 0 : 0.5;
+  levels();
   return muted;
 }
+
+// ---- recordings
+
+const loaded = new Map<string, Promise<AudioBuffer | null>>();
+function load(path: string): Promise<AudioBuffer | null> {
+  let p = loaded.get(path);
+  if (!p) {
+    p = fetch(`/audio/${path}.opus`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => ctx!.decodeAudioData(b)).catch(() => null);
+    loaded.set(path, p);
+  }
+  return p;
+}
+
+let speaking: AudioBufferSourceNode | null = null;
+let turn = 0;
+export function voice(id: string): void {
+  hush();
+  if (!ctx) return;
+  const mine = ++turn;
+  void load(`voice/${id}`).then((buffer) => {
+    if (!buffer || mine !== turn) return;
+    speaking = new AudioBufferSourceNode(ctx!, { buffer });
+    speaking.connect(voices);
+    speaking.start();
+    levels();
+  });
+}
+export function hush(): void {
+  turn++;
+  speaking?.stop();
+  speaking = null;
+  levels();
+}
+
+let wanted = '';
+let rate = 1;
+let playing: { id: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
+/** Which record is on. `speed` nudges the turntable: a boss in its last phase plays a little sharp. */
+export function setTrack(id: string, speed = 1): void {
+  if (id !== wanted) {
+    wanted = id;
+    rate = speed;
+    if (ctx) playTrack();
+  } else if (speed !== rate) {
+    rate = speed;
+    if (ctx) playing?.src.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.4);
+  }
+}
+function playTrack(): void {
+  if (playing) {
+    const { gain, src, id } = playing;
+    gain.gain.setTargetAtTime(0, ctx!.currentTime, 0.25);
+    src.stop(ctx!.currentTime + 1.4);
+    // Decoded music is big, so keep only what is on.
+    if (id !== wanted) loaded.delete(`music/${id}`);
+    playing = null;
+  }
+  const id = wanted;
+  if (!id) return;
+  void load(`music/${id}`).then((buffer) => {
+    if (!buffer || wanted !== id || playing) return;
+    const src = new AudioBufferSourceNode(ctx!, { buffer, loop: true, playbackRate: rate });
+    const gain = new GainNode(ctx!, { gain: 0 });
+    gain.gain.setTargetAtTime(1, ctx!.currentTime, 0.15);
+    src.connect(gain).connect(music);
+    src.start();
+    playing = { id, src, gain };
+  });
+}
+
+// ---- effects
 
 function tone(type: OscillatorType, from: number, to: number, dur: number, gain: number, at = 0, out: AudioNode = master): void {
   const t = ctx!.currentTime + at;
@@ -95,46 +182,21 @@ export function playEvent(e: GameEvent): void {
     case 'rest': return [392, 494, 587, 784].forEach((f, i) => tone('sine', f, f, 0.6, 0.2, i * 0.12));
     case 'wipe': return [440, 415, 392, 330].forEach((f, i) => tone('triangle', f, f * 0.97, 0.45, 0.34, i * 0.32));
     case 'victory': return [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone('square', f, f, 0.24, 0.16, i * 0.13));
-    case 'fight': return;
-  }
-}
-
-// ---- the band: a tiny stride-piano trio that vamps over a rag progression
-
-export type Mood = 'calm' | 'fight' | 'frenzy' | 'silent';
-let mood: Mood = 'silent';
-let beat = 0;
-let nextBeat = 0;
-export const setMood = (m: Mood) => void (mood = m);
-
-const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
-/** I - VI7 - II7 - V7, two bars each: the backbone of half the rags ever written. */
-const CHORDS = [
-  [48, 52, 55, 60], [48, 52, 55, 60], [45, 49, 52, 55], [45, 49, 52, 55],
-  [50, 54, 57, 60], [50, 54, 57, 60], [43, 47, 50, 53], [43, 47, 50, 53],
-] as const;
-
-function playBand(): void {
-  if (!ctx || mood === 'silent' || muted) return void (nextBeat = 0);
-  const spb = 60 / { calm: 92, fight: 176, frenzy: 208 }[mood];
-  if (!nextBeat || nextBeat < ctx.currentTime - 1) nextBeat = ctx.currentTime + 0.05;
-  while (nextBeat < ctx.currentTime + 0.2) {
-    const at = nextBeat - ctx.currentTime;
-    const chord = CHORDS[Math.floor(beat / 4) % CHORDS.length]!;
-    if (beat % 2 === 0) {
-      const bass = chord[beat % 4 === 0 ? 0 : 2]! - 12;
-      tone('triangle', hz(bass), hz(bass), spb * 0.9, 0.6, at, band);
-    } else {
-      for (const n of chord.slice(1)) tone('square', hz(n + 12), hz(n + 12), spb * 0.35, 0.09, at, band);
-      if (mood !== 'calm') hiss(3600, 1.2, 0.06, 0.3, at, band);
-    }
-    // Right hand improvises chord tones on swung eighths.
-    for (const swing of [0, 0.64]) {
-      if (Math.random() > (mood === 'calm' ? 0.3 : 0.62)) continue;
-      const n = chord[Math.floor(Math.random() * 4)]! + 24 + (Math.random() < 0.15 ? 1 : 0);
-      tone('square', hz(n), hz(n), spb * 0.42, 0.13, at + swing * spb, band);
-    }
-    beat++;
-    nextBeat += spb;
+    case 'fight': return [0, 0.09, 0.18, 0.4].forEach((at) => hiss(1500, 0.9, 0.09, 0.5, at));
+    case 'boom':
+      tone('sine', 210, 50, 0.3, 0.6);
+      return hiss(500, 0.6, 0.22, 0.6);
+    case 'pop': return tone('sine', 500, 1500, 0.07, 0.25);
+    case 'clank': return tone('square', 1500, 1150, 0.08, 0.14);
+    case 'snap': return [1900, 1300].forEach((f, i) => tone('triangle', f, f * 0.4, 0.14, 0.35, i * 0.04));
+    case 'lever': return [320, 210, 440].forEach((f, i) => tone('square', f, f * 0.8, 0.09, 0.2, i * 0.12));
+    case 'reveal': case 'chest': return [523, 659, 784, 1047, 1319].forEach((f, i) => tone('triangle', f, f, 0.3, 0.24, i * 0.07));
+    case 'pinned': return [0, 0.07, 0.14].forEach((at) => tone('triangle', 1200, 500, 0.07, 0.3, at));
+    case 'freed': return tone('triangle', 300, 1200, 0.18, 0.3);
+    case 'use': return tone('sine', 420, 840, 0.18, 0.3);
+    case 'shoot': return tone('triangle', 900, 420, 0.09, 0.22);
+    case 'loot': return [784, 988].forEach((f, i) => tone('triangle', f, f, 0.16, 0.2, i * 0.08));
+    case 'zone': return hiss(700, 0.5, 0.5, 0.3);
+    default: return;
   }
 }

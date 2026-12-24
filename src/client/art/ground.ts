@@ -1,56 +1,227 @@
+import type { BossKind } from '../../sim/types.ts';
 import { TAU } from '../../sim/math.ts';
-import type { Zone } from '../../sim/zone.ts';
+import type { Arena, Floor, Theme, Zone } from '../../sim/zone.ts';
 import { INK, line, pen, type Ctx } from './ink.ts';
 
 /** Floor squash that fakes the three-quarter camera. */
 export const SQUASH = 0.72;
-export const GROUND = { l: -1000, t: -1560 * SQUASH, r: 1000, b: 1780 * SQUASH };
+const MARGIN = 420;
 
-const PATCH = 128;
-/** Tabletop colour; the renderer clears to it so the painting has no visible edge. */
-export const TABLE = '#2a1c26';
-const CLOTHS = ['#c9a878', '#a9604f', '#6f8f86', '#d6bd8a', '#8a6a7c', '#b98a4e'];
+/** The painting's bounds, in squashed floor space. */
+export function groundBox(z: Zone): { l: number; t: number; r: number; b: number } {
+  const xs = z.floor.flatMap((f) => (f.kind === 'rect' ? [f.x0, f.x1] : [f.x - f.r, f.x + f.r]));
+  const ys = z.floor.flatMap((f) => (f.kind === 'rect' ? [f.y0, f.y1] : [f.y - f.r, f.y + f.r]));
+  return {
+    l: Math.min(...xs) - MARGIN, r: Math.max(...xs) + MARGIN,
+    t: Math.floor((Math.min(...ys) - MARGIN) * SQUASH), b: Math.ceil((Math.max(...ys) + MARGIN) * SQUASH),
+  };
+}
 
-function patch(c: Ctx, x: number, y: number, r: () => number): void {
-  const base = CLOTHS[Math.floor(r() * CLOTHS.length)]!;
-  c.save();
+type Rnd = () => number;
+interface Look {
+  /** Beyond the edge of the floor. */
+  void: string;
+  drape: [string, string];
+  trim: string;
+  /** Paints a 1-tile square at 0,0..n,n. */
+  tile: number;
+  paint: (c: Ctx, n: number, r: Rnd, ix: number, iy: number) => void;
+  /** Loose things scattered in the dark outside. */
+  beyond: (c: Ctx, r: Rnd) => void;
+}
+
+const fill = (c: Ctx, color: string, x: number, y: number, w: number, h: number) => {
+  c.fillStyle = color;
+  c.fillRect(x, y, w, h);
+};
+const disc = (c: Ctx, x: number, y: number, r: number, color: string) => {
   c.beginPath();
-  c.rect(x, y, PATCH, PATCH);
-  c.clip();
-  c.fillStyle = base;
-  c.fillRect(x, y, PATCH, PATCH);
+  c.arc(x, y, r, 0, TAU);
+  c.fillStyle = color;
+  c.fill();
+};
+const ringOf = (c: Ctx, x: number, y: number, r: number, w: number, color: string, dash: number[] = []) => {
+  c.beginPath();
+  c.arc(x, y, r, 0, TAU);
+  c.setLineDash(dash);
+  c.lineWidth = w;
+  c.strokeStyle = color;
+  c.stroke();
+  c.setLineDash([]);
+};
+
+const CLOTHS = ['#c9a878', '#a9604f', '#6f8f86', '#d6bd8a', '#8a6a7c', '#b98a4e'];
+const quilt = (colors: string[]) => (c: Ctx, n: number, r: Rnd) => {
+  fill(c, colors[Math.floor(r() * colors.length)]!, 0, 0, n, n);
   c.fillStyle = c.strokeStyle = r() < 0.5 ? 'rgba(255,240,205,.28)' : 'rgba(60,25,30,.2)';
-  const kind = Math.floor(r() * 5);
-  if (kind === 0) {
-    for (let i = 0; i < 25; i++) {
-      c.beginPath();
-      c.arc(x + 14 + (i % 5) * 25, y + 14 + Math.floor(i / 5) * 25, 5.5, 0, TAU);
-      c.fill();
-    }
-  } else if (kind === 1) {
+  const kind = Math.floor(r() * 4);
+  if (kind === 0) for (let i = 0; i < 25; i++) disc(c, 14 + (i % 5) * 25, 14 + Math.floor(i / 5) * 25, 5.5, String(c.fillStyle));
+  else if (kind === 1) {
     for (let i = 0; i < 4; i++) {
-      c.fillRect(x + i * 32, y, 16, PATCH);
-      c.fillRect(x, y + i * 32, PATCH, 16);
+      c.fillRect(i * 32, 0, 16, n);
+      c.fillRect(0, i * 32, n, 16);
     }
   } else if (kind === 2) {
     c.lineWidth = 7;
-    for (let i = -4; i < 6; i++) {
+    for (let i = -5; i < 6; i++) {
       c.beginPath();
-      c.moveTo(x + i * 26, y);
-      c.lineTo(x + i * 26 + PATCH, y + PATCH);
+      c.moveTo(i * 26, 0);
+      c.lineTo(i * 26 + n, n);
       c.stroke();
     }
   }
-  c.restore();
   c.setLineDash([11, 8]);
   c.lineWidth = 3;
   c.strokeStyle = 'rgba(255,244,214,.75)';
-  c.strokeRect(x + 7, y + 7, PATCH - 14, PATCH - 14);
+  c.strokeRect(7, 7, n - 14, n - 14);
   c.setLineDash([]);
-}
+};
+const planks = (colors: string[], nail: string) => (c: Ctx, n: number, r: Rnd, _ix: number, iy: number) => {
+  for (let i = 0; i < 3; i++) {
+    const y = (i * n) / 3;
+    fill(c, colors[(i + iy * 3) % colors.length]!, 0, y, n, n / 3);
+    line(c, [[0, y], [n, y]], 4, 'rgba(30,14,14,.55)');
+    c.globalAlpha = 0.25;
+    for (let k = 0; k < 2; k++) line(c, [[0, y + 14 + r() * 24], [n / 2, y + 10 + r() * 34], [n, y + 14 + r() * 24]], 2.5, '#3a1c14');
+    c.globalAlpha = 1;
+    if (r() < 0.4) {
+      const x = r() * n;
+      line(c, [[x, y], [x, y + n / 3]], 4, 'rgba(30,14,14,.55)');
+      disc(c, x - 10, y + 12, 3.4, nail);
+      disc(c, x + 10, y + n / 3 - 12, 3.4, nail);
+    }
+  }
+};
+
+const LOOKS: Record<Theme, Look> = {
+  box: {
+    void: '#2a1c26', drape: ['#4a2c3a', '#17101a'], trim: '#b8433a', tile: 128, paint: quilt(CLOTHS),
+    beyond: (c, r) => {
+      ringOf(c, 0, 0, 40 + r() * 60, 12, 'rgba(200,120,90,.14)');
+      ringOf(c, 0, 0, 24, 8, 'rgba(200,120,90,.12)');
+    },
+  },
+  drawer: {
+    void: '#2b1a14', drape: ['#4d3022', '#1a0f0c'], trim: '#c9964a', tile: 150,
+    paint: (c, n, r, ix, iy) => {
+      // Green baize, ruled off with a tape measure here and there.
+      fill(c, (ix + iy) % 2 ? '#5f7f5c' : '#668863', 0, 0, n, n);
+      c.globalAlpha = 0.2;
+      for (let i = 0; i < 30; i++) {
+        const [x, y] = [r() * n, r() * n];
+        line(c, [[x, y], [x + r() * 30 - 15, y + r() * 30 - 15]], 1.4, '#2c4a30');
+      }
+      c.globalAlpha = 1;
+      if (r() < 0.16) {
+        c.save();
+        c.translate(n / 2, n / 2);
+        c.rotate(r() * TAU);
+        const col = ['#d8694a', '#e3a72f', '#5b8fb0', '#efe3c6'][Math.floor(r() * 4)]!;
+        disc(c, 0, 0, 23, INK);
+        disc(c, 0, 0, 19, col);
+        for (const [x, y] of [[-6, -6], [6, -6], [-6, 6], [6, 6]] as const) disc(c, x, y, 3, INK);
+        c.restore();
+      } else if (r() < 0.12) {
+        const y = 40 + r() * 60;
+        fill(c, INK, 0, y - 4, n, 36);
+        fill(c, '#e8b84a', 0, y, n, 28);
+        for (let i = 0; i < n; i += 15) line(c, [[i, y], [i, y + (i % 75 ? 10 : 20)]], 3);
+      }
+    },
+    beyond: (c, r) => {
+      line(c, [[-60, 0], [60, r() * 20 - 10]], 10, 'rgba(180,130,80,.18)');
+      disc(c, -62, 0, 13, 'rgba(180,130,80,.2)');
+    },
+  },
+  laundry: {
+    void: '#23465e', drape: ['#35657f', '#1a3548'], trim: '#e9e0c8', tile: 160, paint: planks(['#b7a07c', '#ab9470', '#c0aa86'], '#54422f'),
+    beyond: (c, r) => {
+      // Clouds, a long way down.
+      for (let i = 0; i < 4; i++) disc(c, -50 + i * 34, r() * 14, 26 + r() * 20, 'rgba(230,240,240,.16)');
+    },
+  },
+  pantry: {
+    void: '#2a1712', drape: ['#4a2a1c', '#180c0a'], trim: '#d9a560', tile: 120,
+    paint: (c, n, r, ix, iy) => {
+      const odd = (ix + iy) % 2;
+      fill(c, odd ? '#b9563f' : '#e9d8b0', 0, 0, n, n);
+      c.lineWidth = 5;
+      c.strokeStyle = 'rgba(60,25,20,.4)';
+      c.strokeRect(0, 0, n, n);
+      c.globalAlpha = 0.25;
+      if (!odd) for (const [x, y] of [[30, 30], [90, 30], [30, 90], [90, 90]] as const) disc(c, x, y, 8, '#b9563f');
+      if (r() < 0.12) line(c, [[10, r() * n], [n / 2, r() * n], [n - 8, r() * n]], 4, '#3a1c14');
+      c.globalAlpha = 1;
+      if (r() < 0.09) for (let i = 0; i < 6; i++) disc(c, r() * n, r() * n, 3 + r() * 4, '#8a5a34');
+    },
+    beyond: (c, r) => {
+      c.globalAlpha = 0.2;
+      line(c, [[-26, 50], [-30, -30], [-14, -50]], 9, '#d9a560');
+      line(c, [[26, 50], [30, -30], [14, -50]], 9, '#d9a560');
+      disc(c, 0, 10, 16 + r() * 8, '#c8412f');
+      c.globalAlpha = 1;
+    },
+  },
+  attic: {
+    void: '#231b33', drape: ['#3a2d52', '#150f20'], trim: '#8562b8', tile: 170, paint: planks(['#8a6f63', '#7d6459', '#94786a'], '#2c2030'),
+    beyond: (c, r) => {
+      disc(c, 0, 0, 3 + r() * 4, 'rgba(255,236,190,.6)');
+      disc(c, 60, 40, 2 + r() * 2, 'rgba(255,236,190,.4)');
+    },
+  },
+  machine: {
+    void: '#17121a', drape: ['#3a1c22', '#0d0a10'], trim: '#d9b252', tile: 150,
+    paint: (c, n, r, ix, iy) => {
+      fill(c, (ix + iy) % 2 ? '#575665' : '#5f5e6e', 0, 0, n, n);
+      c.lineWidth = 6;
+      c.strokeStyle = 'rgba(20,14,24,.6)';
+      c.strokeRect(0, 0, n, n);
+      for (const [x, y] of [[14, 14], [n - 14, 14], [14, n - 14], [n - 14, n - 14]] as const) {
+        disc(c, x, y, 6, 'rgba(20,14,24,.65)');
+        disc(c, x - 1.5, y - 1.5, 3.4, '#a7a3b0');
+      }
+      const kind = r();
+      if (kind < 0.14) for (let i = 0; i < 5; i++) line(c, [[36, 40 + i * 18], [n - 36, 40 + i * 18]], 8, 'rgba(20,14,24,.6)');
+      else if (kind < 0.24) {
+        ringOf(c, n / 2, n / 2, 34, 6, 'rgba(217,178,82,.6)');
+        line(c, [[n / 2 - 24, n / 2], [n / 2 + 24, n / 2]], 6, 'rgba(217,178,82,.6)');
+      } else if (kind < 0.32) line(c, [[0, n * 0.7], [n / 2, n * 0.5], [n, n * 0.7]], 7, '#b8433a');
+    },
+    beyond: (c, r) => {
+      const q = 40 + r() * 50;
+      ringOf(c, 0, 0, q, 16, 'rgba(194,154,69,.16)', [22, 14]);
+      ringOf(c, 0, 0, q * 0.5, 9, 'rgba(194,154,69,.14)');
+    },
+  },
+  jar: {
+    void: '#173630', drape: ['#2a5a4c', '#0d2420'], trim: '#a9d3c2', tile: 74,
+    paint: (c, n, r) => {
+      fill(c, '#3f7466', 0, 0, n, n);
+      for (let i = 0; i < 3; i++) {
+        const [x, y, q] = [r() * n, r() * n, 20 + r() * 14];
+        disc(c, x, y, q + 4, 'rgba(29,20,16,.8)');
+        disc(c, x, y, q, ['#d8694a', '#e3a72f', '#5b8fb0', '#efe3c6', '#8562b8', '#c9879c'][Math.floor(r() * 6)]!);
+        ringOf(c, x, y, q * 0.7, 2, 'rgba(29,20,16,.35)');
+        for (const [a, b] of [[-5, -5], [5, -5], [-5, 5], [5, 5]] as const) disc(c, x + a, y + b, 2.6, INK);
+      }
+    },
+    beyond: (c, r) => line(c, [[0, -80], [r() * 14, 0], [0, 80]], 14, 'rgba(210,245,230,.12)'),
+  },
+  floor: {
+    void: '#120d16', drape: ['#241a2a', '#08060b'], trim: '#6a5a72', tile: 180, paint: planks(['#5a4652', '#4f3d49', '#634e5b'], '#1a121c'),
+    beyond: (c, r) => {
+      // Moonlight coming down between the boards.
+      c.save();
+      c.rotate(0.3);
+      fill(c, 'rgba(190,205,255,.09)', -6, -140 - r() * 60, 12 + r() * 14, 300);
+      c.restore();
+    },
+  },
+};
+export const voidColor = (z: Zone) => LOOKS[z.theme].void;
 
 /** Loose washes of colour so flats never look like flats. */
-function washes(c: Ctx, x: number, y: number, w: number, h: number, n: number, r: () => number): void {
+function washes(c: Ctx, x: number, y: number, w: number, h: number, n: number, r: Rnd): void {
   for (let i = 0; i < n; i++) {
     const px = x + r() * w;
     const py = y + r() * h;
@@ -65,146 +236,294 @@ function washes(c: Ctx, x: number, y: number, w: number, h: number, n: number, r
   }
 }
 
-/** Paint the whole zone floor once, in squashed floor space. */
-export function drawGround(c: Ctx, zone: Zone): void {
-  const r = pen(42);
-  c.save();
-  c.scale(1, SQUASH);
-  const [room, tape] = zone.floor;
-  if (room?.kind !== 'rect' || tape?.kind !== 'rect') throw new Error('drawGround expects the sewing room layout');
-
-  // Tabletop lost in the dark, with drapes of cloth.
-  c.fillStyle = TABLE;
-  c.fillRect(-1000, -1560, 2000, 3340);
-  for (let i = 1; i < 23; i++) {
-    c.globalAlpha = 0.16;
-    line(c, [[-1000, -1500 + i * 135 + r() * 40], [r() * 800 - 400, -1440 + i * 135 + r() * 120], [1000, -1500 + i * 135 + r() * 40]], 16 + r() * 34, i % 2 ? '#4a2c3a' : '#17101a');
+/** Add one floor shape, grown by `g`, to a path. */
+function shape(p: Path2D, f: Floor, g: number): void {
+  if (f.kind === 'rect') p.roundRect(f.x0 - g, f.y0 - g, f.x1 - f.x0 + g * 2, f.y1 - f.y0 + g * 2, 26 + g);
+  else {
+    p.moveTo(f.x + f.r + g, f.y);
+    p.arc(f.x, f.y, f.r + g, 0, TAU);
   }
-  c.globalAlpha = 1;
+}
 
-  // Quilted lamp room.
-  c.fillStyle = 'rgba(0,0,0,.45)';
-  c.fillRect(room.x0 - 6, room.y0 + 12, room.x1 - room.x0 + 34, room.y1 - room.y0 + 26);
-  const hem = new Path2D();
-  hem.roundRect(room.x0, room.y0, room.x1 - room.x0, room.y1 - room.y0, 30);
-  c.save();
-  c.clip(hem);
-  for (let y = room.y0; y < room.y1; y += PATCH) for (let x = room.x0; x < room.x1; x += PATCH) patch(c, x, y, r);
-  washes(c, room.x0, room.y0, room.x1 - room.x0, room.y1 - room.y0, 30, r);
-  const glow = c.createRadialGradient(zone.lamp.x, zone.lamp.y, 10, zone.lamp.x, zone.lamp.y, 330);
-  glow.addColorStop(0, 'rgba(255,232,150,.6)');
-  glow.addColorStop(1, 'rgba(255,220,130,0)');
-  c.fillStyle = glow;
-  c.fillRect(room.x0, room.y0, 1280, 800);
-  c.restore();
-  c.lineWidth = 20;
-  c.strokeStyle = INK;
-  c.stroke(hem);
-  c.lineWidth = 9;
-  c.strokeStyle = '#b8433a';
-  c.stroke(hem);
-
-  // Embroidery hoop arena.
-  const { x, y, r: R } = zone.arena;
-  const disc = (q: number, fill: string) => {
-    c.beginPath();
-    c.arc(x, y, q, 0, TAU);
-    c.fillStyle = fill;
-    c.fill();
-  };
-  c.save();
-  c.translate(10, 30);
-  disc(R + 50, 'rgba(0,0,0,.45)');
-  c.restore();
-  disc(R + 48, INK);
-  disc(R + 42, '#b5763a');
-  disc(R + 24, '#8d5527');
-  disc(R + 21, '#d9a05c');
-  disc(R + 4, INK);
-  disc(R, '#ead9ae');
-  c.save();
-  c.beginPath();
-  c.arc(x, y, R, 0, TAU);
-  c.clip();
-  // Linen weave.
+const ROSE = ['#b9544a', '#cf7a5c', '#d99a5e'];
+/** What is embroidered, painted or bolted onto each arena. Origin at its middle. */
+const ARENAS: Record<BossKind, (c: Ctx, R: number, r: Rnd) => void> = {
+  baron: (c, R) => {
+    linen(c, R, '#ead9ae');
+    // A great rose, stitch by stitch.
+    [[10, 420, 150], [8, 270, 120], [6, 135, 90]].forEach(([n, q, size], ring) => {
+      for (let i = 0; i < n!; i++) {
+        const a = (i / n!) * TAU + q!;
+        for (const s of [size!, size! * 0.62]) stitched(c, Math.cos(a) * q!, Math.sin(a) * q!, s * 0.95, s * 0.62, a, ROSE[ring]!, 8);
+      }
+    });
+    for (let i = 0; i < 10; i++) {
+      const a = ((i + 0.5) / 10) * TAU + 0.8;
+      stitched(c, Math.cos(a) * 610, Math.sin(a) * 610, 84, 30, a, '#5d8068', 9);
+    }
+  },
+  mangle: (c, R, r) => {
+    disc(c, 0, 0, R, '#a9c0c4');
+    for (let q = R - 60; q > 120; q -= 74) ringOf(c, 0, 0, q, 7, 'rgba(60,90,104,.3)');
+    for (let i = 0; i < 24; i++) line(c, [[Math.cos((i / 24) * TAU) * (R - 30), Math.sin((i / 24) * TAU) * (R - 30)], [Math.cos((i / 24) * TAU) * (R - 100), Math.sin((i / 24) * TAU) * (R - 100)]], 9, 'rgba(60,90,104,.35)');
+    disc(c, 0, 0, 118, INK);
+    disc(c, 0, 0, 108, '#8d98a4');
+    for (let i = 0; i < 12; i++) disc(c, Math.cos((i / 12) * TAU) * 70, Math.sin((i / 12) * TAU) * 70, 13, INK);
+    disc(c, 0, 0, 18, INK);
+    for (let i = 0; i < 70; i++) {
+      const [a, d, q] = [r() * TAU, Math.sqrt(r()) * R, 8 + r() * 26];
+      ringOf(c, Math.cos(a) * d, Math.sin(a) * d, q, 4, 'rgba(255,255,255,.55)');
+    }
+  },
+  kettle: (c, R) => {
+    disc(c, 0, 0, R, '#4b4350');
+    for (const [q, color] of [[R - 40, '#6b6470'], [560, '#c25a34'], [440, '#5b5361'], [330, '#e0803a'], [210, '#5b5361'], [120, '#f2b04a']] as const) {
+      ringOf(c, 0, 0, q, 34, INK);
+      ringOf(c, 0, 0, q, 23, color);
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      line(c, [[Math.cos(a) * 70, Math.sin(a) * 70], [Math.cos(a) * (R - 30), Math.sin(a) * (R - 30)]], 26);
+      line(c, [[Math.cos(a) * 74, Math.sin(a) * 74], [Math.cos(a) * (R - 34), Math.sin(a) * (R - 34)]], 13, '#3b3340');
+    }
+  },
+  jack: (c, R) => {
+    disc(c, 0, 0, R, '#e9c179');
+    for (let i = 0; i < 16; i += 2) {
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.arc(0, 0, R, (i / 16) * TAU, ((i + 1) / 16) * TAU);
+      c.fillStyle = '#c8524a';
+      c.fill();
+    }
+    ringOf(c, 0, 0, R - 40, 48, '#5a3a86');
+    for (let i = 0; i < 28; i++) starAt(c, Math.cos((i / 28) * TAU) * (R - 40), Math.sin((i / 28) * TAU) * (R - 40), 17, '#f2c230');
+    disc(c, 0, 0, 236, INK);
+    disc(c, 0, 0, 226, '#5a3a86');
+    starAt(c, 0, 0, 210, '#f2c230');
+  },
+  stitcher: (c, R, r) => {
+    // The needle plate: brushed steel, seam guides, and a slot down the middle.
+    disc(c, 0, 0, R, '#a5a7b2');
+    c.globalAlpha = 0.16;
+    for (let i = 0; i < 260; i++) {
+      const y = (r() - 0.5) * 2 * R;
+      const x = (r() - 0.5) * 2 * R;
+      line(c, [[x, y], [x + 90 + r() * 200, y]], 3, r() < 0.5 ? '#ffffff' : '#3b3340');
+    }
+    c.globalAlpha = 1;
+    for (let k = -5; k <= 5; k++) {
+      if (!k) continue;
+      line(c, [[k * 120, -R], [k * 120, R]], 6, 'rgba(38,35,46,.55)');
+      c.font = '46px Ranchers, sans-serif';
+      c.textAlign = 'center';
+      c.fillStyle = 'rgba(38,35,46,.7)';
+      c.fillText(String(Math.abs(k)), k * 120 + 26, 0);
+    }
+    fill(c, INK, -46, -330, 92, 660);
+    fill(c, '#26232e', -34, -318, 68, 636);
+    for (let i = 0; i < 11; i++) line(c, [[-26, -290 + i * 58], [26, -270 + i * 58]], 11, '#8d8794');
+    stitched(c, 0, 0, R - 46, R - 46, 0, '#c8412f', 12);
+  },
+  mothking: (c, R, r) => {
+    // A rug that has been dined on.
+    disc(c, 0, 0, R, '#5b2f45');
+    ringOf(c, 0, 0, R - 34, 40, '#8a6a4e');
+    ringOf(c, 0, 0, R - 110, 14, '#c9a878', [40, 26]);
+    disc(c, 0, 0, 330, '#3a2440');
+    ringOf(c, 0, 0, 330, 16, '#c9a878');
+    disc(c, 0, 0, 232, '#d9cfae');
+    disc(c, 84, -46, 212, '#3a2440');
+    for (let i = 0; i < 12; i++) starAt(c, Math.cos((i / 12) * TAU) * 490, Math.sin((i / 12) * TAU) * 490, 30, '#c9a878');
+    for (let i = 0; i < 26; i++) {
+      const [a, d, q] = [r() * TAU, 170 + Math.sqrt(r()) * (R - 200), 12 + r() * 30];
+      disc(c, Math.cos(a) * d, Math.sin(a) * d, q + 6, 'rgba(29,20,16,.75)');
+      disc(c, Math.cos(a) * d, Math.sin(a) * d, q, '#120d16');
+    }
+  },
+  biglint: (c, R, r) => {
+    linen(c, R, '#a99a86');
+    for (let i = 0; i < 40; i++) {
+      const [a, d] = [r() * TAU, Math.sqrt(r()) * R * 0.95];
+      disc(c, Math.cos(a) * d, Math.sin(a) * d, 14 + r() * 26, 'rgba(176,166,180,.4)');
+    }
+    stitched(c, 0, 0, R * 0.7, R * 0.7, 0, '#7a6a72', 9);
+  },
+  snapper: (c, R) => {
+    disc(c, 0, 0, R, '#c08a4a');
+    for (let q = R - 24; q > 30; q -= 44) ringOf(c, 0, 0, q, 20, 'rgba(120,76,34,.5)', [34, 22]);
+  },
+  marshal: (c, R) => {
+    disc(c, 0, 0, R, '#d3a05a');
+    for (let i = -6; i <= 6; i++) line(c, [[-R, i * 62], [0, i * 62 + 22], [R, i * 62]], 5, 'rgba(110,60,20,.3)');
+    ringOf(c, 0, 0, R * 0.66, 20, 'rgba(200,65,47,.65)');
+    ringOf(c, 0, 0, R * 0.34, 20, 'rgba(200,65,47,.65)');
+    line(c, [[-R * 0.8, 0], [R * 0.8, 0]], 14, 'rgba(200,65,47,.5)');
+    line(c, [[0, -R * 0.8], [0, R * 0.8]], 14, 'rgba(200,65,47,.5)');
+  },
+  crackjaw: (c, R) => {
+    disc(c, 0, 0, R, '#3d5a86');
+    ringOf(c, 0, 0, R - 50, 26, '#c8412f');
+    ringOf(c, 0, 0, R - 90, 12, '#f2c230');
+    starAt(c, 0, 0, R * 0.5, '#f7e9c8');
+  },
+};
+function linen(c: Ctx, R: number, color: string): void {
+  disc(c, 0, 0, R, color);
   c.lineWidth = 1.5;
   c.strokeStyle = 'rgba(120,84,50,.13)';
   for (let i = -R; i < R; i += 9) {
     c.beginPath();
-    c.moveTo(x + i, y - R);
-    c.lineTo(x + i, y + R);
-    c.moveTo(x - R, y + i);
-    c.lineTo(x + R, y + i);
+    c.moveTo(i, -R);
+    c.lineTo(i, R);
+    c.moveTo(-R, i);
+    c.lineTo(R, i);
     c.stroke();
   }
-  // A great embroidered rose, stitch by stitch.
-  const stitch = (path: () => void, color: string, width: number) => {
-    path();
-    c.setLineDash([22, 9]);
-    c.lineCap = 'butt';
-    c.lineWidth = width;
-    c.strokeStyle = color;
-    c.stroke();
-    c.setLineDash([]);
-  };
-  for (const [n, q, size, color] of [[10, 420, 150, '#b9544a'], [8, 270, 120, '#cf7a5c'], [6, 135, 90, '#d99a5e']] as const) {
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU + q;
-      for (const s of [size, size * 0.62]) {
-        stitch(() => {
-          c.beginPath();
-          c.ellipse(x + Math.cos(a) * q, y + Math.sin(a) * q, s * 0.95, s * 0.62, a, 0, TAU);
-        }, color, 8);
-      }
-    }
+}
+function stitched(c: Ctx, x: number, y: number, rx: number, ry: number, a: number, color: string, w: number): void {
+  c.beginPath();
+  c.ellipse(x, y, rx, ry, a, 0, TAU);
+  c.setLineDash([22, 9]);
+  c.lineWidth = w;
+  c.strokeStyle = color;
+  c.stroke();
+  c.setLineDash([]);
+}
+function starAt(c: Ctx, x: number, y: number, r: number, color: string): void {
+  c.beginPath();
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + (k / 10) * TAU;
+    c.lineTo(x + Math.cos(a) * (k % 2 ? r * 0.45 : r), y + Math.sin(a) * (k % 2 ? r * 0.45 : r));
   }
-  for (let i = 0; i < 10; i++) {
-    const a = ((i + 0.5) / 10) * TAU + 0.8;
-    stitch(() => {
-      c.beginPath();
-      c.ellipse(x + Math.cos(a) * 610, y + Math.sin(a) * 610, 84, 30, a, 0, TAU);
-    }, '#5d8068', 9);
-  }
-  washes(c, x - R, y - R, R * 2, R * 2, 46, r);
-  const edge = c.createRadialGradient(x, y, R * 0.72, x, y, R);
-  edge.addColorStop(0, 'rgba(60,24,30,0)');
-  edge.addColorStop(1, 'rgba(60,24,30,.36)');
-  c.fillStyle = edge;
-  c.fillRect(x - R, y - R, R * 2, R * 2);
-  c.restore();
-  // Brass screw at the top of the hoop.
-  c.fillStyle = INK;
-  c.fillRect(x - 64, y - R - 104, 128, 66);
-  c.fillStyle = '#e0b64c';
-  c.fillRect(x - 56, y - R - 96, 112, 50);
-  for (let i = 0; i < 7; i++) line(c, [[x - 46 + i * 15, y - R - 94], [x - 46 + i * 15, y - R - 50]], 4, '#94691f');
+  c.closePath();
+  c.fillStyle = color;
+  c.fill();
+}
 
-  // Measuring-tape bridge.
-  const w = tape.x1 - tape.x0;
-  const top = y + R - 34;
-  const bottom = room.y0 + 46;
-  c.fillStyle = 'rgba(0,0,0,.4)';
-  c.fillRect(tape.x0 + 14, top + 60, w, bottom - top - 90);
+function paintArena(c: Ctx, a: Arena, trim: string, r: Rnd): void {
+  c.save();
+  c.translate(a.x, a.y);
+  disc(c, 0, 0, a.r + 40, INK);
+  disc(c, 0, 0, a.r + 34, '#8d5527');
+  disc(c, 0, 0, a.r + 22, trim);
+  disc(c, 0, 0, a.r + 5, INK);
+  c.beginPath();
+  c.arc(0, 0, a.r, 0, TAU);
+  c.clip();
+  ARENAS[a.id](c, a.r, r);
+  washes(c, -a.r, -a.r, a.r * 2, a.r * 2, 40, r);
+  const edge = c.createRadialGradient(0, 0, a.r * 0.72, 0, 0, a.r);
+  edge.addColorStop(0, 'rgba(50,20,30,0)');
+  edge.addColorStop(1, 'rgba(50,20,30,.38)');
+  c.fillStyle = edge;
+  c.fillRect(-a.r, -a.r, a.r * 2, a.r * 2);
+  c.restore();
+}
+
+/** Paint a zone's floor once per state of its doors, in squashed floor space. */
+export function drawGround(c: Ctx, zone: Zone, open: number): void {
+  const look = LOOKS[zone.theme];
+  const r = pen(zone.id.length * 37 + 42);
+  const b = groundBox(zone);
+  const [t, h] = [b.t / SQUASH, (b.b - b.t) / SQUASH];
+  const w = b.r - b.l;
+  c.save();
+  c.scale(1, SQUASH);
+  fill(c, look.void, b.l, t, w, h);
+  for (let y = t; y < t + h; y += 130) {
+    c.globalAlpha = 0.16;
+    line(c, [[b.l, y + r() * 40], [b.l + w * r(), y + 60 + r() * 120], [b.r, y + r() * 40]], 16 + r() * 34, look.drape[Math.floor(r() * 2)]!);
+  }
+  c.globalAlpha = 1;
+  for (let i = 0; i < (w * h) / 130_000; i++) {
+    c.save();
+    c.translate(b.l + r() * w, t + r() * h);
+    look.beyond(c, r);
+    c.restore();
+  }
+
+  const floors = zone.floor.filter((_, i) => open & (1 << i));
+  const grown = (g: number) => {
+    const p = new Path2D();
+    for (const f of floors) shape(p, f, g);
+    return p;
+  };
+  // Thickness first: the floor is a slab with a side you can see.
+  c.save();
+  c.translate(0, 46);
+  c.fillStyle = 'rgba(0,0,0,.45)';
+  c.fill(grown(26));
+  c.translate(0, -18);
   c.fillStyle = INK;
-  c.fillRect(tape.x0 - 8, top, w + 16, bottom - top);
-  c.fillStyle = '#e8b84a';
-  c.fillRect(tape.x0, top + 6, w, bottom - top - 12);
-  c.font = '44px Ranchers, sans-serif';
-  c.textAlign = 'center';
-  for (let i = 0, ty = bottom - 34; ty > top + 14; ty -= 22, i++) {
-    const long = i % 5 === 0;
-    line(c, [[tape.x0 + 4, ty], [tape.x0 + (long ? 58 : 30), ty]], 4);
-    line(c, [[tape.x1 - 4, ty], [tape.x1 - (long ? 58 : 30), ty]], 4);
-    if (long) {
-      c.fillStyle = INK;
-      c.fillText(String(i / 5 + 1), 0, ty + 15);
-    }
+  c.fill(grown(20));
+  c.restore();
+  for (const [g, color] of [[20, INK], [14, look.trim], [5, INK]] as const) {
+    c.fillStyle = color;
+    c.fill(grown(g));
   }
   c.save();
-  c.beginPath();
-  c.rect(tape.x0, top + 6, w, bottom - top - 12);
-  c.clip();
-  washes(c, tape.x0, top, w, bottom - top, 14, r);
+  c.clip(grown(0));
+  const n = look.tile;
+  for (const f of floors) {
+    const [x0, y0, x1, y1] = f.kind === 'rect' ? [f.x0, f.y0, f.x1, f.y1] : [f.x - f.r, f.y - f.r, f.x + f.r, f.y + f.r];
+    if (f.kind === 'circle' && zone.arenas.some((a) => a.x === f.x && a.y === f.y)) continue;
+    c.save();
+    c.beginPath();
+    c.rect(x0, y0, x1 - x0, y1 - y0);
+    c.clip();
+    for (let iy = Math.floor(y0 / n); iy * n < y1; iy++) {
+      for (let ix = Math.floor(x0 / n); ix * n < x1; ix++) {
+        c.save();
+        c.translate(ix * n, iy * n);
+        c.beginPath();
+        c.rect(0, 0, n + 0.5, n + 0.5);
+        c.clip();
+        // Seeded by place, so overlapping floors agree about what is where.
+        look.paint(c, n, pen(((ix + 500) * 7919 + (iy + 500) * 104_729) % 1_000_003), ix + 1000, iy + 1000);
+        c.restore();
+      }
+    }
+    c.restore();
+  }
+  for (const f of floors) {
+    const [x0, y0, x1, y1] = f.kind === 'rect' ? [f.x0, f.y0, f.x1, f.y1] : [f.x - f.r, f.y - f.r, f.x + f.r, f.y + f.r];
+    washes(c, x0, y0, x1 - x0, y1 - y0, Math.ceil(((x1 - x0) * (y1 - y0)) / 34_000), r);
+  }
+  for (const l of zone.lamps) {
+    const glow = c.createRadialGradient(l.x, l.y, 10, l.x, l.y, 330);
+    glow.addColorStop(0, 'rgba(255,232,150,.6)');
+    glow.addColorStop(1, 'rgba(255,220,130,0)');
+    c.fillStyle = glow;
+    c.fillRect(l.x - 330, l.y - 330, 660, 660);
+  }
   c.restore();
+  for (const a of zone.arenas) paintArena(c, a, look.trim, r);
+  // Re-lay the ends of the paths that run into an arena, so the rim reads as a doorway.
+  for (const a of zone.arenas) {
+    for (const f of floors) {
+      if (f.kind !== 'rect') continue;
+      const cx = (f.x0 + f.x1) / 2;
+      const cy = (f.y0 + f.y1) / 2;
+      const vertical = f.y1 - f.y0 > f.x1 - f.x0;
+      const ex = vertical ? cx : Math.abs(f.x0 - a.x) < Math.abs(f.x1 - a.x) ? f.x0 : f.x1;
+      const ey = vertical ? (Math.abs(f.y0 - a.y) < Math.abs(f.y1 - a.y) ? f.y0 : f.y1) : cy;
+      const d = Math.hypot(ex - a.x, ey - a.y);
+      if (d > a.r + 60 || d < a.r - 330) continue;
+      c.save();
+      c.beginPath();
+      if (vertical) c.rect(f.x0, Math.min(ey, a.y + Math.sign(cy - a.y) * (a.r - 26)) - 0, f.x1 - f.x0, 90);
+      else c.rect(Math.min(ex, a.x + Math.sign(cx - a.x) * (a.r + 60)) - 20, f.y0, 110, f.y1 - f.y0);
+      c.clip();
+      c.globalAlpha = 0.92;
+      fill(c, look.trim, f.x0 - 200, f.y0 - 200, f.x1 - f.x0 + 400, f.y1 - f.y0 + 400);
+      c.globalAlpha = 1;
+      for (let k = -40; k < 40; k++) {
+        if (vertical) line(c, [[f.x0, ey + k * 18], [f.x1, ey + k * 18]], 4, 'rgba(40,18,20,.35)');
+        else line(c, [[ex + k * 18, f.y0], [ex + k * 18, f.y1]], 4, 'rgba(40,18,20,.35)');
+      }
+      c.restore();
+    }
+  }
   c.restore();
 }

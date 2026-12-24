@@ -1,0 +1,203 @@
+import {
+  CHARMS, CHARM_SLOTS, DIFFICULTY, ITEMS, ITEM_IDS, MAX_STAT, MAX_WEAPON, MOVESETS, PERKS, SHOP, STATS, STAT_SAYS, TIERS, WEAPONS, levelCost, waxCost, waxFee,
+  type CharmId, type ItemId, type WeaponId,
+} from '../sim/data.ts';
+import type { Act, Player } from '../sim/types.ts';
+import { bossesBeaten } from '../sim/world.ts';
+import { LAMPS, ZONES } from '../sim/zone.ts';
+import { drawProp, drawShot } from './art/props.ts';
+import { SLOT_COLORS } from './art/hero.ts';
+import { pen } from './art/ink.ts';
+import { drawWeapon } from './art/weapons.ts';
+import type { Local, Session, View } from './session.ts';
+import { button, closeScreen, el, openScreen } from './ui.ts';
+
+export type PanelKind = 'lamp' | 'kit' | 'shop' | 'smith';
+const TITLES: Record<PanelKind, string> = { lamp: 'By the Lamp', kit: 'Kit', shop: "Penny's Stall", smith: 'Under the Iron' };
+
+/** A little painted picture for a list row. */
+function picture(draw: (c: CanvasRenderingContext2D) => void, x: number, y: number, k: number): HTMLCanvasElement {
+  const art = el('canvas', 'pic');
+  art.width = art.height = 96;
+  const c = art.getContext('2d')!;
+  c.translate(x, y);
+  c.scale(k, k);
+  draw(c);
+  return art;
+}
+const weaponPic = (id: WeaponId, color: string) => picture((c) => {
+  c.rotate(-0.78);
+  drawWeapon(c, id, color, pen(3));
+}, 24, 72, WEAPONS[id].type === 'hook' ? 0.5 : 0.62);
+const charmPic = (id: CharmId) => picture((c) => {
+  // One token, coloured by charm.
+  const hue = (Object.keys(CHARMS).indexOf(id) * 47) % 360;
+  c.fillStyle = `hsl(${hue} 52% 56%)`;
+  c.strokeStyle = '#1d1410';
+  c.lineWidth = 6;
+  c.beginPath();
+  c.arc(0, 0, 32, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+  c.font = '34px Limelight, serif';
+  c.textAlign = 'center';
+  c.fillStyle = '#fffaf0';
+  c.fillText(CHARMS[id].name[0]!, 0, 13);
+}, 48, 48, 1);
+const itemPic = (id: ItemId) => picture((c) => {
+  if (id === 'pepper') drawShot(c, 'bomb', false, 0);
+  else drawProp(c, { starch: 'tin', sugar: 'soap', patchkit: 'cushion' }[id], 0);
+}, 48, id === 'pepper' ? 48 : 82, id === 'pepper' ? 1.7 : 0.6);
+
+export class Panels {
+  private readonly root = el('div', 'veil');
+  private session: Session | null = null;
+  private who: Local | null = null;
+  private kind: PanelKind = 'kit';
+  private tab = '';
+  private stamp = '';
+
+  constructor(host: HTMLElement) {
+    this.root.hidden = true;
+    host.append(this.root);
+  }
+
+  /** Whose hands are busy. Their character stands still. */
+  get owner(): number | null {
+    return this.who?.pid ?? null;
+  }
+
+  open(session: Session, who: Local, kind: PanelKind): void {
+    if (this.who) return;
+    Object.assign(this, { session, who, kind, stamp: '', tab: kind === 'lamp' ? 'Mend' : kind === 'kit' ? 'Weapons' : '' });
+    this.root.replaceChildren(el('div', 'card panel'));
+    openScreen(this.root, () => this.close());
+  }
+
+  close(): void {
+    if (!this.who) return;
+    this.who = null;
+    closeScreen(this.root);
+  }
+
+  /** Redraw only when something it shows has changed, and keep the cursor where it was. */
+  update(view: View): void {
+    const l = this.who;
+    const p = view.players.find((o) => o.id === l?.pid);
+    if (!l) return;
+    if (!p || !l.bag || view.fight === 'active' || view.scene) return this.close();
+    const stamp = JSON.stringify([this.tab, p.buttons, p.stats, l.bag, view.flags.length, this.session!.campaign.difficulty, view.zone, view.players[0]?.id]);
+    if (stamp === this.stamp) return;
+    this.stamp = stamp;
+    const focus = [...this.root.querySelectorAll('button')].findIndex((b) => b === document.activeElement);
+    const card = this.root.firstElementChild as HTMLElement;
+    card.style.setProperty('--c', SLOT_COLORS[p.slot] ?? SLOT_COLORS[0]);
+    card.replaceChildren(...this.content(p, l, view));
+    const all = [...this.root.querySelectorAll('button')];
+    all[Math.max(0, Math.min(focus, all.length - 1))]?.focus({ preventScroll: true });
+  }
+
+  private act(a: Act): void {
+    if (this.who) this.session?.act(this.who.pid, a);
+  }
+
+  private row(pic: Node | null, name: string, says: string, side: string, run: (() => void) | null, on = false): HTMLElement {
+    const text = el('span', 'text', '', el('b', '', name), el('small', '', says));
+    const b = button('', `item${on ? ' on' : ''}`, run ?? (() => {}), ...(pic ? [pic] : []), text, el('span', 'side', side));
+    b.setAttribute('aria-disabled', String(!run));
+    return b;
+  }
+
+  private content(p: Player, l: Local, view: View): Node[] {
+    const bag = l.bag!;
+    const color = SLOT_COLORS[p.slot] ?? SLOT_COLORS[0];
+    const out: Node[] = [el('h2', '', TITLES[this.kind]), el('p', 'purse', `${p.name}:  ${p.buttons} buttons,  ${bag.wax} wax`)];
+    const list = el('div', 'list');
+    const tabs = (names: string[]) => out.push(el('div', 'tabs', '', ...names.map((n) => {
+      const b = button(n, 'tab', () => void (this.tab = n));
+      b.setAttribute('aria-pressed', String(n === this.tab));
+      return b;
+    })));
+
+    if (this.kind === 'lamp') tabs(['Mend', 'Weapons', 'Charms', 'Travel', 'Knots']);
+    if (this.kind === 'kit') tabs(['Weapons', 'Charms', 'Items']);
+    switch (this.kind === 'shop' || this.kind === 'smith' ? this.kind : this.tab) {
+      case 'Mend': {
+        const cost = levelCost(p.stats);
+        out.push(el('p', 'hint', `Rested and oiled. The next stitch costs ${cost} buttons.`));
+        for (const s of STATS) {
+          const full = p.stats[s] >= MAX_STAT;
+          list.append(this.row(null, `${s[0]!.toUpperCase()}${s.slice(1)}  ${p.stats[s]}`, STAT_SAYS[s], full ? 'Full' : `${cost}`, !full && p.buttons >= cost ? () => this.act({ a: 'level', id: s }) : null));
+        }
+        break;
+      }
+      case 'Weapons':
+        for (const [id, level] of Object.entries(bag.weapons) as [WeaponId, number][]) {
+          const w = WEAPONS[id];
+          const perk = PERKS[w.perk];
+          list.append(this.row(weaponPic(id, color), `${w.name}${level ? ` +${level}` : ''}`, `${MOVESETS[w.type].says} ${perk}`, id === bag.weapon ? 'Held' : 'Hold', () => this.act({ a: 'wield', id }), id === bag.weapon));
+        }
+        break;
+      case 'Charms':
+        out.push(el('p', 'hint', `Wearing ${bag.worn.length} of ${CHARM_SLOTS}.`));
+        for (const id of bag.charms) {
+          const on = bag.worn.includes(id);
+          list.append(this.row(charmPic(id), CHARMS[id].name, CHARMS[id].says, on ? 'Worn' : 'Wear', on || bag.worn.length < CHARM_SLOTS ? () => this.act({ a: 'wear', id }) : null, on));
+        }
+        if (!bag.charms.length) list.append(el('p', 'hint', 'None yet. Bosses, chests and Penny have them.'));
+        break;
+      case 'Items':
+        for (const id of ITEM_IDS) {
+          const n = bag.items[id] ?? 0;
+          list.append(this.row(itemPic(id), `${ITEMS[id].name}  ×${n}`, ITEMS[id].says, id === bag.item ? 'Ready' : 'Carry', n ? () => this.act({ a: 'item', id }) : null, id === bag.item));
+        }
+        break;
+      case 'Travel': {
+        const lit = LAMPS.filter((o) => view.flags.includes(`lamp:${o.id}`));
+        for (const o of lit) {
+          const here = o.zone === view.zone && Math.hypot(o.x - p.x, o.y - p.y) < 220;
+          const name = o.id === 'needleplate' ? 'The Needle Plate' : ZONES[o.zone]!.name;
+          list.append(this.row(picture((c) => drawProp(c, 'lamp', 0), 40, 88, 0.5), name, here ? 'You are here.' : 'Everyone goes together.', here ? '' : 'Go', here ? null : () => {
+            this.act({ a: 'travel', id: o.id });
+            this.close();
+          }, here));
+        }
+        if (lit.length < 2) list.append(el('p', 'hint', 'Rest at other lamps to travel between them.'));
+        break;
+      }
+      case 'Knots': {
+        const host = view.players[0]?.id === p.id;
+        out.push(el('p', 'hint', host ? 'How tight the house is sewn. Change it whenever you like.' : 'Only the first player can change this.'));
+        for (const id of TIERS) {
+          const on = this.session!.campaign.difficulty === id;
+          list.append(this.row(null, DIFFICULTY[id].name, DIFFICULTY[id].says, on ? 'Now' : 'Choose', host ? () => this.act({ a: 'tier', id }) : null, on));
+        }
+        break;
+      }
+      case 'shop': {
+        const beaten = bossesBeaten(view.flags);
+        for (const s of SHOP) {
+          if (s.after > beaten) continue;
+          const [pic, name, says] = s.kind === 'weapon' ? [weaponPic(s.id as WeaponId, color), WEAPONS[s.id as WeaponId].name, MOVESETS[WEAPONS[s.id as WeaponId].type].says]
+            : s.kind === 'charm' ? [charmPic(s.id as CharmId), CHARMS[s.id as CharmId].name, CHARMS[s.id as CharmId].says]
+              : s.kind === 'item' ? [itemPic(s.id as ItemId), ITEMS[s.id as ItemId].name, ITEMS[s.id as ItemId].says]
+                : [picture((c) => drawProp(c, 'candle', 0), 48, 92, 0.52), 'Lump of Wax', 'Old Flatiron needs it to sharpen things.'];
+          const owned = (s.kind === 'weapon' && bag.weapons[s.id as WeaponId] !== undefined) || (s.kind === 'charm' && bag.charms.includes(s.id as CharmId));
+          const count = s.kind === 'item' ? `  ×${bag.items[s.id as ItemId] ?? 0}` : '';
+          list.append(this.row(pic, name + count, says, owned ? 'Yours' : `${s.price}`, !owned && p.buttons >= s.price ? () => this.act({ a: 'buy', id: s.id }) : null, owned));
+        }
+        if (SHOP.some((s) => s.after > beaten)) out.push(el('p', 'hint', 'She will have more in after you beat another big boss.'));
+        break;
+      }
+      case 'smith':
+        for (const [id, level] of Object.entries(bag.weapons) as [WeaponId, number][]) {
+          const full = level >= MAX_WEAPON;
+          const can = !full && bag.wax >= waxCost(level) && p.buttons >= waxFee(level);
+          list.append(this.row(weaponPic(id, color), `${WEAPONS[id].name}${level ? ` +${level}` : ''}`, full ? 'As sharp as it gets.' : `+10% damage for ${waxCost(level)} wax and ${waxFee(level)} buttons.`, full ? 'Best' : 'Sharpen', can ? () => this.act({ a: 'sharpen', id }) : null));
+        }
+        break;
+    }
+    out.push(list, button('Done', 'main', () => this.close()));
+    return out;
+  }
+}

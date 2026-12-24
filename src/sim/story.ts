@@ -104,7 +104,7 @@ export const LINES: Record<string, { who: Speaker; text: string }> = {
 export const lineTicks = (id: string) => VOICE_TICKS[id] ?? Math.round(70 + (LINES[id]?.text.length ?? 0) * 3.6);
 
 export type CardArt =
-  | 'house' | 'mending' | 'letter' | 'machine' | 'shroud' | 'lamp' | 'spool' | 'king' | 'door' | 'needle' | 'dawn' | 'cloth' | 'chair' | 'silver' | 'key' | 'home' | 'curtain';
+  | 'house' | 'mending' | 'letter' | 'machine' | 'shroud' | 'lamp' | 'spool' | 'king' | 'door' | 'needle' | 'dawn' | 'cloth' | 'chair' | 'silver' | 'key' | 'home' | 'quiet' | 'curtain';
 export interface Card {
   art: CardArt;
   lines: string[];
@@ -122,7 +122,7 @@ export const SCENES: Record<string, { music: string; cards: Card[] }> = {
   silver: { music: 'story', cards: [card('king', ['silver1']), card('letter', ['silver2'])] },
   door: { music: 'story', cards: [card('door', ['door1'])] },
   ending: { music: 'ending', cards: [card('needle', ['end1']), card('dawn', ['end2']), card('cloth', ['end3']), card('chair', ['end4', 'end5']), card('curtain', [])] },
-  truth: { music: 'ending', cards: [card('silver', ['true1']), card('machine', ['true2', 'true3']), card('key', ['true4']), card('home', ['true5', 'true6']), card('curtain', [])] },
+  truth: { music: 'ending', cards: [card('silver', ['true1']), card('quiet', ['true2', 'true3']), card('key', ['true4']), card('home', ['true5', 'true6']), card('curtain', [])] },
 };
 const GAP = 22;
 const HOLD = 36;

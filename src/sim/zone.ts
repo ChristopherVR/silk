@@ -86,7 +86,7 @@ const list: Zone[] = [
       { id: 'drawer1', x: 1090, y: 960, loot: { charm: 'spare', item: 'pepper', n: 2 } },
       { id: 'drawer2', x: -1270, y: 110, loot: { wax: 1, buttons: 80 } },
     ],
-    exits: [home(0, 1510)], npcs: [],
+    exits: [home(-560, 1330)], npcs: [],
   },
   {
     id: 'laundry', name: 'The Washing Line', theme: 'laundry',
@@ -127,7 +127,7 @@ const list: Zone[] = [
       { id: 'pantry2', x: 1240, y: -720, loot: { charm: 'oilcan', wax: 1 } },
       { id: 'pantry3', x: -300, y: -1010, loot: { wax: 2, buttons: 120 } },
     ],
-    exits: [home(0, 330), { x: 1620, y: 100, to: 'jar', label: 'A jar with the lid ajar' }], npcs: [],
+    exits: [home(375, 250), { x: 1620, y: 100, to: 'jar', label: 'A jar with the lid ajar' }], npcs: [],
   },
   {
     id: 'attic', name: 'The Attic', theme: 'attic',
@@ -167,17 +167,17 @@ const list: Zone[] = [
       { id: 'machine1', x: -1080, y: -1370, loot: { charm: 'spool', wax: 2 } },
       { id: 'machine2', x: 1370, y: -2060, loot: { item: 'patchkit', n: 2, wax: 2 } },
     ],
-    exits: [home(0, 350)], npcs: [],
+    exits: [home(-350, 90)], npcs: [],
   },
   {
     id: 'jar', name: 'The Button Jar', theme: 'jar',
-    floor: [disc(0, 0, 500), rect(-90, 440, 90, 700)],
-    props: prop('button', 60, [-210, -60], [230, 90], [30, -270]),
-    arenas: [], lamps: [{ id: 'jar', x: 0, y: 610 }],
-    mobs: [...mob('lint', [-300, 200], [300, 220], [-160, 260]), ...mob('popper', [-330, -160], [330, -140]), ...mob('soldier', [-130, -390], [150, -400]), ...mob('cog', [0, 120])],
+    floor: [disc(0, 0, 500), rect(-260, 400, 260, 740)],
+    props: prop('button', 60, [-250, -60], [250, 90], [30, -270]),
+    arenas: [], lamps: [{ id: 'jar', x: 70, y: 590 }],
+    mobs: [...mob('lint', [-300, 100], [330, -40], [-130, 20]), ...mob('popper', [-330, -160], [330, -140]), ...mob('soldier', [-130, -390], [150, -400]), ...mob('cog', [60, -90])],
     switches: [],
     chests: [{ id: 'jar1', x: 0, y: -410, guard: true, loot: { charm: 'penny', weapon: 'popgun', wax: 2, buttons: 400 } }],
-    exits: [{ x: 0, y: 670, to: 'pantry', label: 'Back to the pantry' }], npcs: [],
+    exits: [{ x: -190, y: 630, to: 'pantry', label: 'Back to the pantry' }], npcs: [],
   },
   {
     id: 'floor', name: 'Under the Floorboards', theme: 'floor',
@@ -188,7 +188,7 @@ const list: Zone[] = [
     mobs: [...mob('moth', [0, -480], [-200, -1060], [200, -1060], [0, -1420]), ...mob('sock', [0, -700], [-350, -1060], [350, -1060])],
     switches: [],
     chests: [{ id: 'floor1', x: -440, y: -1190, loot: { charm: 'sequin', wax: 3 } }],
-    exits: [{ x: 0, y: 270, to: 'attic', label: 'Back up to the attic' }], npcs: [],
+    exits: [{ x: -260, y: 90, to: 'attic', label: 'Back up to the attic' }], npcs: [],
   },
 ];
 

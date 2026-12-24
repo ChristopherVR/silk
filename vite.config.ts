@@ -10,8 +10,9 @@ export default defineConfig({
     port: webPort,
     // Fail instead of drifting to another port: the review URL must stay put.
     strictPort: true,
-    // Work in progress lives in worktrees; it must not reload the review build.
-    watch: { ignored: ['**/.worktrees/**', '**/tools/.cache/**'] },
+    // Work in progress lives in nested worktrees; it must not reload the review build. Anchored to
+    // this folder because this checkout may itself be one.
+    watch: { ignored: [`${import.meta.dirname.replaceAll('\\', '/')}/.worktrees/**`] },
     proxy: { '/ws': { target: `ws://localhost:${gamePort}`, ws: true } },
   },
   build: { target: 'es2023', chunkSizeWarningLimit: 900 },

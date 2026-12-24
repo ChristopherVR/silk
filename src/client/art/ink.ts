@@ -180,7 +180,7 @@ export function pieEye(c: Ctx, x: number, y: number, rx: number, ry: number, moo
   c.fill();
   c.restore();
   if (mood === 'angry') {
-    line(c, [[x - rx * 1.3, y - ry * (1.05 + lean)], [x + rx * 1.3, y - ry * (1.05 - lean)]], rx * 0.5);
+    line(c, [[x - rx * 1.3, y - ry * (1.05 - lean)], [x + rx * 1.3, y - ry * (1.05 + lean)]], rx * 0.5);
   }
 }
 
@@ -224,6 +224,22 @@ export function grin(c: Ctx, x: number, y: number, w: number, h: number, teeth: 
   c.restore();
   path();
   c.lineWidth = Math.max(3, w * 0.09);
+  c.lineJoin = 'round';
+  c.strokeStyle = INK;
+  c.stroke();
+}
+
+export function star(c: Ctx, x: number, y: number, r: number, fill: string, points = 5, rot = -Math.PI / 2): void {
+  c.beginPath();
+  for (let k = 0; k < points * 2; k++) {
+    const a = rot + (k / (points * 2)) * Math.PI * 2;
+    const q = k % 2 ? r * 0.48 : r;
+    c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+  }
+  c.closePath();
+  c.fillStyle = fill;
+  c.fill();
+  c.lineWidth = Math.max(2.5, r * 0.22);
   c.lineJoin = 'round';
   c.strokeStyle = INK;
   c.stroke();

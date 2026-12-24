@@ -31,6 +31,15 @@ export function cel(key: string, box: { l: number; t: number; r: number; b: numb
   return made;
 }
 
+/** Free drawings that belong to somewhere we have left. A boss alone is a hundred megabytes of paint. */
+export function dropCels(...prefixes: string[]): void {
+  for (const [key, c] of cache) {
+    if (!prefixes.some((p) => key.startsWith(p))) continue;
+    c.texture.destroy(true);
+    cache.delete(key);
+  }
+}
+
 export function registerCel(key: string, made: Cel): void {
   cache.set(key, made);
 }

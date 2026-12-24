@@ -498,6 +498,14 @@ function stepFight(w: World): void {
     boss.hp = boss.maxHp;
     boss.poise = boss.maxPoise = Math.round(BOSSES[a.id].poise * (1 + SCALE.poise * extra));
     setEnemy(boss, 'wake');
+    // Whoever followed you in goes home: a boss fight is between you and the boss.
+    for (const m of w.enemies) {
+      if (isBoss(m) || m.hp <= 0) continue;
+      if (m.state !== 'sleep') emit(w, { e: 'poof', x: m.x, y: m.y });
+      Object.assign(m, { x: m.homeX, y: m.homeY, z: 0, target: 0 });
+      setEnemy(m, 'sleep');
+    }
+    w.projectiles = [];
     emit(w, { e: 'fight', boss: a.id });
     emit(w, { e: 'line', id: `${a.id}_intro` });
     return;
@@ -620,7 +628,9 @@ export function stepWorld(w: World, inputs: Map<number, PlayerInput[]>): void {
   const arena = arenaOf(w);
   for (const e of [...w.enemies]) {
     if (e.hp <= 0) e.t++;
-    else if (!isBoss(e)) stepMob(w, e, z);
+    else if (!isBoss(e)) {
+      if (w.fight !== 'active' || e.mem.minion) stepMob(w, e, z);
+    }
     else if (arena && e.kind === w.arena) stepBoss(w, e, BOSSES[e.kind as BossKind], arena);
   }
   w.rites = w.rites.filter((r) => stepRite(w, r));

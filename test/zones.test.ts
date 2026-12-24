@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { PLAYER } from '../src/sim/data.ts';
 import { dist } from '../src/sim/math.ts';
+import { party, run } from './helpers.ts';
 import { ZONES, confine, openMask, type Zone } from '../src/sim/zone.ts';
 
 const STEP = 20;
@@ -65,4 +66,14 @@ describe.each(Object.values(ZONES))('$name', (z) => {
       if (e.lamp) expect(ZONES[e.to]!.lamps.some((l) => l.id === e.lamp)).toBe(true);
     }
   });
+});
+
+test('regulars stay out of boss fights, and are home when one starts', () => {
+  const { w } = party(['bobbin', 'thimble']);
+  const mob = w.enemies.find((e) => e.kind === 'lint')!;
+  Object.assign(mob, { x: 0, y: -300, state: 'stalk' });
+  w.players.forEach((p, i) => Object.assign(p, { x: i * 60, y: -200 }));
+  run(w, 30);
+  expect(w.fight).toBe('active');
+  expect([mob.x, mob.y, mob.state]).toEqual([mob.homeX, mob.homeY, 'sleep']);
 });

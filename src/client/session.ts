@@ -10,6 +10,8 @@ import type { Device } from './input.ts';
 /** One player sitting at this machine. Runs ahead of the server; corrected by snapshots. */
 export interface Local {
   pid: number;
+  /** Couch seat, which decides whose save this is. */
+  seat: number;
   device: Device;
   seq: number;
   unacked: PlayerInput[];
@@ -54,7 +56,7 @@ export class Session {
   private snaps: Snapshot[] = [];
   private playTick = 0;
   private readonly delay: number;
-  private readonly devices: Device[];
+  private readonly devices: { device: Device; seat: number }[];
   private readonly on: SessionEvents;
   private pinger = 0;
 
@@ -63,7 +65,7 @@ export class Session {
     this.online = mode.online;
     this.delay = mode.online ? INTERP_TICKS : 1;
     this.on = on;
-    this.devices = players.map((p) => p.device);
+    this.devices = players.map((p, seat) => ({ device: p.device, seat }));
     const profiles = players.map((p) => p.profile);
     this.link = mode.online ? this.dial(mode.code, profiles) : this.loopback(profiles);
   }
@@ -129,18 +131,18 @@ export class Session {
     this.send({ t: 'drop', pid });
   }
 
-  addLocal(profile: Profile, device: Device): void {
-    this.devices.push(device);
+  addLocal(profile: Profile, device: Device, seat: number): void {
+    this.devices.push({ device, seat });
     this.send({ t: 'add', profile });
   }
 
   get usedDevices(): Device[] {
-    return this.devices;
+    return this.devices.map((d) => d.device);
   }
 
   private seat(pid: number): void {
-    const device = this.devices[this.locals.length] ?? 'keys';
-    this.locals.push({ pid, device, seq: 0, unacked: [], now: null, px: 0, py: 0, ex: 0, ey: 0, bag: null });
+    const { device, seat } = this.devices[this.locals.length] ?? { device: 'keys', seat: 0 };
+    this.locals.push({ pid, seat, device, seq: 0, unacked: [], now: null, px: 0, py: 0, ex: 0, ey: 0, bag: null });
   }
 
   private receive(m: ServerMsg): void {

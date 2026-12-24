@@ -12,6 +12,8 @@ uniform vec4 uInputClamp;
 uniform float uFrame;
 uniform float uPunch;
 uniform float uFade;
+uniform float uDull;
+uniform float uGrain;
 
 float hash(vec2 p) {
   p = fract(p * vec2(443.897, 441.423));
@@ -30,6 +32,7 @@ void main() {
   vec2 uv = vTextureCoord * uInputSize.xy / uOutputFrame.zw;
   float seed = fract(uFrame * 0.6180339);
   vec2 weave = vec2(noise(vec2(uFrame * 0.7, 1.0)), noise(vec2(uFrame * 0.7, 9.0))) - 0.5;
+  weave *= uGrain;
   vec2 c = vTextureCoord + weave * px * 1.6;
 
   vec2 off = (uv - 0.5) * px * (1.6 + uPunch * 9.0);
@@ -43,24 +46,24 @@ void main() {
   col += max(halo / 8.0 - 0.62, 0.0) * 0.45;
 
   float lum = dot(col, vec3(0.3, 0.59, 0.11));
-  col = mix(vec3(lum), col, 0.9);
+  col = mix(vec3(lum), col, 0.92 - uDull * 0.34);
   col = col * vec3(1.04, 0.985, 0.88) + vec3(0.030, 0.018, 0.012);
 
   float grain = hash(uv * vec2(911.0, 733.0) + seed * 7.0) - 0.5;
   float blotch = noise(uv * 7.0 + seed * 40.0) - 0.5;
-  col += grain * 0.085 + blotch * 0.022;
+  col += (grain * 0.085 + blotch * 0.022) * uGrain;
 
   float lane = floor(uFrame / 9.0);
   float sx = hash(vec2(lane, 3.7));
   float scratch = smoothstep(0.0011, 0.0, abs(uv.x - sx - (noise(vec2(uv.y * 5.0, lane)) - 0.5) * 0.004));
-  col += scratch * 0.13 * step(0.62, hash(vec2(lane, 8.1)));
+  col += uGrain * scratch * 0.13 * step(0.62, hash(vec2(lane, 8.1)));
   vec2 speck = vec2(hash(vec2(uFrame, 1.3)), hash(vec2(uFrame, 5.9)));
   vec2 d = (uv - speck) * vec2(uOutputFrame.z / uOutputFrame.w, 1.0);
-  col *= 1.0 - 0.75 * smoothstep(0.0055, 0.003, length(d) + noise(uv * 300.0) * 0.003) * step(0.55, seed);
+  col *= 1.0 - uGrain * 0.75 * smoothstep(0.0055, 0.003, length(d) + noise(uv * 300.0) * 0.003) * step(0.55, seed);
 
   vec2 v = (uv - 0.5) * vec2(1.05, 1.0);
   col *= 1.0 - smoothstep(0.32, 0.86, length(v)) * 0.72;
-  col *= 0.985 + 0.03 * hash(vec2(uFrame, 2.0));
+  col *= 1.0 - uGrain * 0.015 + uGrain * 0.03 * hash(vec2(uFrame, 2.0));
   finalColor = vec4(mix(col, vec3(lum * 0.62, lum * 0.5, lum * 0.42), uFade), 1.0);
 }`;
 
@@ -71,6 +74,10 @@ export interface FilmUniforms {
   uPunch: number;
   /** 0..1, drain the colour (party wipe). */
   uFade: number;
+  /** 0..1, the grey that lifts when a zone's thread is freed. */
+  uDull: number;
+  /** 1 = full projector, 0 = clean. */
+  uGrain: number;
 }
 
 export function createFilm(): { filter: Filter; uniforms: FilmUniforms } {
@@ -81,6 +88,8 @@ export function createFilm(): { filter: Filter; uniforms: FilmUniforms } {
         uFrame: { value: 0, type: 'f32' },
         uPunch: { value: 0, type: 'f32' },
         uFade: { value: 0, type: 'f32' },
+        uDull: { value: 0, type: 'f32' },
+        uGrain: { value: 1, type: 'f32' },
       },
     },
   });

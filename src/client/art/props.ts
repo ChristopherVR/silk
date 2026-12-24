@@ -1,52 +1,26 @@
-import { star } from './baron.ts';
-import { INK, PINK, blob, blobPath, gouache, grin, hose, line, pen, pieEye, round, shoe, type Ctx, type Pt } from './ink.ts';
+import type { ShotKind } from '../../sim/types.ts';
+import { INK, PINK, blob, blobPath, glove, gouache, grin, hose, line, pen, pieEye, round, shoe, star, type Ctx, type Pt } from './ink.ts';
 
-export type LintAnim = 'sleep' | 'hop' | 'windup' | 'leap' | 'recover' | 'stagger';
-export const LINT_FRAMES: Record<LintAnim, number> = { sleep: 6, hop: 6, windup: 3, leap: 2, recover: 4, stagger: 4 };
+const box = (c: Ctx, x: number, y: number, w: number, h: number, q = 10) => () => {
+  c.beginPath();
+  c.roundRect(x, y, w, h, q);
+};
+const poly = (c: Ctx, pts: Pt[]) => () => {
+  c.beginPath();
+  pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+  c.closePath();
+};
+type Draw = (c: Ctx, i: number, r: () => number) => void;
+const label = (c: Ctx, text: string, x: number, y: number, size: number, fill = INK) => {
+  c.font = `${size}px Ranchers, sans-serif`;
+  c.textAlign = 'center';
+  c.fillStyle = fill;
+  c.fillText(text, x, y);
+};
 
-/** Lint bunny: a dust ball with bad intentions. */
-export function drawLint(c: Ctx, anim: LintAnim, i: number): void {
-  const r = pen(i * 13 + anim.length);
-  const t = i / LINT_FRAMES[anim];
-  const s = Math.sin(t * Math.PI * 2);
-  const stretch = { sleep: 0.82 + s * 0.05, hop: 1 + s * 0.14, windup: 0.66 + i * 0.03, leap: 1.12, recover: 0.8 + s * 0.05, stagger: 0.9 }[anim];
-  const lift = anim === 'hop' ? Math.max(0, s) * 20 : anim === 'leap' ? 24 : 0;
-  c.save();
-  c.translate(0, -lift);
-  for (const x of [-12, 13]) {
-    hose(c, [x, -14], [x + (anim === 'leap' ? -14 : 0), -2], 3, 6);
-    shoe(c, x + (anim === 'leap' ? -14 : 0), -2, 8, anim === 'leap' ? 0.6 : 0, '#6b3a22', r);
-  }
-  c.translate(0, -32 * stretch - 4);
-  c.rotate(anim === 'leap' ? 0.25 : anim === 'stagger' ? s * 0.3 : 0);
-  c.scale(1 / Math.sqrt(stretch), stretch);
-  for (const x of [-13, 12]) {
-    const flop = anim === 'sleep' || anim === 'recover' ? 18 : 0;
-    blob(c, [[x - 6, -22], [x - 9 + flop, -56 + flop], [x + 3 + flop, -64 + flop], [x + 9 + flop * 0.6, -50 + flop], [x + 7, -22]], '#a39aa6', { line: 4.5, dx: -2, dy: -2 });
-  }
-  const fuzz: Pt[] = [];
-  for (let k = 0; k < 26; k++) {
-    const a = (k / 26) * Math.PI * 2;
-    const q = (k % 2 ? 27 : 35) + r() * 4;
-    fuzz.push([Math.cos(a) * q, Math.sin(a) * q * 0.94]);
-  }
-  gouache(c, () => {
-    c.beginPath();
-    fuzz.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y)));
-    c.closePath();
-  }, '#b9b0bb', { line: 4.5, shade: 0.2, dx: -5, dy: -6 });
-  const mood = anim === 'sleep' ? 'shut' : anim === 'stagger' ? 'cross' : anim === 'recover' ? 'shut' : 'angry';
-  pieEye(c, -2, -6, 7.5, 11, mood, [0.5, 0.2], -0.3);
-  pieEye(c, 16, -6, 7, 10.5, mood, [0.5, 0.2], 0.3);
-  if (anim === 'windup' || anim === 'leap') grin(c, 8, 9, 13, 11, 5);
-  else line(c, [[1, 11], [8, 14], [15, 11]], 3);
-  c.restore();
-}
-
-/** Standing scenery. Origin at the base centre. */
-export function drawProp(c: Ctx, kind: string, i: number): void {
-  const r = pen(i + 3);
-  if (kind === 'spool') {
+/** Standing scenery, about 60 units in radius. Origin at the base centre. */
+const PROPS: Record<string, Draw> = {
+  spool: (c, _i, r) => {
     blob(c, round(0, -8, 66, 24, r, 0.01), '#b97a3d', { line: 6 });
     gouache(c, () => blobPath(c, [[-46, -112], [0, -104], [46, -112], [52, -64], [46, -18], [0, -8], [-46, -18], [-52, -64]]), '#3f7f8c', { line: 6, dx: -12, dy: -6 });
     c.globalAlpha = 0.4;
@@ -54,7 +28,8 @@ export function drawProp(c: Ctx, kind: string, i: number): void {
     c.globalAlpha = 1;
     blob(c, round(0, -120, 64, 23, r, 0.01), '#d79c57', { line: 6, dx: -4, dy: -4 });
     blob(c, round(0, -122, 17, 6, r, 0.01), INK, { line: 2, shade: 0 });
-  } else if (kind === 'button') {
+  },
+  button: (c, _i, r) => {
     blob(c, round(0, -14, 68, 46, r, 0.01), '#8d2c3f', { line: 6 });
     blob(c, round(0, -26, 66, 44, r, 0.01), '#cf4f5f', { line: 6, dx: -6, dy: -6 });
     c.beginPath();
@@ -62,8 +37,115 @@ export function drawProp(c: Ctx, kind: string, i: number): void {
     c.lineWidth = 4;
     c.stroke();
     for (const [x, y] of [[-15, -35], [15, -35], [-15, -17], [15, -17]] as const) blob(c, round(x, y, 7, 5, r), INK, { line: 1, shade: 0 });
-  } else if (kind === 'lamp') {
-    // The rest point: a sewing-machine lamp with a kindly glow.
+  },
+  cushion: (c, _i, r) => {
+    blob(c, [[-70, -10], [-62, -62], [0, -84], [62, -62], [70, -10], [0, 6]], '#8a6a9c', { line: 6, dx: -9, dy: -9 });
+    for (const [x, y] of [[-34, -58], [-6, -72], [30, -62], [10, -44]] as const) {
+      line(c, [[x, y], [x + x * 0.3, y - 42]], 5);
+      blob(c, round(x + x * 0.3, y - 46, 8, 8, r), ['#f2c230', '#d8432f', '#2f9c95', '#fff3cf'][(x + 40) % 4]!, { line: 3.5, shade: 0.15, dx: -2, dy: -2 });
+    }
+    line(c, [[-60, -20], [0, 0], [60, -20]], 4, '#d9b252');
+  },
+  soap: (c, _i, r) => {
+    gouache(c, box(c, -62, -58, 124, 60, 22), '#a9d3c2', { line: 6, dx: -8, dy: -10 });
+    blob(c, round(0, -54, 58, 16, r, 0.01), '#d3efe2', { line: 0, shade: 0 });
+    label(c, 'SUDS', 0, -18, 30, '#4f8a7c');
+    for (const [x, y, q] of [[-40, -70, 15], [-14, -80, 20], [22, -74, 13], [50, -66, 10]] as const) blob(c, round(x, y, q, q, r), 'rgba(255,255,255,.9)', { line: 4, shade: 0.05 });
+  },
+  basket: (c, _i, r) => {
+    for (const [x, y, f] of [[-26, -84, '#f1ead6'], [18, -90, '#8fb6c8'], [34, -74, '#d8694a']] as const) blob(c, round(x, y, 30, 20, r, 0.06), f, { line: 5 });
+    gouache(c, () => blobPath(c, [[-66, -74], [66, -74], [54, -4], [0, 4], [-54, -4]]), '#c08a4a', { line: 6, dx: -9, dy: -6 });
+    c.globalAlpha = 0.5;
+    for (let y = -60; y < -4; y += 14) line(c, [[-60, y], [0, y + 8], [60, y]], 3.5);
+    for (let x = -44; x < 60; x += 22) line(c, [[x, -70], [x * 0.88, 0]], 3.5);
+    c.globalAlpha = 1;
+    blob(c, round(0, -74, 70, 12, r, 0.02), '#d9a560', { line: 5 });
+  },
+  tin: (c, _i, r) => {
+    gouache(c, box(c, -52, -120, 104, 118, 10), '#c8412f', { line: 6, dx: -10, dy: -4 });
+    gouache(c, box(c, -52, -84, 104, 46, 0), '#f4e7c5', { line: 4, dx: -8, dy: 0 });
+    label(c, 'BEANS', 0, -52, 30, '#a32718');
+    blob(c, round(0, -120, 54, 16, r, 0.01), '#cfd5d8', { line: 6, dx: -3, dy: -3 });
+    c.globalAlpha = 0.5;
+    line(c, [[-34, -118], [0, -112], [34, -118]], 3);
+    c.globalAlpha = 1;
+  },
+  bottle: (c, _i, r) => {
+    gouache(c, () => blobPath(c, [[-14, -150], [14, -150], [16, -112], [44, -82], [44, -6], [0, 4], [-44, -6], [-44, -82], [-16, -112]]), '#5f8f5a', { line: 6, dx: -10, dy: -5 });
+    line(c, [[-28, -76], [-28, -26]], 8, 'rgba(255,255,255,.5)');
+    gouache(c, box(c, -30, -70, 64, 40, 4), '#f4e7c5', { line: 4 });
+    label(c, 'OIL', 2, -41, 28);
+    gouache(c, box(c, -13, -172, 26, 26, 5), '#d9a560', { line: 5 });
+    void r;
+  },
+  cup: (c, _i, r) => {
+    c.beginPath();
+    c.ellipse(56, -50, 22, 26, 0, 0, Math.PI * 2);
+    c.lineWidth = 20;
+    c.strokeStyle = INK;
+    c.stroke();
+    c.lineWidth = 9;
+    c.strokeStyle = '#f4efe2';
+    c.stroke();
+    gouache(c, () => blobPath(c, [[-58, -92], [58, -92], [50, -26], [24, 2], [-24, 2], [-50, -26]]), '#f4efe2', { line: 6, dx: -9, dy: -6 });
+    for (const x of [-30, 0, 30]) star(c, x, -46, 11, '#5b7fc4', 5);
+    blob(c, round(0, -92, 60, 16, r, 0.01), '#7a4a2c', { line: 6 });
+  },
+  blocks: (c) => {
+    for (const [x, y, s, f, t] of [[-34, 0, 62, '#d8694a', 'A'], [32, -2, 60, '#5b8fb0', 'B'], [-2, -58, 58, '#e3a72f', 'C']] as const) {
+      gouache(c, box(c, x - s / 2, y - s, s, s, 6), f, { line: 6, dx: -7, dy: -7 });
+      gouache(c, box(c, x - s / 2 + 9, y - s + 9, s - 18, s - 18, 4), '#f7e9c8', { line: 3, shade: 0 });
+      label(c, t, x, y - s / 2 + 14, 40);
+    }
+  },
+  drum: (c, _i, r) => {
+    gouache(c, box(c, -62, -80, 124, 78, 14), '#c8412f', { line: 6, dx: -9, dy: -6 });
+    for (let i = 0; i < 5; i++) line(c, [[-60 + i * 24, i % 2 ? -72 : -10], [-36 + i * 24, i % 2 ? -10 : -72]], 5, '#f2c230');
+    blob(c, round(0, -80, 64, 20, r, 0.01), '#f7eeda', { line: 6 });
+    line(c, [[-20, -92], [38, -128]], 9);
+    line(c, [[-20, -92], [38, -128]], 4, '#d9a560');
+  },
+  gear: (c, _i, r) => {
+    const teeth: Pt[] = [];
+    for (let k = 0; k < 48; k++) {
+      const a = (k / 48) * Math.PI * 2;
+      const q = k % 4 < 2 ? 72 : 56;
+      teeth.push([Math.cos(a) * q, -20 + Math.sin(a) * q * 0.66]);
+    }
+    c.save();
+    c.translate(0, 14);
+    gouache(c, poly(c, teeth), '#6d5226', { line: 6 });
+    c.restore();
+    gouache(c, poly(c, teeth), '#c29a45', { line: 6, dx: -6, dy: -6 });
+    blob(c, round(0, -20, 22, 15, r, 0.01), '#3b3340', { line: 5 });
+  },
+  spring: (c, _i, r) => {
+    for (const [w, color] of [[17, INK], [9, '#c8ccd0']] as const) {
+      c.beginPath();
+      for (let k = 0; k <= 60; k++) c.lineTo(Math.sin((k / 60) * Math.PI * 12) * 34, -8 - (k / 60) * 112);
+      c.lineWidth = w;
+      c.lineCap = 'round';
+      c.strokeStyle = color;
+      c.stroke();
+    }
+    blob(c, round(0, -4, 48, 14, r, 0.01), '#6b6470', { line: 5 });
+    blob(c, round(0, -122, 42, 13, r, 0.01), '#8d8794', { line: 5 });
+  },
+  candle: (c, i, r) => {
+    blob(c, round(0, -4, 44, 14, r), '#efe3c6', { line: 5 });
+    gouache(c, box(c, -22, -96, 44, 94, 10), '#f7eeda', { line: 6, dx: -6, dy: -3 });
+    blob(c, [[-22, -88], [-10, -94], [-8, -62], [-16, -56], [-23, -66]], '#fffaf0', { line: 4, shade: 0 });
+    const f = Math.sin(i * 1.6) * 5;
+    c.fillStyle = 'rgba(255,214,110,.28)';
+    c.beginPath();
+    c.arc(0, -122, 56 + f, 0, Math.PI * 2);
+    c.fill();
+    blob(c, [[0, -160 + f], [14, -126], [0, -104], [-14, -126]], '#f7a52c', { line: 5, shade: 0 });
+    blob(c, [[0, -138 + f], [6, -120], [0, -108], [-6, -120]], '#fff3cf', { line: 0, shade: 0 });
+  },
+
+  // ---------------------------------------------------------------- things you use
+  lamp: (c, i, r) => {
     blob(c, round(0, -6, 46, 16, r, 0.01), '#3b4a5a', { line: 6 });
     hose(c, [-4, -10], [6, -128], 30, 11, '#3b4a5a');
     blobPath(c, round(26, -112, 40 + (i % 2) * 3, 34 + (i % 2) * 3, r));
@@ -71,33 +153,203 @@ export function drawProp(c: Ctx, kind: string, i: number): void {
     c.fill();
     blob(c, round(26, -114, 17, 20, r), '#ffe9a0', { line: 4.5, shade: 0.06 });
     gouache(c, () => blobPath(c, [[-6, -158], [36, -160], [66, -122], [44, -118], [-2, -118], [-20, -126]]), '#2f9c95', { line: 6 });
-    pieEye(c, 21, -108, 4, 6, i % 8 === 7 ? 'shut' : 'open');
-    pieEye(c, 33, -108, 4, 6, i % 8 === 7 ? 'shut' : 'open');
-  } else if (kind === 'grave') {
+    for (const x of [21, 33]) pieEye(c, x, -108, 4, 6, i % 8 === 7 ? 'shut' : 'open');
+  },
+  unlit: (c, _i, r) => {
+    blob(c, round(0, -6, 46, 16, r, 0.01), '#3b4a5a', { line: 6 });
+    hose(c, [-4, -10], [6, -118], 42, 11, '#3b4a5a');
+    blob(c, round(30, -96, 16, 18, r), '#6f6470', { line: 4.5, shade: 0.1 });
+    gouache(c, () => blobPath(c, [[-2, -146], [38, -146], [70, -104], [48, -98], [2, -104], [-14, -114]]), '#4f6a70', { line: 6 });
+    for (const x of [25, 37]) pieEye(c, x, -92, 4, 5, 'shut');
+  },
+  grave: (c, i, r) => {
     for (const [x, y, f] of [[-14, -8, '#d8432f'], [12, -8, '#e3a72f'], [0, -20, '#2f9c95']] as const) {
       blob(c, round(x, y + Math.sin(i) * 2, 15, 11, r), f, { line: 4, dx: -2, dy: -3 });
       for (const k of [-4, 4]) blob(c, round(x + k, y + Math.sin(i) * 2, 1.6, 1.6, r), INK, { line: 0.5, shade: 0 });
     }
-  }
-}
+  },
+  /** i: 0 = off, 1 = pulled. */
+  lever: (c, i, r) => {
+    gouache(c, box(c, -36, -26, 72, 26, 8), '#8a5a34', { line: 6, dx: -5, dy: -5 });
+    const a = i ? 0.75 : -0.75;
+    line(c, [[0, -20], [Math.sin(a) * 74, -20 - Math.cos(a) * 74]], 14);
+    line(c, [[0, -20], [Math.sin(a) * 74, -20 - Math.cos(a) * 74]], 6.5, '#c8ccd0');
+    blob(c, round(Math.sin(a) * 78, -20 - Math.cos(a) * 78, 16, 16, r), i ? '#5f9e5a' : '#d8432f', { line: 5, dx: -4, dy: -4 });
+  },
+  /** i: 0 = shut, 1 = open, 2 = guarded. */
+  chest: (c, i, r) => {
+    if (i === 1) gouache(c, () => blobPath(c, [[-50, -52], [-44, -104], [0, -118], [44, -104], [50, -52]]), '#7a3d52', { line: 6 });
+    gouache(c, box(c, -52, -54, 104, 54, 8), '#a9604f', { line: 6, dx: -7, dy: -6 });
+    if (i !== 1) {
+      gouache(c, () => blobPath(c, [[-56, -46], [-52, -84], [0, -96], [52, -84], [56, -46], [0, -40]]), '#c47a5c', { line: 6, dx: -7, dy: -7 });
+      blob(c, round(0, -48, 13, 15, r), i === 2 ? '#8d8794' : '#f2c230', { line: 5, dx: -3, dy: -3 });
+      if (i === 2) {
+        line(c, [[-50, -86], [50, -8]], 7, '#8d8794');
+        line(c, [[50, -86], [-50, -8]], 7, '#8d8794');
+      }
+    } else {
+      c.beginPath();
+      c.ellipse(0, -54, 46, 11, 0, 0, Math.PI * 2);
+      c.fillStyle = INK;
+      c.fill();
+    }
+    for (const x of [-34, 34]) line(c, [[x, -48], [x, -6]], 5, '#7a3d30');
+  },
+  crack: (c) => {
+    line(c, [[-10, 24], [6, -8], [-8, -34], [14, -66], [2, -96]], 9);
+    for (const [a, b] of [[[6, -8], [34, -22]], [[-8, -34], [-38, -44]], [[14, -66], [38, -84]], [[-8, -34], [-26, -8]]] as [Pt, Pt][]) line(c, [a, b], 6);
+    line(c, [[0, -30], [6, -46]], 3, '#f2c230');
+  },
+  /** A seam in the world. i: 0 = shut with stitches, 1.. = open and breathing. */
+  exit: (c, i, r) => {
+    const open = i > 0;
+    gouache(c, () => blobPath(c, [[-62, 6], [-66, -96], [-34, -162], [0, -176], [34, -162], [66, -96], [62, 6], [0, 12]]), '#b8433a', { line: 7, dx: -7, dy: -7 });
+    const w = open ? 40 + Math.sin(i * 1.05) * 3 : 34;
+    gouache(c, () => blobPath(c, [[-w, 2], [-w - 4, -90], [-18, -138], [0, -146], [18, -138], [w + 4, -90], [w, 2], [0, 6]]), open ? '#20131c' : '#7a5a48', { line: 5, shade: 0 });
+    if (open) {
+      const g = c.createRadialGradient(0, -50, 4, 0, -50, 66);
+      g.addColorStop(0, 'rgba(255,226,140,.85)');
+      g.addColorStop(1, 'rgba(255,200,110,0)');
+      c.fillStyle = g;
+      c.fillRect(-40, -120, 80, 120);
+    } else {
+      for (let k = 0; k < 6; k++) {
+        const y = -14 - k * 22;
+        line(c, [[-20, y], [20, y - 12]], 6, '#fff3cf');
+        line(c, [[20, y], [-20, y - 12]], 6, '#fff3cf');
+      }
+    }
+    for (let k = 0; k < 9; k++) {
+      const a = Math.PI + (k / 8) * Math.PI;
+      blob(c, round(Math.cos(a) * 53, -92 + Math.sin(a) * 68, 5, 5, r), '#f2c230', { line: 2.5, shade: 0 });
+    }
+  },
 
-/** Dressmaker's pin, pointing right. */
-export function drawPin(c: Ctx, pink: boolean, i: number): void {
-  const r = pen(i + 1);
-  line(c, [[-24, 0], [26, 0]], 9);
-  line(c, [[-24, 0], [24, 0]], 4, '#eef3f0');
-  blob(c, round(-24, 0, 14, 14, r), pink ? PINK : '#f2c230', { line: 4.5, dx: -3, dy: -3 });
-  if (pink) star(c, -24, 0, 7 + (i % 2) * 2, '#fff', 4, i * 0.5);
-}
+  // ---------------------------------------------------------------- people
+  specs: (c, i, r) => {
+    const s = Math.sin((i / 8) * Math.PI * 2);
+    for (const k of [-1, 1]) {
+      hose(c, [k * 22, -34], [k * 20, -4], k * 6, 7);
+      shoe(c, k * 20, -4, 10, 0, '#7a3d52', r);
+      line(c, [[k * 64, -78 + s * 3], [k * 86, -96], [k * 82, -58]], 6);
+    }
+    hose(c, [-50, -56], [-74, -34 + s * 4], -8, 6);
+    hose(c, [50, -56], [80, -88 - s * 6], 8, 6);
+    glove(c, 80, -90 - s * 6, 10, -1.2, false, r);
+    glove(c, -74, -32 + s * 4, 10, 2, true, r);
+    gouache(c, () => blobPath(c, [[-34, -52], [34, -52], [30, -26], [0, -18], [-30, -26]]), '#c9879c', { line: 5 });
+    for (const k of [-1, 1]) {
+      blob(c, round(k * 34, -78 + s * 3, 32, 32, r, 0.01), '#e6f3f2', { line: 11, shade: 0.06 });
+      c.beginPath();
+      c.ellipse(k * 34, -78 + s * 3, 32, 32, 0, 0, Math.PI * 2);
+      c.lineWidth = 5;
+      c.strokeStyle = '#d9b252';
+      c.stroke();
+      pieEye(c, k * 34 + 3, -78 + s * 3, 12, 17, i === 6 ? 'shut' : 'open', [0.4, 0.2]);
+    }
+    line(c, [[-6, -84], [0, -90], [6, -84]], 9);
+    line(c, [[-14, -44], [0, -34], [14, -44]], 4);
+    blob(c, [[-20, -112], [0, -130], [22, -112], [0, -106]], '#efe3e6', { line: 5 });
+  },
+  iron: (c, i, r) => {
+    const s = Math.sin((i / 8) * Math.PI * 2);
+    for (const k of [-1, 1]) shoe(c, k * 34, -4, 13, 0, '#3b2219', r);
+    c.translate(0, s * 2);
+    line(c, [[-44, -86], [-40, -128], [44, -128], [50, -92]], 24);
+    line(c, [[-44, -86], [-40, -128], [44, -128], [50, -92]], 12, '#8a5a34');
+    gouache(c, () => blobPath(c, [[-78, -8], [-72, -62], [-20, -92], [48, -86], [92, -10], [0, -2]]), '#5b6472', { line: 7, shade: 0.28, dx: -9, dy: -9 });
+    gouache(c, () => blobPath(c, [[-80, -20], [94, -20], [98, -2], [-80, 2]]), '#aab4ba', { line: 5, dx: 0, dy: -5 });
+    pieEye(c, 2, -58, 10, 13, i === 5 ? 'shut' : 'angry', [0.3, 0.2], -0.3);
+    pieEye(c, 34, -58, 10, 13, i === 5 ? 'shut' : 'angry', [0.3, 0.2], 0.3);
+    gouache(c, () => blobPath(c, [[18, -44], [44, -48], [66, -36], [40, -26], [18, -32], [-6, -26], [-30, -36], [-8, -48]]), '#efe3c6', { line: 4, shade: 0.08 });
+    if (i % 4 < 2) blob(c, round(-54, -104 - i * 5, 9, 8, r), '#fbf3e0', { line: 3, shade: 0 });
+  },
+  penny: (c, i, r) => {
+    const s = Math.sin((i / 8) * Math.PI * 2);
+    for (const k of [-1, 1]) {
+      hose(c, [k * 18, -20], [k * 18, -4], 0, 7);
+      shoe(c, k * 18, -4, 10, 0, '#d8432f', r);
+    }
+    hose(c, [48, -44], [78, -70 + s * 7], 10, 6);
+    glove(c, 78, -72 + s * 7, 10, -0.6, false, r);
+    hose(c, [-48, -44], [-60, -18], -8, 6);
+    glove(c, -60, -18, 10, 2.4, true, r);
+    gouache(c, () => blobPath(c, [[-46, -78], [46, -78], [60, -36], [36, -8], [-36, -8], [-60, -36]]), '#5f9e5a', { line: 6, dx: -8, dy: -8 });
+    line(c, [[-50, -80], [0, -94], [50, -80]], 15);
+    line(c, [[-50, -80], [0, -94], [50, -80]], 7, '#f2c230');
+    for (const k of [-1, 1]) blob(c, round(k * 9, -104 + s * 2, 9, 9, r), '#f2c230', { line: 4 });
+    pieEye(c, -10, -58, 10, 14, i === 7 ? 'shut' : 'open', [0.4, 0]);
+    pieEye(c, 18, -58, 10, 14, i === 7 ? 'shut' : 'open', [0.4, 0]);
+    for (const x of [-10, 18]) line(c, [[x - 11, -72], [x - 16, -78]], 3.5);
+    grin(c, 4, -34, 18, 10, 6);
+    blob(c, round(-36, -40, 7, 5, r), '#e88f8f', { line: 0, shade: 0 });
+  },
+};
+export const drawProp = (c: Ctx, kind: string, i: number): void => PROPS[kind]!(c, i, pen(i + 3));
 
-export function drawThrownNeedle(c: Ctx, i: number): void {
-  line(c, [[-90, 0], [-120, i % 2 ? 14 : -14], [-150, 0]], 5, '#fff3cf');
-  gouache(c, () => blobPath(c, [[-70, -7], [-54, -11], [40, -8], [104, 0], [40, 8], [-54, 11], [-70, 7]]), '#eef3f0', { line: 6, dx: 0, dy: -4 });
-  line(c, [[-60, 0], [-40, 0]], 6);
-}
+/** Everything that flies, pointing right. */
+const SHOTS: Record<ShotKind, (c: Ctx, pink: boolean, i: number, r: () => number) => void> = {
+  pin: (c, pink, i, r) => {
+    line(c, [[-24, 0], [26, 0]], 9);
+    line(c, [[-24, 0], [24, 0]], 4, '#eef3f0');
+    blob(c, round(-24, 0, 14, 14, r), pink ? PINK : '#f2c230', { line: 4.5, dx: -3, dy: -3 });
+    if (pink) star(c, -24, 0, 7 + (i % 2) * 2, '#fff', 4, i * 0.5);
+  },
+  needle: (c, _pink, i) => {
+    line(c, [[-90, 0], [-120, i % 2 ? 14 : -14], [-150, 0]], 5, '#fff3cf');
+    gouache(c, () => blobPath(c, [[-70, -7], [-54, -11], [40, -8], [104, 0], [40, 8], [-54, 11], [-70, 7]]), '#eef3f0', { line: 6, dx: 0, dy: -4 });
+    line(c, [[-60, 0], [-40, 0]], 6);
+  },
+  button: (c, _pink, i, r) => {
+    c.rotate(i * 0.7);
+    blob(c, round(0, 0, 13, 13, r), '#2f9c95', { line: 4, dx: -3, dy: -3 });
+    for (const [x, y] of [[-4, -4], [4, -4], [-4, 4], [4, 4]] as const) blob(c, round(x, y, 1.6, 1.6, r), INK, { line: 0.5, shade: 0 });
+  },
+  bubble: (c, pink, i, r) => {
+    const q = 25 + (i % 2) * 2;
+    blob(c, round(0, 0, q, q, r, 0.03), pink ? 'rgba(255,127,176,.75)' : 'rgba(190,232,240,.72)', { line: 4.5, shade: 0 });
+    line(c, [[-13, -9], [-8, -16], [1, -18]], 5, '#fff');
+  },
+  lid: (c, pink, i, r) => {
+    c.rotate(i * 0.8);
+    blob(c, round(0, 0, 38, 36, r, 0.01), pink ? PINK : '#8d98a4', { line: 6, dx: -7, dy: -7 });
+    blob(c, round(0, 0, 25, 24, r, 0.01), pink ? '#ffa9ca' : '#aab4ba', { line: 3 });
+    blob(c, round(0, 0, 9, 9, r), INK, { line: 2, shade: 0 });
+  },
+  ball: (c, pink, i, r) => {
+    c.rotate(i * 0.6);
+    blob(c, round(0, 0, 23, 23, r, 0.01), pink ? PINK : '#d8432f', { line: 5 });
+    line(c, [[-20, 0], [0, 8], [20, 0]], 7, '#fff3cf');
+    star(c, 0, -8, 7, '#f2c230');
+  },
+  card: (c, pink, i, r) => {
+    c.rotate(i * 0.5);
+    gouache(c, box(c, -17, -12, 34, 24, 4), pink ? PINK : '#fffaf0', { line: 4, dx: -3, dy: -2 });
+    blob(c, [[0, -6], [6, 0], [0, 7], [-6, 0]], pink ? '#fff' : '#d8432f', { line: 1, shade: 0 });
+    void r;
+  },
+  shot: (c, pink, i, r) => {
+    line(c, [[-30 - i * 2, 0], [-14, 0]], 5, 'rgba(255,243,207,.8)');
+    blob(c, round(0, 0, 11, 10, r), pink ? PINK : '#d9a560', { line: 4, dx: -2, dy: -3 });
+  },
+  dust: (c, pink, i, r) => {
+    for (const [x, y, q] of [[-10, 4, 11], [7, 6, 12], [0, -7, 13]] as const) blob(c, round(x, y, q + (i % 2), q, r, 0.06), pink ? PINK : '#b9a8bd', { line: 4, dx: -3, dy: -3 });
+  },
+  spark: (c, _pink, i) => {
+    star(c, 0, 0, 20, '#ffd36a', 6, i * 0.5);
+    star(c, 0, 0, 10, '#fff', 5, -i * 0.4);
+  },
+  bomb: (c, _pink, i, r) => {
+    c.rotate(i * 0.8);
+    gouache(c, box(c, -11, -17, 22, 34, 8), '#3b3340', { line: 4.5, dx: -3, dy: -3 });
+    line(c, [[-10, -4], [10, -4]], 6, '#f4e7c5');
+    blob(c, round(0, -19, 10, 6, r), '#c8ccd0', { line: 4 });
+  },
+};
+export const drawShot = (c: Ctx, kind: ShotKind, pink: boolean, i: number): void => SHOTS[kind](c, pink, i, pen(i + 1));
 
-export type FxKind = 'pow' | 'star' | 'puff' | 'spark';
-export const FX_FRAMES: Record<FxKind, number> = { pow: 5, star: 5, puff: 6, spark: 5 };
+export type FxKind = 'pow' | 'star' | 'puff' | 'spark' | 'flame' | 'drop';
+export const FX_FRAMES: Record<FxKind, number> = { pow: 5, star: 5, puff: 6, spark: 5, flame: 5, drop: 5 };
 
 export function drawFx(c: Ctx, kind: FxKind, i: number): void {
   const t = i / (FX_FRAMES[kind] - 1);
@@ -113,6 +365,12 @@ export function drawFx(c: Ctx, kind: FxKind, i: number): void {
     const size = (kind === 'pow' ? 62 : 48) * [0.6, 1, 0.9, 0.6, 0.3][i]!;
     star(c, 0, 0, size, kind === 'pow' ? '#f2c230' : PINK, 8, i * 0.3);
     star(c, 0, 0, size * 0.55, '#fffdf0', 7, i * -0.4);
+  } else if (kind === 'flame') {
+    const h = 58 * (1 - t * 0.55);
+    blob(c, [[0, -h], [17 - t * 8, -h * 0.4], [10, 4], [-10, 4], [-17 + t * 8, -h * 0.4]], '#f08a2c', { line: 4, shade: 0 });
+    blob(c, [[0, -h * 0.6], [8, -h * 0.2], [0, 2], [-8, -h * 0.2]], '#fff0b0', { line: 0, shade: 0 });
+  } else if (kind === 'drop') {
+    for (let k = 0; k < 5; k++) blob(c, round((k - 2) * (8 + t * 12), -Math.sin((t * 0.8 + 0.1) * Math.PI) * (24 + (k % 2) * 16), 7 * (1 - t * 0.6), 9 * (1 - t * 0.6), r), '#bfe6f5', { line: 3, shade: 0 });
   } else {
     star(c, 0, 0, 24 * (1 - t * 0.7), '#fff3cf', 5, i * 0.5);
   }
