@@ -149,7 +149,9 @@ export function bot(w: World, skill: number, seed: number) {
     if (p.meter >= p.mods.specialCost && safe && d < 200 && p.hero !== 'patch') return { ax, ay, buttons: tap(Btn.Special) };
     if (safe || e.state === 'stalk') {
       if (d > e.radius + 70) return { mx: ax, my: ay, ax, ay };
-      if (p.stamina > 30) return { ax, ay, buttons: tap(e.state === 'stagger' ? Btn.Heavy : Btn.Attack) };
+      // Two quick ones, then a finisher if there is still time for it.
+      const finish = safe && skill > 0.5 && p.state === 'attack' && p.combo >= 1;
+      if (p.stamina > 30) return { ax, ay, buttons: tap(finish || e.state === 'stagger' ? Btn.Heavy : Btn.Attack) };
     }
     return d < 260 ? { mx: -ax, my: -ay, ax, ay } : { ax, ay };
   };

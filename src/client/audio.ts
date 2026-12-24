@@ -183,6 +183,14 @@ export function playEvent(e: GameEvent): void {
     case 'parry':
       tone('triangle', 880, 1760, 0.16, 0.4);
       return tone('triangle', 1320, 2640, 0.24, 0.3, 0.05);
+    case 'slip': return [988, 1319, 1976].forEach((f, i) => tone('triangle', f, f * 1.02, 0.18, 0.28, i * 0.035));
+    case 'cast':
+      hiss(2600, 2, 0.14, 0.3);
+      return e.caught ? tone('triangle', 330, 880, 0.14, 0.3, 0.05) : undefined;
+    case 'launch': return tone('sine', 240, 980, 0.22, 0.32);
+    case 'splat': tone('square', 160, 60, 0.12, 0.25); return hiss(600, 0.7, 0.12, 0.5);
+    case 'wound': return tone('triangle', 660, 1320, 0.14, 0.3);
+    case 'grand': [262, 392, 523, 784].forEach((f, i) => tone('sawtooth', f, f * 1.5, 0.4, 0.16, i * 0.05)); return hiss(900, 0.6, 0.4, 0.5);
     case 'evade': return tone('sine', 600, 1100, 0.09, 0.12);
     case 'dodge': return tone('sine', 260, 560, 0.16, 0.2);
     case 'heal': return [523, 659, 784].forEach((f, i) => tone('triangle', f, f, 0.2, 0.25, i * 0.07));

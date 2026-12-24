@@ -8,7 +8,7 @@ import {
 import { LAMPS } from '../sim/zone.ts';
 
 /** Bump whenever message shapes or sim behaviour change: mismatched clients are turned away. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 export type EnemyView = Omit<Enemy, 'mem'>;
 

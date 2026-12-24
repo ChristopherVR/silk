@@ -15,6 +15,17 @@ export interface Swing {
   lunge: number;
   /** Fires a button instead of swinging. */
   shot?: number;
+  /** Buttons fired at once, and the angle they cover. */
+  fan?: number;
+  spread?: number;
+  /** Separate hits, spread evenly over the active ticks. */
+  hits?: number;
+  /** Throws regulars into the air at this speed. */
+  launch?: number;
+  /** Sends regulars sliding away at this speed. Negative: reels them in to your feet. */
+  shove?: number;
+  /** Ticks a regular is left tangled for. */
+  bind?: number;
 }
 
 export type WeaponType = 'needle' | 'mallet' | 'snips' | 'hook' | 'sling';
@@ -113,6 +124,13 @@ export interface Mods {
   leech: number;
   /** Parries burst for this much around you. */
   riposte: number;
+  /** Extra ticks in which a roll counts as a slipstitch. */
+  slip: number;
+  /** Multipliers: replies after a parry or slipstitch, hits on airborne regulars, speed of winding up a heavy, verve earned. */
+  reply: number;
+  juggle: number;
+  wind: number;
+  verve: number;
 }
 
 export interface CharmDef {
@@ -121,7 +139,7 @@ export interface CharmDef {
   /** Added to the base value, or multiplied when the key is in SCALES. */
   mod: Partial<Mods>;
 }
-const SCALES: (keyof Mods)[] = ['speed', 'regen', 'dodgeCost', 'power', 'poise', 'thread', 'revive', 'greed', 'luck'];
+const SCALES: (keyof Mods)[] = ['speed', 'regen', 'dodgeCost', 'power', 'poise', 'thread', 'revive', 'greed', 'luck', 'reply', 'juggle', 'wind', 'verve'];
 
 export const CHARMS = {
   spare: { name: 'Spare Button', says: '+25 health.', mod: { hp: 25 } },
@@ -195,7 +213,7 @@ export function derive(hero: HeroId, stats: Stats, bag: Bag): Mods {
   const m: Mods = {
     hp: h.hp + stats.vigor * 12, stamina: h.stamina + stats.grit * 8, speed: h.speed, regen: 42, dodgeCost: 22, iframes: 15,
     parryTo: 11, heal: 50, flasks: 3, specialCost: 50, armor: 0, poise: 1, thread: 1, revive: 1, greed: 1, luck: 1,
-    desperate: 0, proud: 0, leech: 0, riposte: 0,
+    desperate: 0, proud: 0, leech: 0, riposte: 0, slip: 0, reply: 1, juggle: 1, wind: 1, verve: 1,
     power: (1 + stats.edge * 0.08) * WEAPONS[bag.weapon].power * (1 + (bag.weapons[bag.weapon] ?? 0) * 0.1),
   };
   for (const mod of [h.mod, ...bag.worn.map((c): Partial<Mods> => CHARMS[c].mod)]) {

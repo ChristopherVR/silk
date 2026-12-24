@@ -1,6 +1,6 @@
 import {
   CHARMS, CHARM_SLOTS, DIFFICULTY, ITEMS, ITEM_IDS, MAX_STAT, MAX_WEAPON, MOVESETS, PERKS, SHOP, STATS, STAT_SAYS, TIERS, WEAPONS, levelCost, waxCost, waxFee,
-  type CharmId, type ItemId, type WeaponId,
+  ARTS, GRANDS, HEROES, HOW, type CharmId, type ItemId, type Press, type WeaponId,
 } from '../sim/data.ts';
 import type { Act, Player } from '../sim/types.ts';
 import { bossesBeaten } from '../sim/world.ts';
@@ -10,6 +10,7 @@ import { drawProp, drawShot } from './art/props.ts';
 import { SLOT_COLORS } from './art/hero.ts';
 import { pen } from './art/ink.ts';
 import { drawWeapon } from './art/weapons.ts';
+import { keyFor } from './input.ts';
 import type { Local, Session, View } from './session.ts';
 import { button, closeScreen, el, openScreen } from './ui.ts';
 
@@ -104,7 +105,7 @@ export class Panels {
     })));
 
     if (this.kind === 'lamp') tabs(['Mend', 'Weapons', 'Charms', 'Travel', 'Knots']);
-    if (this.kind === 'kit') tabs(['Weapons', 'Charms', 'Items']);
+    if (this.kind === 'kit') tabs(['Weapons', 'Moves', 'Charms', 'Items']);
     switch (this.kind === 'shop' || this.kind === 'smith' ? this.kind : this.tab) {
       case 'Mend': {
         const cost = levelCost(p.stats);
@@ -122,6 +123,24 @@ export class Panels {
           list.append(this.row(weaponPic(id, color), `${w.name}${level ? ` +${level}` : ''}`, `${MOVESETS[w.type].says} ${perk}`, id === bag.weapon ? 'Held' : 'Hold', () => this.act({ a: 'wield', id }), id === bag.weapon));
         }
         break;
+      case 'Moves': {
+        const key = (b: Press) => keyFor(l.device, b).split(' or ')[0]!;
+        const type = WEAPONS[p.weapon].type;
+        const line = (name: string, says: string, ...how: string[]) => {
+          // Buttons only so that a gamepad can scroll through them.
+          const b = button('', 'item move', () => {}, el('span', 'text', '', el('b', '', name), el('small', '', says)), el('span', 'how', '', ...how.map((h) => el('kbd', '', h))));
+          b.setAttribute('aria-disabled', 'true');
+          list.append(b);
+        };
+        out.push(el('p', 'hint', `What the ${WEAPONS[p.weapon].name} can do. Try it on the dummy in the Sewing Box.`));
+        for (const { id, how, note } of HOW) line(ARTS[type][id].name, `${ARTS[type][id].says}${note ? ` ${note}` : ''}`, ...how.map(key));
+        line('Wound Heavy', 'Hold it to wind up for double damage. Roll to change your mind.', `Hold ${key('heavy')}`);
+        line('Thread Throw', 'Reels in a regular. Pulls you to a boss or a friend.', key('thread'), key('attack'));
+        line('Spike', 'Hit something in the air with a heavy to drive it into the floor.', key('dodge'), key('heavy'), key('heavy'));
+        line(HEROES[p.hero].special, 'Your special.', key('special'));
+        line(GRANDS[p.hero].name, `${GRANDS[p.hero].says} Needs a full meter.`, key('thread'), key('special'));
+        break;
+      }
       case 'Charms':
         out.push(el('p', 'hint', `Wearing ${bag.worn.length} of ${CHARM_SLOTS}.`));
         for (const id of bag.charms) {

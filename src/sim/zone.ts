@@ -58,7 +58,7 @@ const list: Zone[] = [
     id: 'box', name: 'The Sewing Box', theme: 'box',
     floor: [rect(-660, -420, 660, 460), rect(-110, -640, 110, -330)],
     props: [...prop('spool', 58, [-420, 360], [440, 350]), ...prop('button', 60, [-250, -330]), ...prop('cushion', 62, [260, -320])],
-    arenas: [], lamps: [{ id: 'box', x: 0, y: 60 }], mobs: [], switches: [],
+    arenas: [], lamps: [{ id: 'box', x: 0, y: 60 }], mobs: mob('dummy', [150, 340]), switches: [],
     chests: [],
     exits: [
       { x: -600, y: 180, to: 'drawer', label: 'The Haberdashery Drawer' },

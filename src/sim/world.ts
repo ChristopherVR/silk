@@ -79,13 +79,13 @@ function createEnemy(w: World, kind: EnemyKind, x: number, y: number, minion = f
   const boss = isBoss({ kind }) ? BOSSES[kind as BossKind] : null;
   const def = boss ?? MOBS[kind as MobKind];
   const [tough, hurt] = boss ? [1, boss.power] : (DEPTH[w.zone] ?? [1, 1]);
-  const hp = Math.round(def.hp * tough * DIFFICULTY[w.difficulty].hp * (1 + SCALE.loopHp * w.loop) * (minion ? 0.7 : 1));
+  const hp = Math.round(def.hp * (boss ? SCALE.heft : tough) * DIFFICULTY[w.difficulty].hp * (1 + SCALE.loopHp * w.loop) * (minion ? 0.7 : 1));
   return {
     id: w.nextId++, kind, x, y, z: 0, dx: 0, dy: 1,
     hp, maxHp: hp, poise: def.poise, maxPoise: def.poise, poiseDelay: 0,
     state: 'sleep', t: 0, stun: 0, move: '', phase: 1, target: 0, bound: 0, radius: def.radius,
     homeX: x, homeY: y, tx: 0, ty: 0, pause: 30, power: hurt * enemyPower(w),
-    mem: { swings: {}, struck: [], cooldowns: {}, threat: {}, cuts: 0, held: 0, last: '', minion },
+    mem: { swings: {}, struck: [], cooldowns: {}, threat: {}, cuts: 0, held: 0, last: '', vz: 0, sx: 0, sy: 0, spike: 0, minion },
   };
 }
 onSummon((w, kind, x, y) => {
@@ -191,6 +191,9 @@ function restore(p: Player): void {
   p.pending = null;
   p.kx = p.ky = 0;
   p.starch = p.sugar = 0;
+  p.linger = p.rush = p.counter = 0;
+  p.verve = 0;
+  p.recent = [];
   p.iframes = 30;
 }
 
@@ -480,7 +483,7 @@ function stepHazards(w: World): void {
     for (const p of w.players) {
       if (!isStanding(p) || h.struck.includes(p.id) || !inside(p, PLAYER.radius * 0.4)) continue;
       const from = h.x === h.x2 && h.y === h.y2 ? { x: h.x, y: h.y } : { x: p.x, y: p.y };
-      if (hitPlayer(w, p, { damage: h.damage, knock: lingering ? 60 : 320, ...from, parryable: false, enemy: 0 })) h.struck.push(p.id);
+      if (hitPlayer(w, p, { damage: h.damage, knock: lingering ? 60 : 320, ...from, parryable: false, enemy: 0, dull: lingering })) h.struck.push(p.id);
     }
     return h.life > 0;
   });
@@ -501,6 +504,7 @@ function stepFight(w: World): void {
     // Whoever followed you in goes home: a boss fight is between you and the boss.
     for (const m of w.enemies) {
       if (isBoss(m) || m.hp <= 0) continue;
+      m.mem.vz = m.mem.sx = m.mem.sy = 0;
       if (m.state !== 'sleep') emit(w, { e: 'poof', x: m.x, y: m.y });
       Object.assign(m, { x: m.homeX, y: m.homeY, z: 0, target: 0 });
       setEnemy(m, 'sleep');
@@ -615,7 +619,7 @@ export function stepWorld(w: World, inputs: Map<number, PlayerInput[]>): void {
       resolveSwing(w, p);
       crackWalls(w, p);
       if (p.state === 'item' && p.t === PLAYER.item.at) useItem(w, p);
-      if (p.state === 'free' && input.buttons & ~before & Btn.Interact) interact(w, p);
+      if ((p.state === 'free' || p.state === 'sprint') && input.buttons & ~before & Btn.Interact) interact(w, p);
       // Someone opened a door: everyone has moved, so this tick's leftovers no longer apply.
       if (w.zone !== zone || w.scene) return;
     }

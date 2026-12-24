@@ -25,14 +25,14 @@ type Named = 'move' | 'attack' | 'heavy' | 'dodge' | 'parry' | 'heal' | 'item' |
 export const CONTROLS: Record<Named, { does: string; keys: string; keys2: string; pad: string }> = {
   move: { does: 'Move', keys: 'W A S D', keys2: 'Arrows', pad: 'Left stick' },
   attack: { does: 'Attack', keys: 'Click or J', keys2: 'Num 1', pad: 'X' },
-  heavy: { does: 'Heavy attack', keys: 'Right click or K', keys2: 'Num 2', pad: 'Y' },
-  dodge: { does: 'Roll', keys: 'Space', keys2: 'Num 0', pad: 'A' },
+  heavy: { does: 'Heavy attack (hold to wind it up)', keys: 'Right click or K', keys2: 'Num 2', pad: 'Y' },
+  dodge: { does: 'Roll (keep holding to sprint)', keys: 'Space', keys2: 'Num 0', pad: 'A' },
   parry: { does: 'Parry anything pink', keys: 'Q', keys2: 'Num 3', pad: 'RB' },
   heal: { does: 'Drink oil', keys: 'R', keys2: 'Num 4', pad: 'B' },
   special: { does: 'Special', keys: 'F', keys2: 'Num 6', pad: 'RT' },
   item: { does: 'Use item', keys: 'G', keys2: 'Num 7', pad: 'D-pad up' },
   interact: { does: 'Rest, talk, open, help a friend', keys: 'E', keys2: 'Num 5', pad: 'LT' },
-  thread: { does: 'Pull thread (both players)', keys: 'Shift', keys2: 'Num .', pad: 'LB' },
+  thread: { does: 'Thread: pull tight with a friend, or throw it with Attack', keys: 'Shift', keys2: 'Num .', pad: 'LB' },
   kit: { does: 'Kit', keys: 'Tab', keys2: 'Num 9', pad: 'View' },
   pause: { does: 'Pause and settings', keys: 'Esc', keys2: 'Esc', pad: 'Menu' },
 };
