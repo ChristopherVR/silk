@@ -247,7 +247,7 @@ const DRAW: Record<CardArt, (c: Ctx, i: number, r: () => number, card: Card) => 
       const a = Math.PI + (k / 9) * Math.PI;
       blob(c, round(800 + Math.cos(a) * 320, 340 + Math.sin(a) * 210, 14, 14, r), '#d9b252', { line: 5 });
     }
-    (['bobbin', 'thimble', 'zip', 'patch'] as const).forEach((h, k) => at(c, 590 + k * 140, 860, 1.15, () => drawHero(c, h, k, 'idle', (i + k) % 8, true, 'darning')));
+    (['bobbin', 'thimble', 'zip', 'patch'] as const).forEach((h, k) => at(c, 590 + k * 140, 800, 1.15, () => drawHero(c, h, k, 'idle', (i + k) % 8, true, 'darning')));
   },
   needle: (c, i, r) => {
     sky(c, '#26202e', '#c98a5a');

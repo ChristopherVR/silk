@@ -2,7 +2,7 @@
  * Plays the real game in headless Chrome and saves screenshots to ./shots.
  * Needs the dev build running (pnpm dev:up). Exits non-zero on any page error.
  *   pnpm shots                    everything
- *   pnpm shots zones bosses       only some: menus scenes zones bosses online
+ *   pnpm shots zones bosses       only some: menus scenes zones bosses journey moments pads online
  *   pnpm shots bosses:jack        one boss, more pictures
  */
 import { mkdirSync } from 'node:fs';
@@ -108,7 +108,7 @@ async function scenes(): Promise<void> {
   const a = await open();
   await a.locator('.title .btn.main').click();
   await a.waitForFunction(() => (window as any).silk.view()?.scene);
-  for (const id of ['intro', 'silver', 'truth', 'ending']) {
+  for (const id of ['intro', 'red', 'blue', 'gold', 'green', 'door', 'silver', 'truth', 'ending']) {
     const n = await a.evaluate(async (id) => (await import('/src/sim/story.ts' as string)).SCENES[id].cards.length as number, id);
     for (let i = 0; i < n; i++) {
       await a.evaluate(async ([id, i]) => {
@@ -175,6 +175,181 @@ async function bosses(only: string[]): Promise<void> {
   }
 }
 
+const hold = async (p: Page, key: string, ms: number) => {
+  await p.keyboard.down(key);
+  await p.waitForTimeout(ms);
+  await p.keyboard.up(key);
+};
+/** Steer with the arrow of whichever way is furthest off. */
+async function walk(p: Page, x: number, y: number): Promise<void> {
+  for (let i = 0; i < 40; i++) {
+    const q = (await state(p)).players[0];
+    const [dx, dy] = [x - q.x, y - q.y];
+    if (Math.hypot(dx, dy) < 30) return;
+    const far = Math.max(Math.abs(dx), Math.abs(dy));
+    await hold(p, Math.abs(dy) >= Math.abs(dx) ? (dy > 0 ? 's' : 'w') : dx > 0 ? 'd' : 'a', Math.max(40, far * 2.6));
+  }
+}
+/** A first game, played with real keys and no cheating until the boss. */
+async function journey(): Promise<void> {
+  const a = await open();
+  await a.locator('.title .btn.main').click();
+  await a.waitForFunction(() => (window as any).silk.view()?.scene?.t > 45);
+  await a.keyboard.press('Space', { delay: 60 });
+  await a.waitForFunction(() => !(window as any).silk.view().scene);
+  await a.waitForTimeout(1200);
+  await shot(a, 'journey-0-arrive');
+  // Up and left to Auntie Specs, hear her out, then the lower left door.
+  await walk(a, -170, -5);
+  await hold(a, 'e', 60);
+  await a.waitForSelector('.talk');
+  await a.waitForTimeout(500);
+  await shot(a, 'journey-1-specs');
+  await a.keyboard.press('e');
+  await a.keyboard.press('e');
+  await a.waitForSelector('.talk', { state: 'detached' });
+  await a.waitForTimeout(200);
+  await walk(a, -170, 230);
+  await walk(a, -590, 200);
+  await hold(a, 'e', 60);
+  await a.waitForTimeout(200);
+  if ((await state(a)).zone !== 'drawer') errors.push(`journey: could not walk to the drawer, stuck at ${JSON.stringify(await state(a))}`);
+  await a.waitForTimeout(900);
+  await hold(a, 'e', 60);
+  await a.waitForSelector('.panel');
+  await a.keyboard.press('Escape');
+  await a.waitForTimeout(150);
+  // North into the lint.
+  await hold(a, 'w', 1200);
+  await a.mouse.move(800, 200);
+  for (let i = 0; i < 4; i++) {
+    await a.mouse.click(800, 200);
+    await a.waitForTimeout(260);
+  }
+  await shot(a, 'journey-2-fight');
+  await cheat(a, `Object.assign(w.players[0], { x: 0, y: -250, iframes: 9999 });`);
+  await a.waitForFunction(() => (window as any).silk.view().fight === 'active');
+  await a.waitForTimeout(2600);
+  await cheat(a, `w.enemies.find((e) => e.kind === 'baron').hp = 0;`);
+  await a.waitForTimeout(700);
+  await shot(a, 'journey-3-victory');
+  await a.waitForFunction(() => (window as any).silk.view().scene?.id === 'red');
+  await a.waitForTimeout(900);
+  await shot(a, 'journey-4-red');
+  await a.keyboard.press('Space', { delay: 60 });
+  await a.waitForFunction(() => !(window as any).silk.view().scene);
+  await a.waitForTimeout(1200);
+  await shot(a, 'journey-5-colour');
+  // Coming back later finds everything where it was.
+  await a.waitForTimeout(200);
+  await a.reload();
+  await a.waitForSelector('.title');
+  if (!(await a.locator('.tag').textContent())?.includes('1 of 6')) errors.push('journey: progress was not saved');
+  await a.close();
+}
+
+/** The states that are hard to walk into on purpose. */
+async function moments(): Promise<void> {
+  const a = await open(story('drawer'));
+  await begin(a, true);
+  const at = Object.fromEntries(Object.values(ZONES).flatMap((z) => z.arenas.map((r) => [r.id, r])));
+  await cheat(a, `const [p, q] = w.players; Object.assign(p, { state: 'pinned', t: 0, struggle: 3 }); Object.assign(q, { x: p.x + 70, y: p.y });`);
+  await a.waitForTimeout(120);
+  await shot(a, 'moment-pinned');
+  await cheat(a, `const [p, q] = w.players; Object.assign(p, { state: 'down', t: 0, bleed: 900, revive: 40, hp: 0 }); Object.assign(q, { x: p.x + 70, y: p.y });`);
+  await hold(a, 'Numpad5', 350);
+  await shot(a, 'moment-down');
+  await cheat(a, `for (const p of w.players) Object.assign(p, { state: 'free', hp: 100, x: ${at.baron!.x} + (p.slot ? 200 : -200), y: ${at.baron!.y} + 330 });`);
+  await a.waitForTimeout(400);
+  await a.keyboard.down('Shift');
+  await a.keyboard.down('NumpadDecimal');
+  await a.waitForTimeout(350);
+  await shot(a, 'moment-thread');
+  await a.keyboard.up('Shift');
+  await a.keyboard.up('NumpadDecimal');
+  const rite = (kind: string, pts: string, who: string) => cheat(a, `w.rites = [{ id: 9999, kind: '${kind}', pts: ${pts}, r: ${kind === 'tether' ? 620 : kind === 'soak' ? 170 : 80}, who: ${who}, t: 60, life: 400, damage: 1 }];`);
+  await rite('tether', '[]', 'w.players.map((p) => p.id)');
+  await a.waitForTimeout(200);
+  await shot(a, 'moment-tether');
+  await rite('soak', '[{ x: 0, y: 0 }]', '[w.players[0].id]');
+  await a.waitForTimeout(200);
+  await shot(a, 'moment-soak');
+  await cheat(a, `w.rites = []; const [x, y] = [${at.baron!.x}, ${at.baron!.y}];
+    const h = (kind, dx, dy, r, delay, life, dx2 = dx, dy2 = dy) => ({ id: w.nextId++, kind, x: x + dx, y: y + dy, x2: x + dx2, y2: y + dy2, r, delay, warn: 90, life, damage: 0, struck: [] });
+    w.hazards = [h('fire', -420, 100, 80, 0, 600), h('puddle', -250, 330, 90, 0, 600), h('mend', 0, 400, 130, 0, 600), h('ember', 230, 380, 60, 0, 600), h('seam', -500, -200, 30, 60, 60, 500, -120), h('blast', 420, 150, 110, 50, 20), h('steam', 330, 300, 80, 0, 600)];
+    w.players.forEach((p) => p.iframes = 900);`);
+  await a.waitForTimeout(150);
+  await shot(a, 'moment-hazards');
+  await cheat(a, `w.players.forEach((p) => { p.hp = 0; p.state = 'dead'; p.buttons = 50; });`);
+  await a.waitForTimeout(1300);
+  await shot(a, 'moment-wipe');
+  await a.waitForFunction(() => (window as any).silk.view().fight === 'none' && !(window as any).silk.view().wipe);
+  await cheat(a, `w.graves.forEach((g, i) => { g.x = -80 + i * 160; g.y = 1190; });`);
+  await a.waitForTimeout(1500);
+  await shot(a, 'moment-grave');
+  await a.close();
+}
+
+/** Two pretend gamepads, from the title to a panel and back. Real ones still deserve a try. */
+async function pads(): Promise<void> {
+  const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+  page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
+  await page.addInitScript(([s, t]) => {
+    localStorage.setItem('silk:story', s!);
+    localStorage.setItem('silk:tips', t!);
+    const pad = (index: number) => ({ index, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) });
+    const all = [pad(0), pad(1), null, null];
+    navigator.getGamepads = () => all as any;
+    (window as any).pads = all;
+  }, [JSON.stringify(story('box')), TIPS]);
+  await page.goto(URL_);
+  await page.waitForSelector('.title');
+  await page.waitForTimeout(500);
+  const tap = async (pad: number, button: number, ms = 70) => {
+    await page.evaluate(([p, b]) => void ((window as any).pads[p!].buttons[b!].pressed = true), [pad, button]);
+    await page.waitForTimeout(ms);
+    await page.evaluate(([p, b]) => void ((window as any).pads[p!].buttons[b!].pressed = false), [pad, button]);
+    await page.waitForTimeout(90);
+  };
+  const expect = async (what: string, ok: Promise<boolean>) => void ((await ok) || errors.push(`pads: ${what}`));
+  // Up to the heroes, pick one, back down to Continue.
+  await tap(0, 12);
+  await tap(0, 12);
+  await expect('d-pad reaches the menu', page.evaluate(() => document.activeElement!.closest('.title') !== null));
+  await page.evaluate(() => document.querySelector<HTMLElement>('.title .btn.main')!.focus());
+  await tap(0, 0);
+  await page.waitForFunction(() => (window as any).silk.view());
+  await page.waitForTimeout(300);
+  await expect('the first press of A starts the game without rolling', page.evaluate(() => (window as any).silk.view().players[0].state === 'free'));
+  await page.evaluate(() => void ((window as any).pads[0].axes[0] = 1));
+  await page.waitForTimeout(500);
+  await page.evaluate(() => void ((window as any).pads[0].axes[0] = 0));
+  await expect('the stick walks', page.evaluate(() => (window as any).silk.view().players[0].x > 20));
+  await tap(1, 0);
+  await page.waitForSelector('.veil .hero');
+  await tap(0, 15);
+  await expect('only the newcomer chooses', page.evaluate(() => document.activeElement === document.querySelector('.veil .hero')));
+  await tap(1, 15);
+  await tap(1, 15);
+  await shot(page, 'pads-join');
+  await tap(1, 0);
+  await page.waitForFunction(() => (window as any).silk.view().players.length === 2);
+  await expect('the second pad picked the third hero', page.evaluate(() => (window as any).silk.view().players[1].hero === 'zip'));
+  await tap(1, 8);
+  await page.waitForSelector('.panel');
+  await tap(1, 1);
+  await expect('B closes the kit', page.evaluate(() => !document.querySelector('.panel')!.checkVisibility()));
+  await tap(0, 9);
+  await page.getByText('Paused').waitFor();
+  await tap(0, 13);
+  await tap(0, 0);
+  await page.getByRole('heading', { name: 'Controls' }).waitFor();
+  await tap(0, 1);
+  await tap(0, 9);
+  await expect('Start closes the pause menu', page.evaluate(() => !document.querySelector('.veil:not([hidden])')));
+  await page.close();
+}
+
 /** Two browsers, one room, over the real server. */
 async function online(): Promise<void> {
   const host = await open(story('drawer'));
@@ -196,7 +371,7 @@ async function online(): Promise<void> {
   if (h.players.length !== 2 || Math.abs(h.players[1].x - g.players[1].x) > 3) errors.push('host and guest disagree about where the guest is');
 }
 
-const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, zones, bosses, online };
+const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, zones, bosses, journey, moments, pads, online };
 const picked = wants.length ? wants : Object.keys(all);
 const jobs = picked.map((w) => {
   const [name, ids] = w.split(':');

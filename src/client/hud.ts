@@ -79,9 +79,10 @@ export class Hud {
   private readonly toasts = el('div', 'toasts');
   private readonly words = el('div', 'words');
   private readonly bossName = el('span');
+  private readonly bossTitle = el('small');
   private readonly bossHp = bar('#c8412f');
   private readonly bossPoise = bar('#f0d08a', 'thin');
-  private readonly boss = el('div', 'boss', '', this.bossName, this.bossHp.root, this.bossPoise.root);
+  private readonly boss = el('div', 'boss', '', this.bossName, this.bossTitle, this.bossHp.root, this.bossPoise.root);
   private readonly play = el('div', 'play', '', this.party, this.corner, this.boss, this.call, this.prompt, this.toasts);
   private plates = new Map<number, Plate>();
   private notice = '';
@@ -162,10 +163,8 @@ export class Hud {
 
   update(view: View, session: Session, busy: boolean): void {
     this.play.hidden = !!view.scene;
-    if (view.scene) {
-      this.place.classList.remove('on');
-      this.zone = '';
-    } else if (view.zone !== this.zone && view.fight !== 'active') {
+    if (view.scene) this.place.classList.remove('on');
+    else if (view.zone !== this.zone && view.fight !== 'active') {
       this.zone = view.zone;
       put(this.place, zoneOf(view).name);
       this.place.classList.remove('on');
@@ -195,6 +194,7 @@ export class Hud {
       this.bossHp.set(boss.hp / boss.maxHp);
       this.bossPoise.set(boss.state === 'stagger' ? 0 : boss.poise / boss.maxPoise);
       put(this.bossName, `${NAMES[boss.kind as BossKind]}${view.loop ? ` +${view.loop}` : ''}`);
+      put(this.bossTitle, def.title);
       this.boss.classList.toggle('mini', !!def.mini);
     }
 

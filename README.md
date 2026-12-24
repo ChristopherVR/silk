@@ -1,26 +1,42 @@
 # Silk
 
-A co-op action RPG in needle and thread: 1930s cartoon looks, soulslike bosses, one to four players.
+A co-op action RPG in needle and thread: 1930s cartoon looks, soulslike bosses, one to four players on one couch, online, or both.
+
+The Seamstress went out one winter evening, and nobody told her Machine to stop. It is sewing the house shut. Four things from the bottom of the sewing box set out to unpick it.
 
 Needs Node 24+ and pnpm.
 
 ```sh
 pnpm install
-pnpm dev:up      # http://localhost:5173, stays up in the background
+pnpm dev:up      # http://localhost:5174, stays up in the background
 pnpm dev:down    # stop it
 ```
 
-**Couch co-op**: choose *Play here*, then press Start on a gamepad or Enter on the numpad to add a player.
-**Online**: choose *Host online* and share the room code or link. `pnpm start` serves the whole game on port 8787 for others on your network.
+**On one couch**: press *Begin*, then A on a gamepad or Enter on the number pad to add a player. Up to four.
+**Online**: *Host online*, then share the room code or the page's link. `pnpm start` builds the game and serves it on port 8787 for others on your network.
 
-| | Keyboard + mouse | Second keyboard player | Gamepad |
+## Controls
+
+| | Keyboard and mouse | Second keyboard player | Gamepad |
 | --- | --- | --- | --- |
 | Move / aim | WASD / mouse | Arrows | Sticks |
 | Attack / heavy | Click / right click (or J / K) | Num 1 / 2 | X / Y |
-| Roll / parry | Space / Q | Num 0 / 3 | A / RB |
-| Oil (heal) / special | R / F | Num 4 / 6 | B / RT |
-| Rest, revive | E | Num 5 | LT |
+| Roll / parry anything pink | Space / Q | Num 0 / 3 | A / RB |
+| Drink oil / special | R / F | Num 4 / 6 | B / RT |
+| Use item | G | Num 7 | D-pad up |
+| Rest, talk, open, help a friend | E | Num 5 | LT |
 | Thread (two players) | Shift | Num . | LB |
-| Level up at the lamp | 1 2 3 | Num 7 8 9 | D-pad ↑ ← → |
+| Kit: weapons, charms, items | Tab | Num 9 | View |
+| Pause and settings | Esc | Esc | Menu |
 
-The numpad needs Num Lock on. See `docs/design.md` for the design and `CLAUDE.md` for how the code is organised.
+M mutes. The number pad needs Num Lock on. Menus work with the mouse, arrow keys or a gamepad.
+
+## Good to know
+
+- Light every lamp you find. Resting refills you, brings the regulars back, and is where you level up, travel and change the difficulty.
+- If everyone falls, your buttons stay where you fell. You get one chance to fetch them.
+- Cracked walls want hitting. There are two secrets, and the second one changes the ending.
+- Finishing the story starts it again, tighter. You keep your levels and gear.
+- Progress is saved in your browser, per hero and per seat. Guests keep what they earned and what they saw.
+
+`docs/design.md` has the design, with spoilers. `CLAUDE.md` says how the code is organised. `CREDITS.md` lists what other people made.

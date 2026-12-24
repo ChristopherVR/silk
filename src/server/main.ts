@@ -47,7 +47,10 @@ function decodeURIComponentSafe(s: string): string {
   }
 }
 
-const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 16_384 });
+const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 16_384,
+  // Snapshots repeat themselves a great deal, so even the cheapest squeeze is worth it.
+  perMessageDeflate: { threshold: 1024, serverNoContextTakeover: true, zlibDeflateOptions: { level: 1 } },
+});
 
 wss.on('connection', (ws: WebSocket) => {
   let seat: ReturnType<Room['join']> | null = null;

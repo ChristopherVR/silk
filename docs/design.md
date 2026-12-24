@@ -1,38 +1,73 @@
 # Silk: design
 
-**Pitch.** Two to four sewing-box heroes fight oversized haberdashery in a lost 1930s cartoon. Bosses are learned the Souls way; the thread between players is what makes it a co-op game rather than a game with extra players.
-
-The original reference was a post on r/aigamedev that could not be opened from the build environment, so this design follows the brief instead: top-down action RPG, co-op first, Cuphead-era look, soulslike bosses, TypeScript in the browser, online and couch.
+**Pitch.** One to four sewing-box heroes unpick a house that is being sewn shut. Bosses are learned the Souls way; the thread between players is what makes it a co-op game rather than a game with extra players.
 
 ## Pillars
 
-1. **Together or not at all.** Every system asks what it does with two players. Loot is shared, revives are risky, the best openings need a partner.
-2. **Fair and fierce.** Every attack is telegraphed by a drawing. Attacks commit you. Death costs something you can win back.
+1. **Together or not at all.** Every system asks what it does with two players, and every co-op answer has a fair one for somebody alone.
+2. **Fair and fierce.** Every attack is announced by a drawing. Attacks commit you. Death costs something you can win back.
 3. **It moves like a cartoon.** Readable silhouettes, bounce, squash and stretch. Style never hides a hitbox.
+4. **Kind underneath.** Nobody in the house is wicked. The villain is lonely and does not know how to stop.
+
+## Story
+
+The Seamstress leaves a letter and does not come back. Her Machine, waiting, starts to sew the house shut so that nobody can leave again. Four threads hold its door closed, each kept by something that has gone wrong in the quiet. Beating the Machine frees the house. Beating it after finding the torn-off end of the letter, which the Moth King ate, lets you show it the words "Home by spring", and she comes home.
+
+The prologue, a card for each thread, and both endings are narrated storybook plates. Auntie Specs says something new at each step.
+
+## The house
+
+| Zone | Boss | Mini-boss | Opens |
+| --- | --- | --- | --- |
+| The Sewing Box | hub: Specs, Flatiron (smith), Penny (shop) | | |
+| Haberdashery Drawer | Baron Pincushion, red thread | Big Lint | from the start |
+| Washing Line | Madame Mangle, blue | Snapper | after the Baron |
+| Pantry | Chef Kettleblack, gold | Mousetrap Marshal | after the Baron |
+| Attic | Jolly Jack, green | Sergeant Crackjaw | blue and gold |
+| The Machine | The Great Stitcher | | all four threads |
+| The Button Jar | secret: guarded chest | | a cracked wall in the pantry |
+| Under the Floorboards | secret boss: the Moth King, silver | | a cracked wall in the attic |
+
+Each zone is a lamp, a way round past the regulars and a mini-boss, a lever that opens a short cut back, and side rooms with chests. A zone is grey until its boss is beaten, then gets its colour back.
+
+Regulars: Lint Bunnies pounce, Clothes Moths flit about and puff dust from a distance, Peg Crabs are guarded in front and slow to turn, Tin Soldiers take aim and back away, Sock Eels travel under the floor and burst up, Hot Kernels blow up on you and on each other, and Loose Cogs ricochet until they run down.
 
 ## Combat
 
 - Stamina gates attacks, rolls and parries. Any stamina lets you act; emptying it delays recovery.
-- Roll has invulnerable frames. Pink attacks and pins can be parried for meter and boss poise damage.
-- Breaking poise staggers a boss for a big damage window.
-- **Thread**: two players holding Thread pull a taut line. Bosses caught on it lose poise and slow down; a boss that rolls into it is floored outright.
-- Downed players crawl until revived or until they unravel. A full party wipe returns to the lamp and drops everyone's buttons where they fell.
-- Bosses gain health, poise and tempo per extra player.
+- A roll has a moment of safety. Pink can be parried for special meter and poise damage.
+- Breaking poise staggers a boss for a big opening.
+- **Thread**: two players holding it pull a taut line. It holds regulars, wears down a boss's poise, and floors one that charges into it.
+- Downed players last until a friend stitches them up or they unravel.
 
-## RPG layer
+### Rites: when a boss wants the party to answer
 
-Buttons are both currency and experience. Rest at a lamp to heal, refill oil, respawn lint and spend buttons on Vigor (health), Grit (stamina) or Edge (damage). Characters are saved in the browser, per hero.
+| Rite | Together | Alone |
+| --- | --- | --- |
+| Soak | Stand in one circle and split the blow | Stand firm in it for less |
+| Pads | One player on each button at once | Reach either one |
+| Tether | Pull apart until the cord snaps | Run from the peg it ties you to |
+| Pin | A friend pulls the needle, fast | Fewer presses to wriggle free |
 
-## In the build now
+## Character
 
-Two heroes, one mob, one two-phase boss with seven attacks, the lamp room and arena, levelling, corpse runs, a harder repeat of the boss after each win, online rooms, up to four players, synthesised sound.
+- **Heroes**: Bobbin (stamina, Long Stitch), Thimble (armour, Thunderclap), Zip (speed, Unzip), Patch (mending, Comfort Square). Anyone can use any weapon.
+- **Buttons** are money and experience, spent at lamps on Vigor, Grit or Edge, and in the hub.
+- **Weapons**: twelve across five families with their own strings, some with perks. Wax sharpens them five times.
+- **Charms**: sixteen, three worn at once. **Items**: four, one at the ready.
+- Loot is never competitive. Everyone gets every reward; small drops are rolled for each player.
 
-## Next, in suggested order
+## Difficulty
 
-1. Play it with a second person and tune feel: roll distance, hit pause, boss tempo.
-2. A co-op attack that needs answering: the Baron pins one player to the floor and a partner must pull the needle.
-3. Second mob (ranged) and a second boss, which will show what the boss code should share.
-4. Loot: thread colours and needles with trade-offs, dropped per player.
-5. A world map linking zones, with zones moved from code to data files.
-6. Recorded music and hand-drawn sheets for the heroes.
-7. Hosting, reconnect after a dropped connection, and saves on the server. Until then saves can be edited by their owner.
+Loose, Snug, Tight and Knotted change health, damage, boss tempo, oil and buttons. The host can change it at any lamp. Bosses gain health, poise and tempo with each extra player, and everything gains with each finished story. `test/balance.test.ts` has bots of two skill levels fight every boss alone and in pairs, and fails if a fight becomes free or hopeless.
+
+## Sound
+
+Every line is voiced. Each zone and big boss has its own piece: hot club for the Baron, electro-swing for Mangle, a jump-blues for the mini-bosses. The Silk theme, a leap up and a slow walk home, belongs to the story; it turns up in minor in the Machine's music, and plainly at the end. Boss music speeds up a touch with each phase.
+
+## Left for later
+
+1. Play with other people and tune feel: roll distance, hit pause, boss tempo. Bots judge fairness, not fun.
+2. Hosting, reconnecting after a dropped connection, and saves on the server. Saves live in the browser, so their owner can edit them.
+3. Rebinding controls. Key hints are drawn for an Xbox-style pad.
+4. Hand-drawn sheets for heroes and bosses, through `registerCel`.

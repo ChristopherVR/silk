@@ -304,14 +304,15 @@ export class Renderer {
       const boss = view.fight === 'active' ? view.enemies.find((e) => e.kind === view.arena) : undefined;
       const pts = [...focus.map((p) => ({ x: p.x, y: p.y * SQUASH })), ...(boss ? [{ x: boss.x, y: boss.y * SQUASH - 250 * RIGS[boss.kind as BossKind].size }] : [])];
       const [x0, x1] = [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x))];
-      const [y0, y1] = [Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y))];
+      const [y0, y1] = [Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y)) + (boss ? 210 : 0)];
       const near = Math.max(height / 860, width / 2000);
-      const zoom = clamp(Math.min(width / (x1 - x0 + 520), height / (y1 - y0 + 340)), near * 0.55, near);
+      const zoom = clamp(Math.min(width / (x1 - x0 + 520), height / (y1 - y0 + (boss ? 90 : 340))), near * 0.55, near);
       const px = focus.reduce((s, p) => s + p.x, 0) / focus.length;
       const py = focus.reduce((s, p) => s + p.y * SQUASH, 0) / focus.length;
       const pull = boss ? 0.42 : 0;
       const tx = focus.length > 1 ? (x0 + x1) / 2 : lerp(px, boss?.x ?? px, pull);
-      const ty = (focus.length > 1 ? (y0 + y1) / 2 : lerp(py, (boss?.y ?? 0) * SQUASH - 120, pull)) - 45;
+      // In a fight the foot of the screen belongs to the boss's health, so keep feet above it.
+      const ty = boss ? (y0 + y1) / 2 : (focus.length > 1 ? (y0 + y1) / 2 : py) - 45;
       const k = this.cam.ready ? 1 - Math.exp(-dt * 5) : 1;
       this.cam.x = lerp(this.cam.x, tx, k);
       this.cam.y = lerp(this.cam.y, ty, k);
@@ -528,6 +529,16 @@ export class Renderer {
       case 'puddle':
         this.ring(h.x, h.y, h.r).fill({ color: 0x4f9ab8, alpha: 0.6 * fade }).stroke({ color: INK, width: 5, alpha: 0.7 * fade });
         this.ring(h.x - h.r * 0.2, h.y - h.r * 0.2, h.r * (0.3 + (this.clock % 50) / 110)).stroke({ color: 0xffffff, width: 4, alpha: 0.5 * fade });
+        break;
+      case 'steam':
+        this.ring(h.x, h.y, h.r).fill({ color: 0xf4f0ea, alpha: 0.55 * fade }).stroke({ color: INK, width: 5, alpha: 0.6 * fade });
+        for (let k = 0; k < 4; k++) {
+          const i = loop(this.clock + k * 5 + h.id * 3, 5, 3);
+          const q = (k / 4) * TAU + h.id;
+          const rise = (this.clock * 1.6 + k * 19) % 70;
+          const c = cel(`fx:puff:${i}`, { l: -80, t: -80, r: 80, b: 80 }, 1.5, (g) => drawFx(g, 'puff', i));
+          this.actor(`h${h.id}.${k}`, c, h.x + Math.cos(q) * h.r * 0.5, h.y + Math.sin(q) * h.r * 0.5, rise).sprite.alpha = fade * (1 - rise / 90);
+        }
         break;
       case 'mend':
         this.ring(h.x, h.y, h.r).fill({ color: 0x7fc48a, alpha: 0.4 * fade }).stroke({ color: CREAM, width: 7, alpha: fade });

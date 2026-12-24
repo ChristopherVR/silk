@@ -43,6 +43,7 @@ function levels(): void {
   music.gain.setTargetAtTime(on * settings.music * (speaking ? 0.32 : 0.75), at, 0.18);
 }
 onSettings(levels);
+document.addEventListener('visibilitychange', () => void (document.hidden ? ctx?.suspend() : ctx?.resume()));
 
 export function toggleMute(): boolean {
   muted = !muted;

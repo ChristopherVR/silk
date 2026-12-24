@@ -5,6 +5,7 @@ import {
 import type { Act, Player } from '../sim/types.ts';
 import { bossesBeaten } from '../sim/world.ts';
 import { LAMPS, ZONES } from '../sim/zone.ts';
+import { drawIcon } from './art/icons.ts';
 import { drawProp, drawShot } from './art/props.ts';
 import { SLOT_COLORS } from './art/hero.ts';
 import { pen } from './art/ink.ts';
@@ -29,25 +30,8 @@ const weaponPic = (id: WeaponId, color: string) => picture((c) => {
   c.rotate(-0.78);
   drawWeapon(c, id, color, pen(3));
 }, 24, 72, WEAPONS[id].type === 'hook' ? 0.5 : 0.62);
-const charmPic = (id: CharmId) => picture((c) => {
-  // One token, coloured by charm.
-  const hue = (Object.keys(CHARMS).indexOf(id) * 47) % 360;
-  c.fillStyle = `hsl(${hue} 52% 56%)`;
-  c.strokeStyle = '#1d1410';
-  c.lineWidth = 6;
-  c.beginPath();
-  c.arc(0, 0, 32, 0, Math.PI * 2);
-  c.fill();
-  c.stroke();
-  c.font = '34px Limelight, serif';
-  c.textAlign = 'center';
-  c.fillStyle = '#fffaf0';
-  c.fillText(CHARMS[id].name[0]!, 0, 13);
-}, 48, 48, 1);
-const itemPic = (id: ItemId) => picture((c) => {
-  if (id === 'pepper') drawShot(c, 'bomb', false, 0);
-  else drawProp(c, { starch: 'tin', sugar: 'soap', patchkit: 'cushion' }[id], 0);
-}, 48, id === 'pepper' ? 48 : 82, id === 'pepper' ? 1.7 : 0.6);
+const charmPic = (id: CharmId) => picture((c) => drawIcon(c, id), 48, 48, 1);
+const itemPic = (id: ItemId) => id === 'pepper' ? picture((c) => drawShot(c, 'bomb', false, 0), 48, 48, 1.7) : picture((c) => drawIcon(c, id), 48, 48, 1);
 
 export class Panels {
   private readonly root = el('div', 'veil');

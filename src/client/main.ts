@@ -14,6 +14,7 @@ import { Panels } from './panels.ts';
 import { Renderer } from './renderer.ts';
 import { loadHero, loadStory, mergeStory, resetStory, saveHero, saveStory } from './saves.ts';
 import { Session, type Local, type View } from './session.ts';
+import { onSettings, settings } from './settings.ts';
 import { Speech } from './speech.ts';
 import { anyScreen, button, closeScreen, el, navigate, onScreens, openScreen } from './ui.ts';
 
@@ -35,6 +36,10 @@ onScreens((open) => {
   setMenus(open);
   if (!open) for (const d of session?.usedDevices ?? []) sticky.add(d);
 });
+
+const settle = () => document.body.classList.toggle('calm', settings.calm);
+onSettings(settle);
+settle();
 
 // ---- title
 
@@ -210,6 +215,7 @@ addEventListener('keydown', startAudio, { once: true });
 let last = performance.now();
 let debt = 0;
 let sinceSave = 0;
+let narrating = false;
 
 function handlePads(now: number): void {
   for (const { nav, device } of padNav(now)) {
@@ -292,6 +298,8 @@ function frame(now: number): void {
   lastView = view;
   hear(view, s);
   if (session !== s) return;
+  if (!view.scene && narrating) speech.cut('');
+  narrating = !!view.scene;
   if (view.scene) {
     const { line } = sceneAt(view.scene.id, view.scene.t);
     if (line !== speech.current) speech.cut(line);
