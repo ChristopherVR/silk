@@ -26,8 +26,8 @@ export function startAudio(): void {
   const out = new DynamicsCompressorNode(ctx, { threshold: -12, ratio: 4, attack: 0.004, release: 0.18 });
   out.connect(ctx.destination);
   master = ctx.createGain();
-  // A good theatre loudspeaker of 1935: some weight, no sparkle.
-  const horn = master.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 60 })).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 7800 }));
+  // A good theatre loudspeaker: some weight, and only the very top taken off, to sit beside the music.
+  const horn = master.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 60 })).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 12000 }));
   horn.connect(out);
   echo = ctx.createConvolver();
   echoLevel = new GainNode(ctx, { gain: 0 });

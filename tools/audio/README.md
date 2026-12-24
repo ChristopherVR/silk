@@ -9,11 +9,15 @@ One folder, kept outside the repository, holding:
 | File | What | Licence |
 | --- | --- | --- |
 | `kokoro.onnx`, `voices.bin` | Kokoro v1.0 text-to-speech, from the `kokoro-onnx` releases | Apache 2.0 |
-| `gm.sf2` | FluidR3 GM soundfont | MIT |
+| `gm.sf2` | FluidR3 GM soundfont, for the effects | MIT |
+| `vsco/` | Violin and cello sections, horn, trombone and tuba from VSCO 2 Community Edition by Versilian Studios | CC0 |
+| `salamander/` | Salamander Grand Piano V3 by Alexander Holm, four strengths of touch | CC BY 3.0 |
+| `tonejs/` | Solo strings, winds, guitars, harp, harmonium and xylophone from tonejs-instruments by Nicholaus Brosowsky | CC BY 3.0 |
+| `MuseScore_General_Full.sf2` | MuseScore General soundfont: drums, and whatever the others lack | MIT |
 
 Plus Python with `kokoro-onnx`, `praat-parselmouth`, `scipy`, `tinysoundfont`, `soundfile` and `numpy`, and `ffmpeg` on the path.
 
-Music and effects need only `gm.sf2`, which is also `FluidR3_GM.sf2` in Debian's and Ubuntu's `fluid-soundfont-gm` package. If `pyaudio` will not build, `pip install --no-deps tinysoundfont`: it is only for live playback.
+`sh tools/audio/kit.sh <kit>` fetches everything but the voices, from npm and Ubuntu's archive (about 900 MB). If `pyaudio` will not build, `pip install --no-deps tinysoundfont`: it is only for live playback.
 
 ## Voices
 
@@ -42,6 +46,10 @@ The moods are the `MOODS` table. `--try id ...` records to `<kit>/try` without t
 Songs are chord charts and tunes in Strudel mini-notation (`songs.ts`); `band.ts` turns charts into stride piano, hot-club guitars, walking bass, waltzes and made-up solos. The export refuses sections whose parts differ in length and notes off the keyboard.
 
 A song may have a hot layer, `heat`: more of the band, over exactly the same bars, recorded to `<song>.heat.opus`. The game starts both files together and fades the second in when enemies wake or a boss changes phase. `hot()` arranges one from the song's charts. Add the id to `HOT` in `src/client/score.ts`.
+
+Every song goes through `finish()` in `songs.ts`, which adds what a bandleader would: an inner line under the tune, a second voice from halfway, strings for the last chorus, and drum fills into each section.
+
+`players.py` is the orchestra: which recording plays each part, how notes join, swell and let go, and how slow bows are started early to land on the beat. `music.py` is the hall and the desk: `SEATS` puts each player on the stage, `HEAVY` holds the bottom end down, and `master()` levels everything to -17 dB (hot layers to -19.5). A full run takes about ten minutes; name songs to do only those.
 
 [Strudel](https://strudel.cc) is AGPL-3.0-or-later. It is a composing tool here and nothing else: it has its own `package.json`, no game code imports it, and only the finished recordings ship. Its sample packs have mixed licences and are not used.
 

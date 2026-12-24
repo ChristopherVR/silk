@@ -40,7 +40,7 @@ for (const [id, s] of Object.entries(SONGS)) {
   const { parts, bars: start } = write(s.sections);
   const heat = s.heat ? write(s.heat) : null;
   if (heat && heat.bars !== start) trouble++, console.error(`${id}: the hot layer is ${heat.bars} bars, not ${start}`);
-  out[id] = { seconds: start * s.beats * spb, wet: s.wet ?? 0.35, beat: spb, beats: s.beats, sting: !!s.sting, parts, ...(heat ? { heat: heat.parts } : {}) };
+  out[id] = { seconds: start * s.beats * spb, wet: s.wet ?? 0.35, beat: spb, beats: s.beats, sting: !!s.sting, marks: s.sections.reduce<number[]>((m, x) => [...m, m.at(-1)! + x[0]!.bars.length * s.beats * spb], [0]), parts, ...(heat ? { heat: heat.parts } : {}) };
   console.error(`${id.padEnd(10)} ${String(start).padStart(3)} bars ${(start * s.beats * spb).toFixed(0).padStart(4)}s ${parts.reduce((n, p) => n + p.notes.length, 0)} notes`);
 }
 writeFileSync(process.argv[2] ?? 'score.json', JSON.stringify(out));

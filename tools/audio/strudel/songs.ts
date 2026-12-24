@@ -1,4 +1,4 @@
-import { arp, chart, comp, every, loop, oompah, pad, solo, tune, walk, type Chord } from './band.ts';
+import { arp, chart, comp, inner, loop, oompah, pad, solo, tune, under, walk, type Chord } from './band.ts';
 
 /** General MIDI programs, counted from 0. */
 const I = {
@@ -24,6 +24,8 @@ export interface Song {
   sections: Part[][];
   /** What joins in when the needles come out: the same bars as `sections`, recorded apart and faded in over the top. */
   heat?: Part[][];
+  /** The chords under each section, for finish(). Songs with a hot layer do not need to say. */
+  charts?: Chord[][][];
   /** Room size, 0..1. */
   wet?: number;
   /** Played once, not looped. */
@@ -58,11 +60,16 @@ const KITS = {
 /** Repeated low notes that will not sit still. */
 const pulse = (ch: Chord[][], beats: number, low = 38) => oompah(ch, beats, low).map((bar) => bar.split(' ').reduce<string[]>((out, n) => [...out, n === '~' ? out.at(-1)! : `[${n} ${n}]`], []).join(' '));
 interface Hot { kit: keyof typeof KITS; low: Part['inst']; stab: Part['inst']; rhythm: string; run?: Part['inst']; beats?: number; shiver?: Part['inst'] }
-const hot = (charts: Chord[][][], o: Hot): Part[][] => charts.map((ch, i) => [
+const chartsOf = new WeakMap<Part[][], Chord[][][]>();
+const hot = (charts: Chord[][][], o: Hot): Part[][] => {
+  const made = charts.map((ch, i) => [
   ...KITS[o.kit](ch.length), p(o.low, pulse(ch, o.beats ?? 4), 0.6, -0.1, 0, 0.6), p(o.stab, comp(ch, o.rhythm, 64), 0.5, 0.2, 0, 0.4),
   // Thicken as the record goes round, so a long scrap does not sound like a short one twice.
   ...(i % 2 || !o.run ? [p(o.shiver ?? 'trem', pad(ch, 62), 0.34, -0.3)] : [p(o.run, arp(ch, (o.beats ?? 4) * 2, 74), 0.36, 0.35, 0, 0.7)]),
-]);
+  ]);
+  chartsOf.set(made, charts);
+  return made;
+};
 
 // ---- the Silk theme: a leap up, and a slow walk home. It comes back in the story, the Machine and the endings.
 const T = {
@@ -81,7 +88,7 @@ const T = {
 const songs: Record<string, () => Song> = {
   title: () => {
     const rhythm = (ch: Chord[][]) => [...stride(ch, 'piano', 0.5), brushes(ch.length, 0.4)];
-    return { bpm: 100, beats: 4, swing: 0.63, wet: 0.35, sections: [
+    return { bpm: 100, beats: 4, swing: 0.63, wet: 0.35, charts: [T.a, T.a, T.b, T.a], sections: [
       [...rhythm(T.a), p('clarinet', T.aTune, 0.72, 0.15)],
       [...rhythm(T.a), p('mute', T.aTune, 0.6, 0.15), p('vibes', pad(T.a, 64), 0.3, -0.3)],
       [...rhythm(T.b), p('violin', T.bTune, 0.6, -0.2), p('strings', pad(T.b, 60), 0.3)],
@@ -96,7 +103,7 @@ const songs: Record<string, () => Song> = {
   ] }),
   ending: () => {
     const base = (ch: Chord[][]) => [p('harp', arp(ch, 6, 57), 0.42, -0.35), p('strings', pad(ch, 60), 0.42), p('bass', oompah(ch, 3, 40), 0.55), p('nylon', comp(ch, '~ x x', 60), 0.35, 0.3)];
-    return { bpm: 104, beats: 3, swing: 0.5, wet: 0.55, sections: [
+    return { bpm: 104, beats: 3, swing: 0.5, wet: 0.55, charts: [T.a, T.a, T.b, T.a], sections: [
       [p('musicbox', T.aWaltz, 0.6), p('harp', arp(T.a, 6, 57), 0.4, -0.3)],
       [...base(T.a), p('violin', T.aWaltz, 0.62, 0.1), p('flute', T.aWaltz, 0.4, 0.25, 1)],
       [...base(T.b), p('strings', T.bWaltz, 0.62, 0.1), p('clarinet', T.bWaltz, 0.5, -0.1), p('glock', loop(8, 'g6 ~ ~', '~'), 0.2, 0.4)],
@@ -109,7 +116,7 @@ const songs: Record<string, () => Song> = {
     const b = chart('Bb | Bdim | F | D7 | G7 | G7 | C7 | C7');
     const bt = tune('d5 _ bb4 d5 f5 _ _ _ | d5 _ b4 d5 ab5 _ f5 _ | c5 _ a5 _ f5 _ c5 _ | c5 _ a4 _ f#4 _ _ _ | b4 _ d5 f5 a5 _ g5 _ | f5 _ d5 _ b4 _ _ _ | c5 _ e5 g5 bb5 _ a5 _ | g5 _ e5 _ c5 _ ~ ~');
     const base = (ch: Chord[][]) => [p('nylon', comp(ch, '~ x ~ x', 58), 0.45, -0.3, 0, 0.5), p('bass', oompah(ch, 4, 40), 0.7), brushes(ch.length, 0.38)];
-    return { bpm: 112, beats: 4, swing: 0.62, wet: 0.35, sections: [
+    return { bpm: 112, beats: 4, swing: 0.62, wet: 0.35, charts: [a, a, b, a, a, b, a], sections: [
       [...base(a), p('piano', at, 0.55, 0.1)], [...base(a), p('clarinet', at, 0.6, 0.15), p('piano', comp(a, '[~ x] ~ [~ x] ~', 65), 0.3, -0.1, 0, 0.4)],
       [...base(b), p('flute', bt, 0.6, 0.2), p('vibes', pad(b, 62), 0.3, -0.25)], [...base(a), p('piano', at, 0.55, 0.1), p('clarinet', arp(a, 4, 60), 0.35, 0.3)],
       [...base(a), p('vibes', solo(a, 11, 8, 65, 84), 0.45, 0.2)], [...base(b), p('clarinet', bt, 0.6, 0.15)], [...base(a), p('piano', at, 0.55, 0.1), p('flute', at, 0.35, 0.25, 1)],
@@ -399,7 +406,7 @@ const songs: Record<string, () => Song> = {
   dread: () => {
     const a = T.minor;
     const clock = p('drums', loop(8, 'wood ~ block ~'), 0.24, 0.3);
-    return { bpm: 66, beats: 4, swing: 0.5, wet: 0.8, sections: [
+    return { bpm: 66, beats: 4, swing: 0.5, wet: 0.8, charts: [T.minor, T.minor, T.minorB], sections: [
       [clock, p('cello', pad(a, 40), 0.5, -0.1), p('bass', oompah(a, 4, 31), 0.45), p('celesta', tune('~ ~ ~ g5 | ~ ~ eb5 ~ | ~ ~ ~ c6 | ~ ~ ab5 ~ | ~ ~ ~ f5 | ~ ~ c6 ~ | ~ ~ ~ b5 | ~ d6 ~ ~'), 0.3, 0.35)],
       [clock, p('trem', pad(a, 55), 0.36, -0.2), p('cello', T.minorTune, 0.6, -0.1, -1), p('bass', oompah(a, 4, 31), 0.45), p('timp', loop(8, '~', '~ ~ ~ [g2 g2]'), 0.3)],
       [clock, p('strings', pad(T.minorB, 50), 0.42), p('bassoon', T.minorBTune, 0.5, 0.15, -1), p('musicbox', arp(T.minorB, 4, 79), 0.26, 0.35), p('bass', oompah(T.minorB, 4, 31), 0.45)],
@@ -408,7 +415,7 @@ const songs: Record<string, () => Song> = {
   // Colour coming back into the cloth.
   hope: () => {
     const bed = (ch: Chord[][]) => [p('harp', arp(ch, 8, 60), 0.42, -0.3), p('strings', pad(ch, 58), 0.42), p('cello', oompah(ch, 4, 43), 0.42, -0.1, 0, 1)];
-    return { bpm: 84, beats: 4, swing: 0.5, wet: 0.65, sections: [
+    return { bpm: 84, beats: 4, swing: 0.5, wet: 0.65, charts: [T.a, T.a, T.b], sections: [
       [...bed(T.a), p('horn', T.aTune, 0.58, 0.1, -1)], [...bed(T.a), p('violin', T.aTune, 0.6, 0.1), p('flute', arp(T.a, 4, 76), 0.28, 0.3), p('timp', loop(8, '~', '~', '~', '~ ~ ~ [g2 g2 g2]'), 0.26)],
       [...bed(T.b), p('strings', T.bTune, 0.62, 0.1), p('horn', pad(T.b, 53), 0.36, -0.15), p('glock', loop(8, 'g6 ~ ~ ~', '~'), 0.2, 0.4)],
     ] };
@@ -463,5 +470,40 @@ const songs: Record<string, () => Song> = {
     p('trombone', tune('g4 _ gb4 _ f4 _ e4 _ | eb4 _ _ _ ~ ~ ~ ~'), 0.62), p('bassoon', tune('c4 _ b3 _ bb3 _ a3 _ | c3 _ _ _ ~ ~ ~ ~'), 0.5, 0, -1), p('timp', tune('~ | [c2 c2 c2 c2 c2 c2 c2 c2]@2 ~ ~'), 0.4),
   ]] }),
 };
-export const SONGS = Object.fromEntries(Object.entries(songs).map(([id, make]) => [id, make()]));
-void every;
+
+// ---- finishing touches: what an arranger adds once the tune and the chords are down
+/** Who sings the second part under whom. */
+const PARTNER: Partial<Record<Part['inst'], Part['inst']>> = {
+  violin: 'clarinet', clarinet: 'violin', trumpet: 'trombone', mute: 'clarinet', trombone: 'horn', flute: 'clarinet', oboe: 'clarinet', alto: 'trumpet', tenor: 'trumpet', brass: 'alto', accordion: 'violin',
+  xylo: 'marimba', calliope: 'clarinet', honky: 'mute', piano: 'vibes', celesta: 'vibes', pans: 'vibes', ocarina: 'flute', choir: 'cor', soprano: 'violin', horn: 'cor', strings: 'horn', vibes: 'flute',
+};
+const RHYTHM = new Set<Part['inst']>(['drums', 'brushes', 'bass', 'tuba', 'harp', 'timp', 'nylon', 'steel', 'jazzgtr', 'banjo', 'musicbox', 'glock', 'kalimba', 'trem', 'bells', 'church', 'reed']);
+const FILLS: Record<number, string[]> = { 3: ['~ sd [sd sd sd]', '[~ htom] [htom tom] [tom tom]'], 4: ['~ ~ [sd sd sd] [htom tom]', '~ [~ sd] [htom htom] [tom tom tom]', '~ ~ [~ sd] [sd sd sd sd]'] };
+
+function finish(song: Song): Song {
+  const charts = song.charts ?? (song.heat && chartsOf.get(song.heat));
+  if (song.sting || !charts) return song;
+  const n = song.sections.length;
+  const sections = song.sections.map((parts, k) => {
+    const ch = charts[k]!;
+    const more: Part[] = [];
+    const playing = new Set(parts.map((q) => q.inst));
+    const leads = parts.filter((q) => !RHYTHM.has(q.inst) && !q.bars.some((b) => b.includes(','))).sort((a, b) => b.vel - a.vel);
+    const lead = leads[0];
+    // The first time round is plain. After that somebody holds the inside of the harmony together.
+    if (k > 0 && !playing.has('cello') && !playing.has('horn')) more.push(p(k % 2 ? 'cello' : 'horn', inner(ch, k % 2 ? 52 : 57), 0.36, k % 2 ? 0.3 : -0.3, 0, 1));
+    // From halfway the tune comes back in two parts.
+    const partner = lead && PARTNER[lead.inst];
+    if (lead && partner && !playing.has(partner) && k >= Math.floor(n / 2)) more.push(p(partner, under(lead.bars, ch), lead.vel * 0.68, -(lead.pan || 0.15) * 1.6, lead.oct ?? 0, lead.gate));
+    // The biggest chorus gets the strings behind it.
+    if (k === n - 1 && n > 3 && !playing.has('strings')) more.push(p('strings', pad(ch, 62), 0.3, -0.1, 0, 1));
+    // Drummers mark the corners.
+    if (song.bpm > 95 && (playing.has('drums') || playing.has('brushes'))) {
+      const fills = FILLS[song.beats]!;
+      more.push(p('drums', ch.map((_, b) => (b === ch.length - 1 ? fills[k % fills.length]! : b === 0 && k > 0 ? `crash${' ~'.repeat(song.beats - 1)}` : '~')), 0.42, 0.1));
+    }
+    return [...parts, ...more];
+  });
+  return { ...song, sections };
+}
+export const SONGS = Object.fromEntries(Object.entries(songs).map(([id, make]) => [id, finish(make())]));

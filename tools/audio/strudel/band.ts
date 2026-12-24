@@ -90,14 +90,33 @@ export function solo(ch: Chord[][], seed: number, steps = 8, lo = 67, hi = 88): 
     return `${to + (to > beats[i]! ? -1 : to < beats[i]! ? 1 : rnd() < 0.5 ? 2 : -1)}`;
   }).join(' '));
 }
+/** One long note to a chord, always the third or seventh, moving as little as it can: the line inside the harmony. */
+export function inner(ch: Chord[][], center: number): string[] {
+  let at = center;
+  return ch.map((bar) => bar.map((c) => {
+    const choices = [c.tones[1]!, c.tones[3] ?? c.tones[2]!].map((t) => near(t, at));
+    at = choices.sort((a, b) => Math.abs(a - at) + Math.abs(a - center) / 3 - Math.abs(b - at) - Math.abs(b - center) / 3)[0]!;
+    return at;
+  }).join(' '));
+}
+/** A second voice under a tune: the nearest note of the chord that is at least a third below. */
+export const under = (bars: string[], ch: Chord[][]): string[] => bars.map((bar, b) => {
+  const steps = bar.split(/\s+/);
+  return steps.map((s, i) => {
+    if (!/^([a-g][#b]?\d|\d+)$/.test(s)) return s;
+    const top = midi(s);
+    const c = per(ch[b]!, steps.length, i);
+    return Math.max(...c.tones.map((t) => near(t, top - 6)).flatMap((n) => [n, n - 12, n + 12]).filter((n) => n <= top - 3));
+  }).join(' ');
+});
 export const every = (bars: string[], times: number): string[] => Array.from({ length: times }, () => bars).flat();
 /** The same bar(s) for a whole section. */
 export const loop = (n: number, ...bars: string[]): string[] => Array.from({ length: n }, (_, i) => bars[i % bars.length]!);
 
 const DRUM: Record<string, number> = { bd: 36, sd: 38, rim: 37, clap: 39, brush: 40, hh: 42, oh: 46, ride: 51, crash: 49, tom: 45, htom: 48, bell: 56, wood: 76, block: 77, tri: 81, tamb: 54, cast: 85, shake: 82 };
 const midi = (v: unknown): number => {
-  if (typeof v === 'number') return v;
   const s = String(v);
+  if (/^\d+$/.test(s)) return Number(s);
   if (s in DRUM) return DRUM[s]!;
   const m = /^([a-g])([#b]?)(\d)$/.exec(s);
   if (!m) throw new Error(`Not a note: ${s}`);
