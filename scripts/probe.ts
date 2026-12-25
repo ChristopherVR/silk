@@ -8,7 +8,7 @@ for (const kind of (process.argv[2] ?? 'kettle').split(',') as BossKind[]) {
   let wins = 0;
   let left = 0;
   for (let s = 0; s < runs; s++) {
-    const [level, sharp] = MET_AT[kind]!;
+    const [level, sharp] = MET_AT[kind];
     const { w, e } = duel(kind, ['bobbin'], { level, sharp });
     w.rng = s * 7919 + 1;
     const brain = bot(w, 0.95, s + 1);

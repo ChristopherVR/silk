@@ -1,7 +1,7 @@
 import { dist, segmentDistance } from './math.ts';
 import { nearestInside } from './shape.ts';
 import type { MobKind } from './types.ts';
-import type { Floor, Zone } from './zone.ts';
+import type { Floor, Zone, ZonePlan } from './zone.ts';
 import { ZIP_R } from './terrain.ts';
 
 /**
@@ -94,7 +94,7 @@ export interface Dressing {
 }
 
 /** Scenery for the open ground of a place that has everything else already. */
-export function dress(z: Zone, o: Dressing): Zone {
+export function dress(z: ZonePlan, o: Dressing): ZonePlan {
   const roll = dice(o.seed);
   const clear: [Point, number][] = [
     ...z.lamps.map((p): [Point, number] => [p, 290]), ...z.chests.map((p): [Point, number] => [p, 150]), ...z.switches.map((p): [Point, number] => [p, 190]),

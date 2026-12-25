@@ -1,11 +1,13 @@
+import type { AllyId } from '../src/sim/allies.ts';
 import { cleanProfile } from '../src/net/protocol.ts';
 import { random, setEnemy } from '../src/sim/combat.ts';
 import { HEROES, STATS, newBag } from '../src/sim/data.ts';
 import { BOSSES } from '../src/sim/enemies/bosses.ts';
 import { angleDiff, dist, normalize, segmentDistance } from '../src/sim/math.ts';
 import { Btn, type BossKind, type Campaign, type Enemy, type HeroId, type Player, type PlayerInput, type World } from '../src/sim/types.ts';
-import { addPlayer, arenaOf, createWorld, newCampaign, stepWorld, zoneOf } from '../src/sim/world.ts';
-import { ZONES } from '../src/sim/zone.ts';
+import { addPlayer, arenaOf, createWorld, embark, newCampaign, stepWorld, zoneOf } from '../src/sim/world.ts';
+import { PLACES, PLACE_IDS, isVoyage, setSail } from '../src/sim/voyage.ts';
+import { ZONES, zoneById, type Zone } from '../src/sim/zone.ts';
 
 export const input = (o: Partial<PlayerInput> = {}): PlayerInput => ({ seq: 0, mx: 0, my: 0, ax: 0, ay: 0, buttons: 0, ...o });
 
@@ -29,19 +31,36 @@ export function run(w: World, ticks: number, brain: (p: Player, t: number) => Pa
 }
 
 export const bossOf = (w: World, kind?: BossKind) => w.enemies.find((e) => (kind ? e.kind === kind : e.kind in BOSSES))!;
-export const zoneWith = (kind: BossKind) => Object.values(ZONES).find((z) => z.arenas.some((a) => a.id === kind))!;
+export const zoneWith = (kind: BossKind): Zone => {
+  const place = PLACE_IDS.find((p) => PLACES[p].boss === kind || PLACES[p].mini === kind);
+  return place ? zoneById(setSail(0.5, place))! : Object.values(ZONES).find((z) => z.arenas.some((a) => a.id === kind))!;
+};
 
 /** Level and sharpening a party has roughly reached by the time it meets each boss. */
-export const MET_AT: Record<string, [level: number, sharp: number]> = {
-  biglint: [1, 0], baron: [3, 0], measure: [3, 0], snapper: [6, 1], marshal: [6, 1], oddsock: [7, 1], crust: [7, 1], mangle: [8, 1], kettle: [8, 1],
+export const MET_AT: Record<BossKind, [level: number, sharp: number]> = {
+  biglint: [1, 0], baron: [3, 0], measure: [3, 0], snapper: [6, 1], marshal: [6, 1], crust: [7, 1], mangle: [8, 1], kettle: [8, 1],
   vane: [10, 2], cactus: [10, 1], prima: [17, 2], metronome: [17, 2], crackjaw: [12, 2], roly: [13, 2], jack: [15, 2], stitcher: [22, 3], unpicker: [22, 3], mothking: [22, 3],
+  slump: [8, 1], humps: [8, 1], pinch: [8, 1], stag: [8, 1], comet: [8, 1],
+  tusk: [8, 1], cayenne: [8, 1], octavo: [8, 1], flora: [8, 1], lune: [8, 1],
+  // Strays: whatever the island or the level they are beside expects.
+  cuckoo: [6, 1], eight: [6, 1], oddsock: [8, 1], wobble: [8, 1], soak: [8, 1], cheese: [8, 1], fortune: [10, 2],
+  brolly: [12, 2], enough: [12, 2], underbed: [13, 2], dapple: [13, 2], goose: [15, 2], bunny: [15, 2], tape: [22, 3],
+};
+const EARLY: AllyId[] = ['lather', 'dolly', 'crumb', 'cosy'];
+/** Whoever has usually been cut loose by then, helping. */
+export const HELPED: Partial<Record<BossKind, AllyId[]>> = {
+  crackjaw: EARLY, roly: EARLY, jack: [...EARLY, 'tuppence'],
+  ...Object.fromEntries(['prima', 'metronome', 'stitcher', 'unpicker', 'mothking', 'tape'].map((k) => [k, [...EARLY, 'tuppence', 'colette']])),
 };
 
 /** Drop the party into a boss's arena and start the fight. */
 export function duel(kind: BossKind, heroes: HeroId[], o: Parameters<typeof party>[2] = {}): { w: World; ps: Player[]; e: Enemy } {
   const z = zoneWith(kind);
   const a = z.arenas.find((q) => q.id === kind)!;
-  const { w, ps } = party(heroes, z.lamps[0]!.id, { ...o, flags: [...(o.flags ?? []), ...(a.needs ? [a.needs] : [])] });
+  const away = isVoyage(z.id);
+  // Whatever wall they are behind is already down.
+  const { w, ps } = party(heroes, away ? 'box' : z.lamps[0]!.id, { ...o, flags: [...(o.flags ?? []), ...(away ? ['boss:baron'] : []), ...(a.needs ? [a.needs] : [])] });
+  if (away) embark(w, z.id);
   w.enemies = w.enemies.filter((e) => e.kind === kind);
   ps.forEach((p, i) => Object.assign(p, { x: a.x + (i - 0.5) * 90, y: a.y + a.r * 0.6 }));
   run(w, 2);
@@ -155,7 +174,9 @@ export function bot(w: World, skill: number, seed: number) {
     if (p.meter >= p.mods.specialCost && safe && d < 200 && p.hero !== 'patch') return { ax, ay, buttons: tap(Btn.Special) };
     if (safe || e.state === 'stalk') {
       if (d > e.radius + 70) return { mx: ax, my: ay, ax, ay };
-      if (p.stamina > 30) return { ax, ay, buttons: tap(e.state === 'stagger' ? Btn.Heavy : Btn.Attack) };
+      // Two quick ones, then a finisher if there is still time for it.
+      const finish = safe && skill > 0.5 && p.state === 'attack' && p.combo >= 1;
+      if (p.stamina > 30) return { ax, ay, buttons: tap(finish || e.state === 'stagger' ? Btn.Heavy : Btn.Attack) };
     }
     return d < 260 ? { mx: -ax, my: -ay, ax, ay } : { ax, ay };
   };

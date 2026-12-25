@@ -33,7 +33,7 @@ function entriesIn(z: Zone, page: Page, flags: string[]): Entry[] {
   }
   if (page === 'Secrets') {
     // Those with a wall in front of them and nothing to work out: only that they are there somewhere.
-    const walled = z.arenas.filter((a) => BOSSES[a.id].mini && !a.needs?.startsWith('puzzle:')).map(({ id }) => {
+    const walled = z.arenas.filter((a) => BOSSES[a.id].mini && !a.needs?.startsWith('puzzle:') && (!BOSSES[a.id].egg || beaten(a.id, flags))).map(({ id }) => {
       const found = beaten(id, flags);
       return { id, boss: id, found, name: found ? BOSSES[id].name : '?', says: found ? `${BOSSES[id].title}. ${z.name}.` : been ? `${z.name}. ${RIDDLES[id] ?? 'Somewhere off the path.'}` : `${where}.` };
     });

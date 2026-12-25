@@ -4,136 +4,24 @@ import { BOSSES } from '../src/sim/enemies/bosses.ts';
 import { dist, segmentDistance } from '../src/sim/math.ts';
 import { puzzleFlag } from '../src/sim/puzzles.ts';
 import { rideAt, zipAt } from '../src/sim/terrain.ts';
+import { PLACES, PLACE_IDS, STOPS, setSail, type Place } from '../src/sim/voyage.ts';
+import { ZONES, confine, isOpen, openMask, zoneById, type Zone } from '../src/sim/zone.ts';
 import { party, run } from './helpers.ts';
-import { SPRING_R, ZONES, confine, openMask, type Zone } from '../src/sim/zone.ts';
-
-const STEP = 24;
-/** Ordinary walking pace, in units a second. */
-const PACE = 285;
-/** Everywhere a player's feet can get to from a zone's first lamp, and how far it is to walk there. */
-class Reach {
-  private readonly far = new Map<number, number>();
-  constructor(z: Zone, flags: string[], without: string[] = []) {
-    // Leaving somewhere out means nobody may set foot in it.
-    const barred = z.arenas.filter((a) => without.includes(a.id));
-    const open = openMask(z, flags);
-    // Floor that is there now and then can be waited for.
-    const whole = { ...z, floor: [...z.floor, ...(z.blinks ?? []).map((b) => b.at)] };
-    const ok = (x: number, y: number) => {
-      const [cx, cy] = confine(whole, x, y, PLAYER.radius, open, null);
-      return Math.abs(cx - x) + Math.abs(cy - y) < 0.5 && !barred.some((a) => dist(a.x, a.y, x, y) < a.r - 50);
-    };
-    const start = z.lamps[0]!;
-    let edge = [Reach.key(Math.round(start.x / STEP), Math.round(start.y / STEP))];
-    this.far.set(edge[0]!, 0);
-    let springs = [...(z.springs ?? [])];
-    // A ride is a line of places that only its passengers can be. It runs one way round, or both ways along.
-    // Everything on the same track goes to the same places, so one of them will do.
-    const lines = (z.rides ?? []).filter((r, i, all) => !r.hits && all.findIndex((o) => !o.hits && String(o.stops) === String(r.stops)) === i).map((r) => {
-      const path = r.loop ? [...r.stops, r.stops[0]!] : r.stops;
-      const pts = path.slice(1).flatMap(([x, y], i) => {
-        const [ax, ay] = path[i]!;
-        const n = Math.ceil(dist(ax, ay, x, y) / STEP);
-        return Array.from({ length: n }, (_, k): [number, number] => [ax + ((x - ax) * k) / n, ay + ((y - ay) * k) / n]);
-      });
-      if (!r.loop) pts.push(r.stops.at(-1)!);
-      return { r, pts, seen: new Set<number>() };
-    });
-    // Which places aboard each cell of the grid is a step away from.
-    const near = new Map<number, [number, number][]>();
-    lines.forEach(({ r, pts }, l) => pts.forEach(([px, py], i) => {
-      const n = Math.floor((r.r - PLAYER.radius) / STEP);
-      for (let x = Math.ceil(px / STEP - n); x <= px / STEP + n; x++) for (let y = Math.ceil(py / STEP - n); y <= py / STEP + n; y++) {
-        const k = Reach.key(x, y);
-        if (Math.hypot(x - px / STEP, y - py / STEP) <= n) near.set(k, [...(near.get(k) ?? []), [l, i]]);
-      }
-    }));
-    let last = 0;
-    const later = new Map<number, [number, number][]>();
-    let aboard: [number, number][] = [];
-    for (let d = 1; edge.length || aboard.length || last >= d; d++) {
-      const next: number[] = [];
-      const add = (x: number, y: number) => {
-        const k = Reach.key(x, y);
-        if (this.far.has(k) || !ok(x * STEP, y * STEP)) return;
-        this.far.set(k, d * STEP);
-        next.push(k);
-      };
-      for (const [x, y] of later.get(d) ?? []) add(x, y);
-      const sailing = aboard;
-      aboard = [];
-      const board = (l: number, i: number) => {
-        const { r, pts, seen } = lines[l]!;
-        const at = r.loop ? (i + pts.length) % pts.length : i;
-        if (at < 0 || at >= pts.length || seen.has(at)) return;
-        seen.add(at);
-        aboard.push([l, at]);
-      };
-      for (const [l, i] of sailing) {
-        const { r, pts } = lines[l]!;
-        board(l, i + 1);
-        if (!r.loop) board(l, i - 1);
-        const [px, py] = [pts[i]![0] / STEP, pts[i]![1] / STEP];
-        const n = Math.floor((r.r - PLAYER.radius) / STEP);
-        for (let x = Math.ceil(px - n); x <= px + n; x++) for (let y = Math.ceil(py - n); y <= py + n; y++) if (Math.hypot(x - px, y - py) <= n) add(x, y);
-      }
-      for (const k of edge) {
-        const [x, y] = Reach.at(k);
-        for (const [l, i] of near.get(k) ?? []) board(l, i);
-        const zip = zipAt(z, x * STEP, y * STEP);
-        if (zip) {
-          const when = d + Math.ceil((dist(x * STEP, y * STEP, zip.x, zip.y) / STEP) * (PACE / PLAYER.zip));
-          last = Math.max(last, when);
-          later.set(when, [...(later.get(when) ?? []), [Math.round(zip.x / STEP), Math.round(zip.y / STEP)]]);
-        }
-        // Anywhere near a spring is as good as being where it lands.
-        springs = springs.filter((s) => {
-          if (dist(x * STEP, y * STEP, s.x, s.y) > SPRING_R) return true;
-          const [tx, ty] = [Math.round(s.tx / STEP), Math.round(s.ty / STEP)];
-          expect(ok(tx * STEP, ty * STEP), `a spring should land on a floor ${JSON.stringify(s)}`).toBe(true);
-          add(tx, ty);
-          return false;
-        });
-        add(x + 1, y);
-        add(x - 1, y);
-        add(x, y + 1);
-        add(x, y - 1);
-      }
-      edge = next;
-    }
-  }
-  private static key = (x: number, y: number) => (x + 2000) * 4096 + y + 2000;
-  private static at = (k: number): [number, number] => [Math.floor(k / 4096) - 2000, (k % 4096) - 2000];
-  get size(): number {
-    return this.far.size;
-  }
-  /** Steps along the grid to get within `r` of something. Infinity if you cannot. */
-  to(o: { x: number; y: number }, r = 70): number {
-    const n = Math.ceil(r / STEP);
-    const [cx, cy] = [Math.round(o.x / STEP), Math.round(o.y / STEP)];
-    let best = Infinity;
-    for (let x = cx - n; x <= cx + n; x++) for (let y = cy - n; y <= cy + n; y++) if (dist(x * STEP, y * STEP, o.x, o.y) < r) best = Math.min(best, this.far.get(Reach.key(x, y)) ?? Infinity);
-    return best;
-  }
-  gets = (o: { x: number; y: number }) => this.to(o) < Infinity;
-  /** Places this can get to and another cannot. */
-  *beyond(o: Reach): Generator<[number, number]> {
-    for (const k of this.far.keys()) if (!o.far.has(k)) yield Reach.at(k).map((v) => v * STEP) as [number, number];
-  }
-}
+import { PACE, Reach, STEP } from './reach.ts';
 
 describe.each(Object.values(ZONES))('$name', (z) => {
   const worked = (z.puzzles ?? []).map(puzzleFlag);
-  // Wicks are part of the way, not a way round it.
-  const lit = z.switches.filter((s) => s.kind === 'wick').map((s) => s.sets);
-  const flags = [...z.switches.map((s) => s.sets), ...worked];
+  // Wicks are part of the way, not a way round it, and so are the bridges the story lets down.
+  const story = z.floor.flatMap((f) => (/^(boss|egg):/.test(f.needs ?? '') ? [f.needs!] : []));
+  const lit = [...story, ...z.switches.filter((s) => s.kind === 'wick').map((s) => s.sets)];
+  const flags = [...lit, ...z.switches.map((s) => s.sets), ...worked];
   const cracked = z.switches.filter((s) => s.kind === 'crack').map((s) => s.sets);
   const plain = new Reach(z, lit);
   const all = new Reach(z, flags);
   const solved = new Reach(z, [...lit, ...worked]);
 
   test('everything that matters can be walked to without using a shortcut', () => {
-    for (const o of [...z.arenas.filter((a) => !a.needs), ...z.lamps, ...z.switches, ...z.npcs, ...(z.puzzles ?? []).flatMap((p) => p.parts), ...(z.curios ?? []).flatMap((c) => [c, c.then ?? c])]) expect(plain.gets(o), JSON.stringify(o)).toBe(true);
+    for (const o of [...z.arenas.filter((a) => isOpen(a, lit)), ...z.captives.filter((c) => z.arenas.some((a) => a.id === c.guard && isOpen(a, lit))), ...z.lamps, ...z.switches, ...z.npcs, ...(z.puzzles ?? []).flatMap((p) => p.parts), ...(z.curios ?? []).flatMap((c) => [c, c.then ?? c])]) expect(plain.gets(o), JSON.stringify(o)).toBe(true);
     for (const o of [...z.chests, ...z.exits.filter((e) => !e.secret)]) expect(plain.gets(o) || (!('to' in o) && solved.gets(o)), JSON.stringify(o)).toBe(true);
     const through = new Reach(z, [...lit, ...cracked]);
     for (const o of z.exits) expect(through.gets(o), JSON.stringify(o)).toBe(true);
@@ -145,6 +33,7 @@ describe.each(Object.values(ZONES))('$name', (z) => {
 
   test('a hidden arena opens for its own secret and nothing else', () => {
     for (const a of z.arenas.filter((q) => q.needs)) {
+      // The practice dummy's patience opens one, and that is not a thing on the floor.
       expect(new Reach(z, flags.filter((f) => f !== a.needs)).gets(a), a.id).toBe(false);
       expect(new Reach(z, [...lit, a.needs!]).gets(a), a.id).toBe(true);
     }
@@ -194,6 +83,12 @@ describe.each(Object.values(ZONES))('$name', (z) => {
 
   test('exits lead somewhere', () => {
     for (const e of z.exits) {
+      if (e.to === 'trunk') continue;
+      // The way out of the house is sewn up until there is something out there.
+      if (e.to === 'outside') {
+        expect(e.needs).toEqual(['outside']);
+        continue;
+      }
       expect(ZONES[e.to]).toBeDefined();
       if (e.lamp) expect(ZONES[e.to]!.lamps.some((l) => l.id === e.lamp)).toBe(true);
     }
@@ -251,6 +146,98 @@ test('no two places share a trick, a floor or a cast', () => {
   const tricks = (z: Zone) => [z.rides?.some((r) => r.loop) && 'train', z.rides?.some((r) => !r.loop) && 'boat', z.zips && 'ribbon', z.dark && 'dark', z.blinks && 'blink', ...new Set((z.traps ?? []).map((t) => t.kind)), ...new Set((z.spills ?? []).map((s) => s.kind))].filter(Boolean).join();
   expect(new Set(big.map(tricks)).size).toBe(big.length);
   expect(big.every(tricks)).toBe(true);
+});
+
+/** Every stop a voyage could make from a few seeds, by always taking each door in turn. */
+function voyages(place: Place, seeds: number): Zone[] {
+  const out: Zone[] = [];
+  for (let s = 0; s < seeds; s++) {
+    let z = zoneById(setSail((s + 0.5) / seeds, place))!;
+    for (let stop = 0; stop < STOPS; stop++) {
+      out.push(z);
+      const on = z.exits.filter((e) => e.needs);
+      z = zoneById(on[s % on.length]!.to)!;
+    }
+  }
+  return out;
+}
+
+describe.each(PLACE_IDS)('voyages from the %s', (place) => {
+  const stops = voyages(place, 9);
+
+  test('every layout can be walked, end to end', () => {
+    for (const z of stops) {
+      const plain = new Reach(z, []);
+      const all = new Reach(z, ['run:crack']);
+      const hidden = z.switches.length > 0;
+      for (const o of [...z.arenas, ...z.lamps, ...z.switches, ...z.npcs, ...z.exits, ...z.captives]) expect(plain.gets(o), `${z.id} ${JSON.stringify(o)}`).toBe(true);
+      for (const o of z.chests) expect(all.gets(o), `${z.id} ${JSON.stringify(o)}`).toBe(true);
+      expect(z.chests.filter((o) => !plain.gets(o)).length, `${z.id} hides one chest behind its crack`).toBe(hidden ? 1 : 0);
+    }
+  });
+
+  test('nothing stands in a wall, on a lamp or in the way of a door', () => {
+    for (const z of stops) {
+      for (const m of z.mobs) {
+        const [x, y] = confine(z, m.x, m.y, 28, openMask(z, ['run:crack']), null);
+        expect(dist(x, y, m.x, m.y), `${z.id} ${JSON.stringify(m)}`).toBeLessThan(6);
+      }
+      for (const l of z.lamps) expect(z.props.every((p) => dist(p.x, p.y, l.x, l.y) > p.r + 60), z.id).toBe(true);
+    }
+  });
+
+  test('rooms never overlap by accident, and the map stays a paintable size', () => {
+    for (const z of stops) {
+      const rooms = z.floor.filter((f) => f.kind === 'circle' || (f.kind === 'rect' && f.x1 - f.x0 > 300 && f.y1 - f.y0 > 300)).map((f) => (f.kind === 'circle' ? [f.x - f.r, f.y - f.r, f.x + f.r, f.y + f.r] : f.kind === 'rect' ? [f.x0, f.y0, f.x1, f.y1] : []));
+      for (const [i, a] of rooms.entries()) for (const b of rooms.slice(i + 1)) expect(a[0]! < b[2]! + 200 && a[2]! + 200 > b[0]! && a[1]! < b[3]! + 200 && a[3]! + 200 > b[1]!, `${z.id} ${a} ${b}`).toBe(false);
+      expect(z.floor.length).toBeLessThan(31);
+      const [l, t] = [Math.min(...rooms.map((q) => q[0]!)), Math.min(...rooms.map((q) => q[1]!))];
+      expect(Math.max(...rooms.map((q) => q[2]!)) - l).toBeLessThan(4200);
+      expect(Math.max(...rooms.map((q) => q[3]!)) - t).toBeLessThan(4900);
+    }
+  });
+
+  test('the doors offer places not yet seen, then home', () => {
+    for (const z of stops) {
+      const path = z.id.split('~')[0]!;
+      const on = z.exits.filter((e) => e.needs);
+      if (path.length === STOPS) expect(on.map((e) => e.to)).toEqual(['box']);
+      else {
+        expect(on.length).toBe(2);
+        for (const e of on) expect(path).not.toContain(zoneById(e.to) && e.to.split('~')[0]!.at(-1));
+      }
+      expect(z.arenas.map((a) => a.id)).toEqual([PLACES[z.theme as Place].boss, PLACES[z.theme as Place].mini]);
+    }
+  });
+});
+
+test('the Patchwork is walkable from island to island, and every doorstep is clear', () => {
+  const z = ZONES.quilt!;
+  // From the first morning: the middle, the hill, and the front door.
+  const first = new Reach(z, []);
+  expect(z.isles!.filter((i) => first.gets(i, 120)).map((i) => i.id)).toEqual(['middle', 'baize', 'step']);
+  for (const o of [...z.lamps, ...z.exits, ...z.npcs, ...z.chests, ...z.curios!]) for (const p of z.props) expect(dist(o.x, o.y, p.x, p.y), JSON.stringify([o, p])).toBeGreaterThan(p.r + 24);
+  for (const [i, a] of z.props.entries()) for (const b of z.props.slice(i + 1)) expect(dist(a.x, a.y, b.x, b.y), JSON.stringify([a, b])).toBeGreaterThan(a.r + b.r);
+  // Nobody meets a stray without going looking: it is a long walk out past the last thing anybody needs.
+  const later = new Reach(z, z.floor.flatMap((f) => f.needs ?? []));
+  for (const a of z.arenas) {
+    expect(BOSSES[a.id].mini, a.id).toBe(true);
+    const near = Math.min(...z.isles!.map((i) => dist(a.x, a.y, i.x, i.y) - i.r));
+    expect(near - a.r, a.id).toBeGreaterThan(380);
+    expect(later.gets(a), a.id).toBe(true);
+    const from = z.isles!.reduce((p, i) => (dist(a.x, a.y, i.x, i.y) - i.r < dist(a.x, a.y, p.x, p.y) - p.r ? i : p));
+    expect(new Reach({ ...z, exits: [], lamps: [z.lamps.find((l) => l.id === from.lamp)!] }, z.floor.flatMap((f) => f.needs ?? [])).to(a) / PACE, a.id).toBeGreaterThan(6);
+  }
+  // Nobody has to fight anything on the way past: rings keep clear of lamps, doors, homes and one another.
+  for (const a of z.arenas) {
+    for (const o of [...z.lamps, ...z.exits, ...z.chests, ...z.curios!, ...z.props]) expect(dist(a.x, a.y, o.x, o.y), JSON.stringify([a, o])).toBeGreaterThan(a.r + ('r' in o ? o.r : 0));
+    for (const b of z.arenas) if (a !== b) expect(dist(a.x, a.y, b.x, b.y), `${a.id} ${b.id}`).toBeGreaterThan(a.r + b.r + 20);
+  }
+  for (const i of z.isles!) expect(z.lamps.some((l) => l.id === i.lamp && dist(l.x, l.y, i.x, i.y) < i.r), i.name).toBe(true);
+});
+
+test('nonsense is not a voyage', () => {
+  for (const id of ['', '~', 'x~1', 'gsrj~1', 'g~<b>', 'g', '~abc', 'nowhere']) expect(zoneById(id), id).toBeUndefined();
 });
 
 test('regulars stay out of boss fights, and are home when one starts', () => {

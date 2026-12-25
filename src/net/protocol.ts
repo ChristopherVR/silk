@@ -1,15 +1,16 @@
 import {
-  CHARM_IDS, CHARM_SLOTS, HERO_IDS, ITEM_IDS, MAX_ITEM, MAX_STAT, MAX_WEAPON, SHOP, STATS, TIERS, WEAPON_IDS, newBag, type Bag,
+  CHARM_IDS, CHARM_SLOTS, HERO_IDS, ITEM_IDS, MAX_ITEM, MAX_STAT, MAX_WEAPON, SHOP, STATS, TIERS, TRIM_IDS, WEAPON_IDS, newBag, type Bag,
 } from '../sim/data.ts';
 import { clamp } from '../sim/math.ts';
 import {
   ALL_BUTTONS, type Act, type Campaign, type Enemy, type GameEvent, type Player, type PlayerInput, type Profile, type Stats, type World,
 } from '../sim/types.ts';
 import { PACKS } from '../sim/packs.ts';
-import { LAMPS } from '../sim/zone.ts';
+import { isPassing } from '../sim/voyage.ts';
+import { LAMPS, START } from '../sim/zone.ts';
 
 /** Bump whenever message shapes or sim behaviour change: mismatched clients are turned away. */
-export const PROTOCOL = 6;
+export const PROTOCOL = 9;
 
 export type EnemyView = Omit<Enemy, 'mem'>;
 
@@ -79,13 +80,13 @@ export function cleanProfile(raw: unknown): Profile {
 
 export function cleanCampaign(raw: unknown): Campaign {
   const c = obj(raw);
-  const flags = Array.isArray(c.flags) ? c.flags.filter((f): f is string => typeof f === 'string' && /^[a-z]{2,8}(:[a-z0-9]{1,14})?$/.test(f)) : [];
+  const flags = Array.isArray(c.flags) ? c.flags.filter((f): f is string => typeof f === 'string' && /^[a-z]{2,8}(:[a-z0-9]{1,14})?$/.test(f) && !isPassing(f)) : [];
   return {
     // A pack this machine does not have cannot be switched on.
     flags: [...new Set(flags)].filter((f) => !f.startsWith('pack:') || PACKS.some((p) => f === `pack:${p.id}`)).slice(0, 400),
     loop: int(c.loop, 0, 99),
     difficulty: pick(TIERS, c.difficulty) ?? 'snug',
-    lamp: LAMPS.find((l) => l.id === c.lamp)?.id ?? 'box',
+    lamp: LAMPS.find((l) => l.id === c.lamp)?.id ?? START,
   };
 }
 
@@ -104,7 +105,7 @@ export function cleanInput(raw: unknown): PlayerInput {
 // Looked up each time, because packs add to these lists.
 const ACT_IDS: Record<Act['a'], () => readonly string[]> = {
   level: () => STATS, wield: () => WEAPON_IDS, wear: () => CHARM_IDS, item: () => ITEM_IDS, sharpen: () => WEAPON_IDS,
-  buy: () => SHOP.map((s) => s.id), travel: () => LAMPS.map((l) => l.id), tier: () => TIERS,
+  buy: () => SHOP.map((s) => s.id), travel: () => LAMPS.map((l) => l.id), tier: () => TIERS, trim: () => TRIM_IDS,
 };
 export function cleanAct(raw: unknown): Act | null {
   const a = obj(raw);

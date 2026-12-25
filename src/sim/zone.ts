@@ -1,3 +1,4 @@
+import { captivesIn, type AllyId, type Captive } from './allies.ts';
 import { clamp, dist } from './math.ts';
 import type { CharmId, ItemId, WeaponId } from './items.ts';
 import { PLACES } from './places.ts';
@@ -5,6 +6,7 @@ import type { Puzzle } from './puzzles.ts';
 import { nearestInside, type Shape } from './shape.ts';
 import { blinkLeft, rideAt, type Blink, type Ride, type Spill, type Trap, type Zip } from './terrain.ts';
 import type { BossKind, MobKind } from './types.ts';
+import { chart } from './voyage.ts';
 
 export type { Shape };
 /** Floor that may only exist once a flag is set: shortcuts and secrets. */
@@ -28,6 +30,12 @@ export interface Curio {
   /** Where it turns up once you have looked at it. */
   then?: { x: number; y: number };
   loot?: Loot;
+  /** What is said out loud when somebody looks. */
+  line?: string;
+  /** Only there once this flag is set. */
+  needs?: string;
+  /** It goes with whoever finds it. */
+  takes?: true;
 }
 export interface Loot {
   weapon?: WeaponId;
@@ -37,7 +45,8 @@ export interface Loot {
   wax?: number;
   buttons?: number;
 }
-export type Theme = 'box' | 'drawer' | 'laundry' | 'pantry' | 'attic' | 'machine' | 'jar' | 'floor' | 'musicbox' | 'sill';
+export type Theme = 'box' | 'drawer' | 'laundry' | 'pantry' | 'attic' | 'machine' | 'jar' | 'floor' | 'musicbox' | 'sill' | 'quilt'
+  | 'globe' | 'spice' | 'reef' | 'jungle' | 'moon';
 
 export interface Zone {
   id: string;
@@ -54,11 +63,13 @@ export interface Zone {
   pack?: string;
   /** Walkable space is the union of these. Neighbours must overlap by more than a body width. */
   floor: Floor[];
-  /** Round obstacles. The drawing grows with `r`. */
-  props: { kind: string; x: number; y: number; r: number }[];
+  /** Round obstacles. The drawing grows with `r`. `of`: somebody's home, sewn shut until they are free to live in it. */
+  props: { kind: string; x: number; y: number; r: number; of?: AllyId }[];
   arenas: Arena[];
   /** The first lamp is where you arrive. */
   lamps: { id: string; x: number; y: number; name?: string }[];
+  /** Parts of a big place that have names of their own. */
+  isles?: Isle[];
   /** `walk`: goes up and down between home and there until it sees somebody. */
   mobs: { kind: MobKind; x: number; y: number; walk?: { x: number; y: number } }[];
   /** Pulled with Interact (lever), broken open with any attack (crack) or lit the same way (wick). `faint`: a crack that hardly shows. */
@@ -68,8 +79,10 @@ export interface Zone {
   /** `guard`: will not open while anything nearby is alive. */
   chests: { id: string; x: number; y: number; guard?: boolean; needs?: string[]; locked?: string; loot: Loot }[];
   /** `secret`: not there, and not mentioned, until this flag is set. */
-  exits: { x: number; y: number; to: string; lamp?: string; needs?: string[]; label: string; locked?: string; secret?: string }[];
-  npcs: { id: string; x: number; y: number }[];
+  exits: { x: number; y: number; to: string; lamp?: string; needs?: string[]; label: string; locked?: string; secret?: string; art?: string }[];
+  /** `needs`: only there once this flag is set. */
+  npcs: { id: string; x: number; y: number; needs?: string }[];
+  captives: Captive[];
   puzzles?: Puzzle[];
   curios?: Curio[];
   /** 0 to 1: how little you can see past your own light. */
@@ -91,22 +104,59 @@ export interface Zone {
   /** Packs: its own song, instead of the theme's. */
   song?: string;
 }
+/** A place as it is drawn up. Whoever its bosses keep is worked out from them. */
+export type ZonePlan = Omit<Zone, 'captives'>;
+export type Patch = 'middle' | 'baize' | 'wash' | 'crumbs' | 'moonlit' | 'cove' | 'rock' | 'step';
+export interface Isle {
+  id: Patch;
+  name: string;
+  /** The lamp there. */
+  lamp: string;
+  x: number;
+  y: number;
+  r: number;
+}
 export const SPRING_R = 40;
+/** Where a new story begins: the back of a drawer with only one way out. */
+export const START = 'drawer';
 
 export const ZONES: Record<string, Zone> = {};
 export const LAMPS: { id: string; x: number; y: number; name?: string; zone: string }[] = [];
 /** Adds a place to the house. Packs call this too. */
-export function addZone(z: Zone): void {
+export function addZone(plan: ZonePlan): void {
+  const z: Zone = { ...plan, captives: captivesIn(plan.arenas) };
   ZONES[z.id] = z;
   LAMPS.push(...z.lamps.map((l) => ({ ...l, zone: z.id })));
 }
 PLACES.forEach(addZone);
+
+const charted = new Map<string, Zone>();
+/** Any zone by id: the house, or a stop on a voyage, which is laid out the first time it is asked for. */
+export function zoneById(id: string): Zone | undefined {
+  const known = ZONES[id] ?? charted.get(id);
+  if (known) return known;
+  const made = chart(id);
+  if (!made) return undefined;
+  // A server hosts many voyages; remember the recent ones.
+  if (charted.size > 60) charted.delete(charted.keys().next().value!);
+  charted.set(id, made);
+  return made;
+}
+export const lampAt = (id: string) => LAMPS.find((l) => l.id === id) ?? LAMPS[0]!;
+export const isleAt = (z: Zone, x: number, y: number): Isle | undefined => z.isles?.find((i) => dist(i.x, i.y, x, y) < i.r + 40);
+/** Whether an arena is somewhere you can go yet. */
+export const isOpen = (a: Arena, flags: readonly string[]) => !a.needs || flags.includes(a.needs);
+/** Whether there is any floor here yet. */
+export const isFloored = (z: Zone, x: number, y: number, flags: readonly string[]) => z.floor.some((f) => {
+  if (f.needs && !flags.includes(f.needs)) return false;
+  const [cx, cy] = nearestInside(f, x, y, 0);
+  return Math.abs(cx - x) + Math.abs(cy - y) < 0.5;
+});
 /** Is this part of the house there for this party? */
 export const stands = (z: { pack?: string } | undefined, flags: string[]): boolean => !!z && (!z.pack || flags.includes(`pack:${z.pack}`));
 export const exitsOf = (z: Zone, flags: string[]) => z.exits.filter((e) => !e.secret || flags.includes(e.secret));
 /** Curios move about when nobody is looking. */
 export const curioAt = (c: Curio, flags: string[]) => (c.then && flags.includes(`curio:${c.id}`) ? c.then : c);
-export const lampAt = (id: string) => LAMPS.find((l) => l.id === id) ?? LAMPS[0]!;
 
 /** How fast the floor is carrying whatever stands here. */
 export function driftAt(z: Zone, x: number, y: number): [number, number] {

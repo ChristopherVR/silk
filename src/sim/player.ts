@@ -1,4 +1,4 @@
-import { PLAYER, WEAPONS, derive, movesetOf, swingOf } from './data.ts';
+import { PLAYER, WEAPONS, derive, movesetOf, specialTicks, swingOf } from './data.ts';
 import { normalize } from './math.ts';
 import { Btn, DT, type Player, type PlayerInput, type PlayerState, type Profile } from './types.ts';
 import { carriedAt, spillAt, zipAt } from './terrain.ts';
@@ -26,9 +26,10 @@ export function createPlayer(id: number, slot: number, profile: Profile, x: numb
   return {
     id, slot, name: profile.name, hero: profile.hero, stats: { ...profile.stats }, buttons: profile.buttons,
     weapon: profile.bag.weapon, item: profile.bag.item, itemCount: profile.bag.item ? (profile.bag.items[profile.bag.item] ?? 0) : 0,
-    mods, charms: [...profile.bag.worn],
+    mods, charms: [...profile.bag.worn], trims: [], offer: [],
     x, y, dx: 0, dy: 1, kx: 0, ky: 0, tx: x, ty: y, sx: 0, sy: 0, safeX: x, safeY: y,
-    state: 'free', t: 0, combo: 0, swing: 0,
+    state: 'free', t: 0, combo: 0, swing: 0, art: '', charge: 0, linger: 0, rush: 0, counter: 0, hook: null, landed: false,
+    verve: 0, verveRest: 0, recent: [],
     hp: mods.hp, stamina: mods.stamina, staminaDelay: 0,
     flasks: mods.flasks, meter: 0, iframes: 0, starch: 0, sugar: 0, struggle: 0, moving: false,
     queued: 0, queuedT: 0, prevButtons: 0, lastSeq: 0, inArena: false,
@@ -39,6 +40,10 @@ export function createPlayer(id: number, slot: number, profile: Profile, x: numb
 export function setState(p: Player, state: PlayerState): void {
   p.state = state;
   p.t = 0;
+  p.art = '';
+  p.charge = 0;
+  p.hook = null;
+  p.landed = false;
 }
 
 export const isInvulnerable = (p: Player) =>
@@ -49,13 +54,18 @@ export const isParrying = (p: Player) =>
 
 export const isStanding = (p: Player) => p.state !== 'down' && p.state !== 'dead';
 
-/** Keep hold of roll and you come up running. */
-export const isRunning = (p: Pick<Player, 'state' | 'prevButtons' | 'stamina'>) => p.state === 'free' && !!(p.prevButtons & Btn.Dodge) && p.stamina > 0;
-
 function spend(p: Player, amount: number): void {
   p.stamina -= amount;
   p.staminaDelay = p.stamina <= 0 ? PLAYER.exhaustDelay : PLAYER.staminaDelay;
   if (p.stamina < 0) p.stamina = 0;
+}
+
+/** Which of Zip's dashes this is, and whether it is under way. */
+export function zipLeg(p: Player): { n: number; into: number; on: boolean } {
+  const since = p.t - PLAYER.special.at;
+  const n = p.art === 'grand' ? Math.min(2, Math.floor(since / PLAYER.grand.beat)) : 0;
+  const into = since - n * PLAYER.grand.beat;
+  return { n, into, on: since >= 0 && into < 11 };
 }
 
 /** Try to start the buffered action. Souls rule: any stamina at all is enough to act. */
@@ -64,7 +74,10 @@ function startQueued(p: Player, input: PlayerInput, allowed: number): boolean {
   if (!q) return false;
   const [mx, my] = normalize(input.mx, input.my);
   const [ax, ay] = normalize(input.ax, input.ay);
-  const chain = p.state === 'attack' ? p.combo + 1 : 0;
+  const string = p.state === 'attack' || p.linger > 0;
+  const chain = string ? p.combo + 1 : 0;
+  const rushing = p.state === 'dodge' || p.state === 'sprint' || p.rush > 0;
+  const thread = !!(input.buttons & Btn.Thread);
 
   if (q === Btn.Heal) {
     if (p.flasks <= 0 || p.hp >= p.mods.hp) return false;
@@ -74,9 +87,11 @@ function startQueued(p: Player, input: PlayerInput, allowed: number): boolean {
     p.itemCount--;
     setState(p, 'item');
   } else if (q === Btn.Special) {
+    const grand = thread && p.meter >= PLAYER.grand.meter;
     if (p.meter < p.mods.specialCost) return false;
-    p.meter -= p.mods.specialCost;
+    p.meter -= grand ? PLAYER.grand.meter : p.mods.specialCost;
     setState(p, 'special');
+    if (grand) p.art = 'grand';
   } else {
     if (p.stamina <= 0) return false;
     if (q === Btn.Dodge) {
@@ -89,10 +104,22 @@ function startQueued(p: Player, input: PlayerInput, allowed: number): boolean {
     } else if (q === Btn.Parry) {
       spend(p, PLAYER.parry.stamina);
       setState(p, 'parry');
+    } else if (thread && q === Btn.Attack) {
+      spend(p, PLAYER.cast.stamina);
+      setState(p, 'cast');
     } else {
-      p.combo = q === Btn.Heavy ? 0 : chain % movesetOf(p).light.length;
+      const heavy = q === Btn.Heavy;
+      const answer = p.counter > 0 && !thread;
+      const art = thread ? 'lasso' : answer ? (heavy ? '' : 'reply') : rushing ? (heavy ? 'rise' : 'dash') : heavy && string ? (p.combo === 0 ? 'turn' : 'finale') : '';
+      setState(p, heavy ? 'heavy' : 'attack');
+      p.art = art;
+      // An answering heavy needs no winding up.
+      if (answer && heavy) p.charge = PLAYER.charge.ticks;
+      if (answer) p.counter = 0;
+      // An art out of a roll counts as the first hit of a string.
+      p.combo = heavy || art ? 0 : chain % movesetOf(p).light.length;
       p.swing++;
-      setState(p, q === Btn.Heavy ? 'heavy' : 'attack');
+      p.linger = p.rush = 0;
       spend(p, swingOf(p).stamina);
     }
   }
@@ -126,6 +153,11 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
   if (p.iframes > 0) p.iframes--;
   if (p.starch > 0) p.starch--;
   if (p.sugar > 0) p.sugar--;
+  if (p.linger > 0) p.linger--;
+  if (p.rush > 0) p.rush--;
+  if (p.counter > 0) p.counter--;
+  if (p.verveRest > 0) p.verveRest--;
+  else p.verve = Math.max(0, p.verve - PLAYER.verve.fade * DT);
 
   const action = ACTIONS.find((b) => pressed & b);
   if (action) {
@@ -163,12 +195,7 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
         setState(p, 'thread');
         break;
       }
-      walk = input.buttons & Btn.Interact ? 0.25 : isRunning(p) ? PLAYER.run.speed : 1;
-      // Running is free on the road and costs breath in a fight.
-      if (walk > 1 && p.inArena) {
-        p.stamina = Math.max(0, p.stamina - PLAYER.run.drain * DT);
-        p.staminaDelay = PLAYER.staminaDelay;
-      }
+      walk = input.buttons & Btn.Interact ? 0.25 : 1;
       if (ax || ay) {
         p.dx = ax;
         p.dy = ay;
@@ -181,21 +208,70 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
     case 'heavy': {
       const s = swingOf(p);
       const end = s.windup + s.active;
+      // Hold a plain heavy at the top of its swing to wind it up. You can still turn, or roll away.
+      if (p.state === 'heavy' && !p.art && p.t === s.windup - 3 && input.buttons & Btn.Heavy && p.charge < PLAYER.charge.ticks) {
+        if (startQueued(p, input, Btn.Dodge | Btn.Parry)) break;
+        p.t--;
+        p.charge = Math.min(PLAYER.charge.ticks, p.charge + p.mods.wind);
+        if (ax || ay) {
+          p.dx = ax;
+          p.dy = ay;
+        }
+        break;
+      }
       if (p.t >= s.windup - 3 && p.t < end) {
         vx = p.dx * s.lunge;
         vy = p.dy * s.lunge;
       }
-      if (p.t >= end + s.recover) setState(p, 'free');
-      else if (p.t >= end + s.recover * 0.45) startQueued(p, input, ANY & ~(Btn.Heal | Btn.Item));
+      if (p.t >= end + s.recover) {
+        if (p.state === 'attack') p.linger = PLAYER.window.linger;
+        setState(p, 'free');
+      } else if (p.t >= end + s.recover * 0.45) startQueued(p, input, ANY & ~(Btn.Heal | Btn.Item));
       break;
     }
     case 'dodge': {
       const k = 1 - p.t / PLAYER.dodge.ticks;
       vx = p.dx * PLAYER.dodge.speed * (0.25 + 0.75 * k);
       vy = p.dy * PLAYER.dodge.speed * (0.25 + 0.75 * k);
-      if (p.t >= PLAYER.dodge.ticks) setState(p, 'free');
+      if (p.t >= PLAYER.dodge.cancel && startQueued(p, input, Btn.Attack | Btn.Heavy)) break;
+      if (p.t >= PLAYER.dodge.ticks) {
+        const on = input.buttons & Btn.Dodge && (mx || my) && p.stamina > 0;
+        setState(p, on ? 'sprint' : 'free');
+        p.rush = PLAYER.window.rush;
+      }
       break;
     }
+    case 'sprint':
+      if (startQueued(p, input, ANY)) break;
+      walk = PLAYER.sprint.speed;
+      // Free on the road: these are long roads. In a fight it costs breath.
+      if (p.inArena) {
+        p.stamina = Math.max(0, p.stamina - PLAYER.sprint.drain * DT);
+        p.staminaDelay = PLAYER.staminaDelay;
+      }
+      if (mx || my) {
+        p.dx = mx;
+        p.dy = my;
+      }
+      if (!(input.buttons & Btn.Dodge) || !(mx || my) || p.stamina <= 0) {
+        setState(p, 'free');
+        p.rush = PLAYER.window.rush;
+      }
+      break;
+    case 'cast':
+      if (p.hook) {
+        const [hx, hy] = normalize(p.hook.x - p.x, p.hook.y - p.y);
+        const far = Math.hypot(p.hook.x - p.x, p.hook.y - p.y);
+        const step = Math.min(PLAYER.cast.speed, far / DT);
+        vx = hx * step;
+        vy = hy * step;
+        if (far < 12 || p.t >= PLAYER.cast.ticks + 8) {
+          setState(p, 'free');
+          p.rush = PLAYER.window.rush + 6;
+        } else startQueued(p, input, Btn.Dodge | Btn.Parry);
+      } else if (p.t >= PLAYER.cast.ticks) setState(p, 'free');
+      else if (p.t >= PLAYER.cast.at + 9) startQueued(p, input, ANY & ~(Btn.Heal | Btn.Item));
+      break;
     case 'parry':
       if (p.t >= PLAYER.parry.ticks) setState(p, 'free');
       break;
@@ -213,12 +289,16 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
       break;
     case 'special':
       // Zip's special is a dash that ignores everything in the way.
-      if (p.hero === 'zip' && p.t >= PLAYER.special.at && p.t < PLAYER.special.at + 11) {
-        vx = p.dx * 1750;
-        vy = p.dy * 1750;
-        p.iframes = 6;
+      if (p.hero === 'zip' && p.t >= PLAYER.special.at) {
+        const leg = zipLeg(p);
+        if (leg.into === 0 && leg.n > 0 && (ax || ay || mx || my)) [p.dx, p.dy] = ax || ay ? [ax, ay] : [mx, my];
+        if (leg.on) {
+          vx = p.dx * 1750;
+          vy = p.dy * 1750;
+          p.iframes = 6;
+        }
       }
-      if (p.t >= PLAYER.special.ticks) setState(p, 'free');
+      if (p.t >= specialTicks(p)) setState(p, 'free');
       break;
     case 'thread':
       walk = PLAYER.thread.slow;
@@ -321,7 +401,7 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
     [p.tx, p.ty] = [spring.tx, spring.ty];
     p.kx = p.ky = p.sx = p.sy = 0;
   }
-  const zip = !p.inArena && p.state === 'free' && p.moving ? zipAt(env.zone, p.x, p.y) : undefined;
+  const zip = !p.inArena && (p.state === 'free' || p.state === 'sprint') && p.moving ? zipAt(env.zone, p.x, p.y) : undefined;
   if (zip) {
     setState(p, 'zip');
     [p.tx, p.ty] = [zip.x, zip.y];

@@ -1,5 +1,6 @@
 import { Btn, type PlayerInput } from '../sim/types.ts';
-import { endTouchTick, releaseTouch, touchInput } from './touch.ts';
+import { SQUASH, steer } from './iso.ts';
+import { thumbs } from './touch.ts';
 
 export type Device = 'keys' | 'keys2' | 'touch' | `pad${0 | 1 | 2 | 3}`;
 
@@ -25,15 +26,15 @@ type Named = 'move' | 'attack' | 'heavy' | 'dodge' | 'parry' | 'heal' | 'item' |
 /** The one list of controls: the help screen and every prompt read from it. */
 export const CONTROLS: Record<Named, { does: string; keys: string; keys2: string; pad: string; touch: string }> = {
   move: { does: 'Move', keys: 'W A S D', keys2: 'Arrows', pad: 'Left stick', touch: 'Left thumb' },
-  attack: { does: 'Attack', keys: 'Click or J', keys2: 'Num 1', pad: 'X', touch: 'Hit' },
-  heavy: { does: 'Heavy attack', keys: 'Right click or K', keys2: 'Num 2', pad: 'Y', touch: 'Heavy' },
-  dodge: { does: 'Roll (hold to run)', keys: 'Space', keys2: 'Num 0', pad: 'A', touch: 'Roll' },
+  attack: { does: 'Attack', keys: 'Click or J', keys2: 'Num 1', pad: 'X', touch: 'Attack' },
+  heavy: { does: 'Heavy attack (hold to wind it up)', keys: 'Right click or K', keys2: 'Num 2', pad: 'Y', touch: 'Heavy' },
+  dodge: { does: 'Roll (keep holding to sprint)', keys: 'Space', keys2: 'Num 0', pad: 'A', touch: 'Roll' },
   parry: { does: 'Parry anything pink', keys: 'Q', keys2: 'Num 3', pad: 'RB', touch: 'Parry' },
   heal: { does: 'Drink oil', keys: 'R', keys2: 'Num 4', pad: 'B', touch: 'Oil' },
   special: { does: 'Special', keys: 'F', keys2: 'Num 6', pad: 'RT', touch: 'Special' },
-  item: { does: 'Use item', keys: 'G', keys2: 'Num 7', pad: 'D-pad up', touch: 'The item’s name' },
+  item: { does: 'Use item', keys: 'G', keys2: 'Num 7', pad: 'D-pad up', touch: 'Item' },
   interact: { does: 'Rest, talk, open, help a friend', keys: 'E', keys2: 'Num 5', pad: 'LT', touch: 'Use' },
-  thread: { does: 'Pull thread (both players)', keys: 'Shift', keys2: 'Num .', pad: 'LB', touch: 'Thread' },
+  thread: { does: 'Thread: pull tight with a friend, or throw it with Attack', keys: 'Shift', keys2: 'Num .', pad: 'LB', touch: 'Thread' },
   kit: { does: 'Kit', keys: 'Tab', keys2: 'Num 9', pad: 'View', touch: 'Kit' },
   pause: { does: 'Pause and settings', keys: 'Esc', keys2: 'Esc', pad: 'Menu', touch: 'Menu' },
 };
@@ -48,9 +49,9 @@ let menus = false;
 /** While a menu has the keyboard, the game hears nothing. */
 export function setMenus(on: boolean): void {
   if (on !== menus) {
+    thumbs.drop();
     down.clear();
     tapped.clear();
-    releaseTouch();
   }
   menus = on;
 }
@@ -69,7 +70,6 @@ export function startInput(surface: HTMLElement): void {
   addEventListener('keyup', (e) => down.delete(e.code));
   addEventListener('blur', () => {
     down.clear();
-    releaseTouch();
   });
   surface.addEventListener('mousemove', (e) => Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true }));
   surface.addEventListener('mousedown', (e) => press(`Mouse${e.button}`));
@@ -83,22 +83,32 @@ const bits = (map: Record<string, number>) => Object.entries(map).reduce((b, [k,
 
 export const pads = () => [...navigator.getGamepads()].filter((p): p is Gamepad => !!p?.connected && p.index < 4);
 
-/** Read a device. `origin` is where that player stands on screen, for mouse aim. */
-export function read(device: Device, origin: { x: number; y: number }, squash: number): Raw {
+/** Read a device, in floor directions. `origin` is where that player stands on screen, for mouse aim. */
+export function read(device: Device, origin: { x: number; y: number }): Raw {
+  const raw = readScreen(device, origin);
+  const [mx, my] = steer(raw.mx, raw.my);
+  const [ax, ay] = steer(raw.ax, raw.ay);
+  // The server clips each axis on its own, which would bend a diagonal.
+  const over = Math.max(1, Math.abs(mx), Math.abs(my));
+  return { mx: mx / over, my: my / over, ax, ay, buttons: raw.buttons };
+}
+
+/** The same, still as the hand made it: up is up the screen. */
+function readScreen(device: Device, origin: { x: number; y: number }): Raw {
   if (device === 'keys') {
     let buttons = bits(KEYS);
     if (held('Mouse0')) buttons |= Btn.Attack;
     if (held('Mouse2')) buttons |= Btn.Heavy;
     const dx = mouse.x - origin.x;
-    const dy = (mouse.y - origin.y) / squash;
+    const dy = (mouse.y - origin.y) / SQUASH;
     const l = Math.hypot(dx, dy);
     const aim = mouse.seen && l > 8;
     return { mx: axis('KeyA', 'KeyD'), my: axis('KeyW', 'KeyS'), ax: aim ? dx / l : 0, ay: aim ? dy / l : 0, buttons };
   }
-  if (device === 'touch') return { ...touchInput(), ax: 0, ay: 0 };
   if (device === 'keys2') {
     return { mx: axis('ArrowLeft', 'ArrowRight'), my: axis('ArrowUp', 'ArrowDown'), ax: 0, ay: 0, buttons: bits(KEYS2) };
   }
+  if (device === 'touch') return { mx: thumbs.x, my: thumbs.y, ax: 0, ay: 0, buttons: thumbs.held | thumbs.tapped };
   const pad = navigator.getGamepads()[Number(device.slice(3))];
   if (!pad) return NEUTRAL;
   const stick = (i: number): [number, number] => {
@@ -116,7 +126,7 @@ export function read(device: Device, origin: { x: number; y: number }, squash: n
 /** Call once per sim tick, after every device has been read. */
 export const endInputTick = () => {
   tapped.clear();
-  endTouchTick();
+  thumbs.tapped = 0;
 };
 
 /** Devices nobody is using whose join button is being pressed. */

@@ -1,3 +1,4 @@
+import { ALLIES, ALLY_IDS, favours } from '../src/sim/allies.ts';
 import { describe, expect, test } from 'vitest';
 import { cleanProfile } from '../src/net/protocol.ts';
 import { hitPlayer, setEnemy } from '../src/sim/combat.ts';
@@ -5,7 +6,7 @@ import { DIFFICULTY, HERO_IDS, PLAYER, WEAPON_IDS, WEAPONS, derive, levelCost, n
 import { BOSSES } from '../src/sim/enemies/bosses.ts';
 import { SCENES, sceneAt, sceneTicks, talkFor, LINES } from '../src/sim/story.ts';
 import { Btn, type BossKind, type Player, type World } from '../src/sim/types.ts';
-import { addPlayer, arenaOf, applyAct, campaignOf, createWorld, give, spotNear, stepWorld } from '../src/sim/world.ts';
+import { addPlayer, applyAct, arenaOf, campaignOf, createWorld, give, newCampaign, spotNear, stepWorld, zoneOf } from '../src/sim/world.ts';
 import { ZONES } from '../src/sim/zone.ts';
 import { bossOf, bot, duel, input, party, run, startMove } from './helpers.ts';
 
@@ -227,12 +228,12 @@ describe('the house', () => {
   });
 
   test('locked ways stay locked until earned', () => {
-    const { w, ps: [p] } = party(['bobbin'], 'box');
-    const door = ZONES.box!.exits.find((e) => e.to === 'laundry')!;
+    const { w, ps: [p] } = party(['bobbin'], 'qwash');
+    const door = ZONES.quilt!.exits.find((e) => e.to === 'laundry')!;
     Object.assign(p!, { x: door.x + 40, y: door.y });
     expect(spotNear(w, p!)).toMatchObject({ what: 'exit', to: 'laundry' });
     run(w, 2, tap(Btn.Interact));
-    expect(w.zone).toBe('box');
+    expect(w.zone).toBe('quilt');
     w.flags.push('boss:baron');
     run(w, 4, tap(Btn.Interact));
     expect(w.zone).toBe('laundry');
@@ -244,8 +245,8 @@ describe('the house', () => {
     expect(w.flags).toContain(`boss:${kind}`);
     expect(w.fight).toBe('none');
     for (const p of ps) expect(p.buttons).toBeGreaterThan(50);
-    // The two who only live here have no thread, and so no scene.
-    if (!BOSSES[kind].mini && !['prima', 'vane'].includes(kind)) {
+    // The six who hold up the story each end in a scene. Nobody else does.
+    if (['baron', 'mangle', 'kettle', 'jack', 'stitcher', 'mothking'].includes(kind)) {
       run(w, 340);
       expect(w.scene).not.toBeNull();
     }
@@ -301,13 +302,17 @@ describe('belongings', () => {
     expect(applyAct(w, p!, { a: 'wield', id: 'silver' })).toBe(false);
     expect(applyAct(w, p!, { a: 'travel', id: 'floor' })).toBe(false);
     expect(applyAct(w, p!, { a: 'buy', id: 'ribbon' })).toBe(false);
-    const penny = ZONES.box!.npcs.find((n) => n.id === 'penny')!;
-    Object.assign(p!, { x: penny.x + 50, y: penny.y });
+    // Nobody keeps a stall until somebody has cut her loose.
+    const [penny, iron] = ['penny', 'iron'].map((id) => ZONES.quilt!.npcs.find((n) => n.id === id)!);
+    w.zone = 'quilt';
+    Object.assign(p!, { x: penny!.x + 50, y: penny!.y });
+    expect(applyAct(w, p!, { a: 'buy', id: 'ribbon' })).toBe(false);
+    w.flags.push('ally:penny', 'ally:iron');
+    Object.assign(p!, { x: penny!.x + 50, y: penny!.y });
     expect(applyAct(w, p!, { a: 'buy', id: 'popgun' })).toBe(false);
     expect(applyAct(w, p!, { a: 'buy', id: 'ribbon' })).toBe(true);
     expect(applyAct(w, p!, { a: 'buy', id: 'ribbon' })).toBe(false);
-    const iron = ZONES.box!.npcs.find((n) => n.id === 'iron')!;
-    Object.assign(p!, { x: iron.x - 50, y: iron.y });
+    Object.assign(p!, { x: iron!.x - 50, y: iron!.y });
     expect(applyAct(w, p!, { a: 'sharpen', id: 'darning' })).toBe(false);
     give(w, p!, { wax: 1 });
     const power = p!.mods.power;
@@ -364,7 +369,7 @@ describe('story', () => {
       expect(sceneAt(id, 0).index).toBe(0);
       expect(sceneAt(id, sceneTicks(id) - 1).index).toBe(s.cards.length - 1);
     }
-    for (const npc of ['specs', 'iron', 'penny']) for (const l of talkFor(npc, [], 0)) expect(LINES[l]).toBeDefined();
+    for (const npc of ['specs', ...ALLY_IDS]) for (const l of talkFor(npc, [], 0)) expect(LINES[l]).toBeDefined();
     for (const k of Object.keys(BOSSES)) expect(LINES[`${k}_intro`]).toBeDefined();
     for (const [k, d] of Object.entries(BOSSES)) d.phases.forEach((_, i) => expect(LINES[`${k}_phase${i + 2}`]).toBeDefined());
   });
@@ -427,5 +432,53 @@ describe('the open road', () => {
     Object.assign(p!, { x: e.x + 80, y: e.y });
     run(w, 3);
     expect(e.state).not.toBe('roam');
+  });
+});
+
+describe('allies', () => {
+  test('whoever keeps a friend is really there to be beaten, and every friend has words', () => {
+    const kept = ALLY_IDS.map((id) => ALLIES[id].guard);
+    for (const k of kept) expect(BOSSES[k], k).toBeDefined();
+    for (const id of ALLY_IDS) for (const l of [`${id}_free`, ...talkFor(id, [`ally:${id}`], 0)]) expect(LINES[l], l).toBeDefined();
+  });
+  test('being cut loose helps everybody, and once only', () => {
+    const { w, ps } = party(['bobbin', 'zip'], ZONES.pantry!.lamps[0]!.id, { flags: ['seen:quilt', 'boss:kettle'] });
+    const c = zoneOf(w).captives.find((o) => o.id === 'cosy')!;
+    const before = ps.map((p) => p.mods.hp);
+    const tap = () => {
+      Object.assign(ps[0]!, { x: c.x + 40, y: c.y, state: 'free' });
+      run(w, 1, () => ({ buttons: Btn.Interact }));
+      run(w, 1);
+    };
+    const held = { ...w, flags: ['seen:quilt'] };
+    expect(spotNear(held, c), 'not while the Chef is standing').toEqual({ what: 'captive', id: 'cosy', ready: false });
+    expect(w.flags).not.toContain('ally:cosy');
+    tap();
+    tap();
+    expect(w.flags.filter((f) => f === 'ally:cosy')).toHaveLength(1);
+    expect(ps.map((p) => p.mods.hp)).toEqual(before.map((hp) => hp + 15));
+  });
+  test('the paper boat goes to the Rock and back', () => {
+    const { w, ps: [p] } = party(['bobbin'], 'qcove', { flags: ['seen:quilt', 'boss:baron'] });
+    for (const lamp of ['qrock', 'qcove']) {
+      const boat = zoneOf(w).exits.find((e) => e.lamp === lamp)!;
+      Object.assign(p!, { x: boat.x, y: boat.y });
+      run(w, 2, tap(Btn.Interact));
+      const l = zoneOf(w).lamps.find((o) => o.id === lamp)!;
+      expect(w.zone).toBe('quilt');
+      expect(Math.hypot(p!.x - l.x, p!.y - l.y)).toBeLessThan(200);
+      run(w, 2);
+    }
+  });
+  test('a save from before anybody needed saving keeps its shopkeepers', () => {
+    const w = createWorld(1, { ...newCampaign(), flags: ['seen:intro', 'boss:baron', 'boss:biglint', 'lamp:box'] });
+    expect(w.flags).toEqual(expect.arrayContaining(['ally:penny', 'ally:iron']));
+    expect(w.flags).not.toContain('ally:cosy');
+  });
+  test('favours only ever help', () => {
+    const all = derive('bobbin', party(['bobbin'], 'box').ps[0]!.stats, newBag('bobbin'), [], favours(ALLY_IDS.map((id) => `ally:${id}`)));
+    const none = derive('bobbin', party(['bobbin'], 'box').ps[0]!.stats, newBag('bobbin'), []);
+    for (const k of Object.keys(none) as (keyof typeof none)[]) if (k !== 'dodgeCost') expect(all[k], k).toBeGreaterThanOrEqual(none[k] as number);
+    expect(all.dodgeCost).toBeLessThan(none.dodgeCost);
   });
 });

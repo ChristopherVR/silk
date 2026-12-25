@@ -1,122 +1,148 @@
-import { ITEMS } from '../sim/data.ts';
-import { Btn, type Player } from '../sim/types.ts';
+import { PLAYER } from '../sim/data.ts';
+import { Btn } from '../sim/types.ts';
+import { spotNear } from '../sim/world.ts';
+import type { View } from './session.ts';
 import { el } from './ui.ts';
 
-/**
- * Thumbs. The left half of the screen is a stick that appears wherever you put your thumb down; the
- * right half has the buttons. main.ts works out where a swing should go, since a thumb cannot point.
- */
-const stick = { id: -1, x0: 0, y0: 0, mx: 0, my: 0 };
-const REACH = 52;
-const held = new Map<number, number>();
-let tapped = 0;
-
-const base = el('i', 'base');
-const knob = el('i', 'knob');
-const field = el('div', 'field', '', base, knob);
-const root = el('div', 'thumbs', '', field);
-root.hidden = true;
-
-const KEYS: [cls: string, says: string, bit: number][] = [
-  ['hit', 'Hit', Btn.Attack], ['heavy', 'Heavy', Btn.Heavy], ['roll', 'Roll', Btn.Dodge], ['parry', 'Parry', Btn.Parry],
-  ['oil', 'Oil', Btn.Heal], ['special', 'Special', Btn.Special], ['item', 'Item', Btn.Item], ['thread', 'Thread', Btn.Thread], ['hand', 'Use', Btn.Interact],
-];
-const keys = new Map(KEYS.map(([cls, says, bit]) => {
-  const b = el('button', `thumb ${cls}`, says);
-  b.type = 'button';
-  b.tabIndex = -1;
-  const lift = (e: PointerEvent) => {
-    if (held.delete(e.pointerId)) b.classList.remove('in');
-  };
-  b.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    b.setPointerCapture(e.pointerId);
-    held.set(e.pointerId, bit);
-    tapped |= bit;
-    b.classList.add('in');
-  });
-  b.addEventListener('pointerup', lift);
-  b.addEventListener('pointercancel', lift);
-  b.addEventListener('contextmenu', (e) => e.preventDefault());
-  root.append(b);
-  return [cls, b] as const;
-}));
-
-const place = (e: HTMLElement, x: number, y: number) => void (e.style.transform = `translate(${x}px, ${y}px)`);
-field.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  if (stick.id >= 0) return;
-  field.setPointerCapture(e.pointerId);
-  Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, mx: 0, my: 0 });
-  field.classList.add('in');
-  place(base, e.clientX, e.clientY);
-  place(knob, e.clientX, e.clientY);
-});
-field.addEventListener('pointermove', (e) => {
-  if (e.pointerId !== stick.id) return;
-  const [dx, dy] = [e.clientX - stick.x0, e.clientY - stick.y0];
-  const l = Math.hypot(dx, dy);
-  const k = Math.min(1, l / REACH);
-  Object.assign(stick, l < 9 ? { mx: 0, my: 0 } : { mx: (dx / l) * k, my: (dy / l) * k });
-  // The stick follows a thumb that slides away, so it never runs out.
-  if (l > REACH * 1.5) {
-    stick.x0 += dx * (1 - (REACH * 1.5) / l);
-    stick.y0 += dy * (1 - (REACH * 1.5) / l);
-    place(base, stick.x0, stick.y0);
-  }
-  place(knob, stick.x0 + stick.mx * REACH, stick.y0 + stick.my * REACH);
-});
-const letGo = (e: PointerEvent) => {
-  if (e.pointerId !== stick.id) return;
-  Object.assign(stick, { id: -1, mx: 0, my: 0 });
-  field.classList.remove('in');
+/** What the thumbs on the glass are doing. `input.ts` reads this like any other device. */
+export const thumbs = {
+  /** The stick, up is up the screen. */
+  x: 0, y: 0,
+  held: 0,
+  /** Presses since the last tick, so a quick tap still counts. */
+  tapped: 0,
+  drop(): void {
+    this.x = this.y = this.held = this.tapped = 0;
+  },
 };
-field.addEventListener('pointerup', letGo);
-field.addEventListener('pointercancel', letGo);
 
-/** Let go of everything, as when a menu opens over the top. */
-export function releaseTouch(): void {
-  held.clear();
-  tapped = 0;
-  Object.assign(stick, { id: -1, mx: 0, my: 0 });
-  field.classList.remove('in');
-  for (const b of keys.values()) b.classList.remove('in');
-}
-export const touchInput = (): { mx: number; my: number; buttons: number } => ({ mx: stick.mx, my: stick.my, buttons: [...held.values()].reduce((a, b) => a | b, tapped) });
-export const endTouchTick = (): void => void (tapped = 0);
-/** For the skip button, which is not one of the nine. */
-export const tapTouch = (bit: number): void => void (tapped |= bit);
+const THROW = 52;
+/** A press this short on Thread keeps hold of it, so the same thumb can go on to Attack. */
+const TAP_MS = 300;
+const KEYS: [cls: string, name: string, bit: number][] = [
+  ['attack', 'Attack', Btn.Attack], ['heavy', 'Heavy', Btn.Heavy], ['roll', 'Roll', Btn.Dodge], ['parry', 'Parry', Btn.Parry],
+  ['special', 'Special', Btn.Special], ['oil', 'Oil', Btn.Heal], ['item', 'Item', Btn.Item], ['thread', 'Thread', Btn.Thread], ['use', 'Use', Btn.Interact],
+];
 
-const tabs = el('div', 'corners');
-export function mountTouch(host: HTMLElement, on: { kit: () => void; pause: () => void }): void {
-  for (const [says, run] of [['Kit', on.kit], ['Menu', on.pause]] as const) {
-    const b = el('button', 'thumb small', says);
-    b.type = 'button';
-    b.onclick = run;
-    tabs.append(b);
+/** The buttons and stick on a touch screen. */
+export class TouchPad {
+  private readonly root = el('div', 'thumbs');
+  private readonly knob = el('i');
+  private readonly ring = el('div', 'ring', '', this.knob);
+  private readonly keys = new Map<number, HTMLElement>();
+  private readonly kit: HTMLElement;
+  private threadAt = 0;
+
+  constructor(host: HTMLElement, on: { pause: () => void; kit: () => void }) {
+    const field = el('div', 'field', '', this.ring);
+    this.stick(field);
+    this.root.append(field);
+    for (const [cls, name, bit] of KEYS) {
+      const b = el('div', `key ${cls}`, name);
+      b.addEventListener('pointerdown', (e) => {
+        b.setPointerCapture(e.pointerId);
+        this.press(bit);
+      });
+      for (const end of ['pointerup', 'pointercancel']) b.addEventListener(end, () => this.release(bit));
+      this.keys.set(bit, b);
+      this.root.append(b);
+    }
+    const menu = el('div', 'key small menu', 'Menu');
+    menu.onclick = on.pause;
+    this.kit = el('div', 'key small bag', 'Kit');
+    this.kit.onclick = on.kit;
+    this.root.append(menu, this.kit);
+    this.root.hidden = true;
+    this.root.addEventListener('contextmenu', (e) => e.preventDefault());
+    host.append(this.root);
   }
-  root.append(tabs);
-  host.append(root);
-}
 
-/** Show the buttons, with what each would do right now. */
-export function updateTouch(p: Player | undefined, on: { show: boolean; near: boolean; pals: boolean; fighting: boolean }): void {
-  if (root.hidden === on.show) {
-    root.hidden = !on.show;
-    if (!on.show) releaseTouch();
+  private press(bit: number): void {
+    if (bit === Btn.Thread) {
+      if (thumbs.held & bit) {
+        thumbs.held &= ~bit;
+        return;
+      }
+      this.threadAt = performance.now();
+    }
+    thumbs.held |= bit;
+    thumbs.tapped |= bit;
   }
-  if (!p || !on.show) return;
-  const set = (cls: string, says: string, cls2 = '', hidden = false) => {
-    const b = keys.get(cls)!;
-    if (b.textContent !== says) b.textContent = says;
-    b.classList.toggle('ready', cls2 === 'ready');
-    b.classList.toggle('dim', cls2 === 'dim');
-    b.hidden = hidden;
-  };
-  set('oil', `Oil ${p.flasks}`, p.flasks ? '' : 'dim');
-  set('special', 'Special', p.meter >= p.mods.specialCost ? 'ready' : 'dim');
-  set('item', p.item ? `${ITEMS[p.item].name.split(' ')[0]} ${p.itemCount}` : '', '', !p.item || !p.itemCount);
-  set('thread', 'Thread', '', !on.pals);
-  set('hand', 'Use', 'ready', !on.near);
-  (tabs.firstElementChild as HTMLElement).hidden = on.fighting;
+
+  private release(bit: number): void {
+    if (bit === Btn.Thread) {
+      if (performance.now() - this.threadAt > TAP_MS) thumbs.held &= ~bit;
+      return;
+    }
+    thumbs.held &= ~bit;
+    if (thumbs.held & Btn.Thread && bit & (Btn.Attack | Btn.Heavy | Btn.Special | Btn.Dodge)) {
+      thumbs.held &= ~Btn.Thread;
+      // If the whole tap fell between two ticks, the thread still has to be there for it.
+      if (thumbs.tapped & bit) thumbs.tapped |= Btn.Thread;
+    }
+  }
+
+  /** The stick appears under the thumb, and follows if the thumb wanders off. */
+  private stick(field: HTMLElement): void {
+    let id = -1;
+    let [ox, oy] = [0, 0];
+    const show = (dx: number, dy: number) => {
+      this.ring.style.transform = `translate(${ox}px, ${oy}px)`;
+      this.knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    };
+    field.addEventListener('pointerdown', (e) => {
+      if (id >= 0) return;
+      id = e.pointerId;
+      field.setPointerCapture(id);
+      [ox, oy] = [e.clientX, e.clientY];
+      this.ring.classList.add('on');
+      show(0, 0);
+    });
+    field.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return;
+      let [dx, dy] = [e.clientX - ox, e.clientY - oy];
+      const d = Math.hypot(dx, dy);
+      if (d > THROW) {
+        const k = THROW / d;
+        [ox, oy] = [ox + dx * (1 - k), oy + dy * (1 - k)];
+        [dx, dy] = [dx * k, dy * k];
+      }
+      const live = d > THROW * 0.18;
+      thumbs.x = live ? dx / THROW : 0;
+      thumbs.y = live ? dy / THROW : 0;
+      show(dx, dy);
+    });
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      thumbs.x = thumbs.y = 0;
+      this.ring.classList.remove('on');
+      this.ring.style.transform = '';
+      this.knob.style.transform = '';
+    };
+    field.addEventListener('pointerup', end);
+    field.addEventListener('pointercancel', end);
+  }
+
+  /** Show what can be pressed right now. A null view puts the buttons away. */
+  update(view: View | null, pid: number): void {
+    const p = view?.players.find((o) => o.id === pid);
+    const on = !!p && !view!.scene;
+    if (this.root.hidden === on) {
+      this.root.hidden = !on;
+      if (!on) thumbs.drop();
+    }
+    if (!on) return;
+    const set = (bit: number, cls: string, yes: boolean) => this.keys.get(bit)!.classList.toggle(cls, yes);
+    set(Btn.Special, 'dim', p.meter < p.mods.specialCost);
+    set(Btn.Special, 'lit', p.meter >= PLAYER.grand.meter);
+    set(Btn.Heal, 'dim', p.flasks <= 0);
+    set(Btn.Attack, 'lit', p.counter > 0);
+    set(Btn.Thread, 'lit', !!(thumbs.held & Btn.Thread));
+    this.keys.get(Btn.Item)!.hidden = !p.item || !p.itemCount;
+    const pal = view!.players.some((o) => (o.state === 'down' || o.state === 'pinned') && o.id !== pid && Math.hypot(o.x - p.x, o.y - p.y) < PLAYER.revive.range);
+    // Never take it from under a thumb that is on it.
+    this.keys.get(Btn.Interact)!.hidden = !pal && !spotNear(view!, p) && !(thumbs.held & Btn.Interact);
+    this.kit.hidden = view!.fight === 'active';
+  }
 }

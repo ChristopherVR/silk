@@ -123,7 +123,7 @@ test.each<[string, (m: any) => void, RegExp]>([
   ['an enormous picture', (m) => { m.pictures.cloche = `data:image/png;base64,${'A'.repeat(500_000)}`; }, /pictures.cloche: is too big/],
   ['an enormous song', (m) => { m.sounds.parade = `data:audio/mpeg;base64,${'A'.repeat(1_500_000)}`; }, /sounds.parade: is too big/],
   ['a picture it did not bring', (m) => { m.bosses.hatter.picture = 'moon'; }, /bosses.hatter.picture/],
-  ['a song it did not bring', (m) => { m.zones.bandbox.song = 'moon'; }, /zones.bandbox.song/],
+  ['a song it did not bring', (m) => { m.zones.bandbox.song = 'nocturne'; }, /zones.bandbox.song/],
   ['a regular with a habit nobody has', (m) => { m.mobs.derby.acts = 'dragon'; }, /mobs.derby.acts: should be one of lint/],
   ['a regular that cannot be beaten', (m) => { m.mobs.derby.hp = 1e9; }, /mobs.derby.hp/],
   ['a floor that spins too fast to stand on', (m) => { m.zones.bandbox.discs = [{ at: [0, 0], radius: 300, spin: 9 }]; }, /discs\[?.*spin/],

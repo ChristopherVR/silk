@@ -1,13 +1,13 @@
 # Silk
 
-Co-op top-down action RPG in the browser. 1930s rubber-hose cartoon look, soulslike bosses, 1-4 players online and/or on one couch. Vision and roadmap: `docs/design.md`.
+Co-op action RPG in the browser, seen from a low, turned camera (2.5D). 1930s rubber-hose cartoon look, soulslike bosses, 1-4 players online and/or on one couch. Vision and roadmap: `docs/design.md`.
 
 ## Commands
 
 - `pnpm dev:up`: start the review build at http://localhost:5174 in the background (does nothing if already up). The user reviews there and wants it always running, so check it is up when starting work and still loads after changes. Log: `dev.log`. Stop: `pnpm dev:down`. Ports are `config` in `package.json`. After a big merge, restart it: Vite can hold on to old modules.
 - `pnpm check`: typecheck and tests.
-- `pnpm shots [group[:ids]] ...`: plays the game in headless Chrome, fails on any page error, writes `shots/*.png`. Groups: menus scenes zones biomes bosses secrets journey road moments pads online phone. `biomes` catches each place's trick in the act; `road` runs each trail and times every frame (`SILK_SLOW=4` for a phone). Run the ones you touched and look at the pictures. `sh scripts/montage.sh out.png 3 a.png b.png ...` tiles them.
-- `pnpm sheet bosses,poses:jack,ground:attic,map:attic,cards,found,...`: contact sheets of the drawings alone. `map` is a whole zone from above with everything labelled.
+- `pnpm shots [group[:ids]] ...`: plays the game in headless Chrome, fails on any page error, writes `shots/*.png`. Groups: menus scenes world zones biomes bosses secrets strays voyages journey road moments pads online phone. `biomes` catches each place's trick in the act; `road` runs each trail and times every frame (`SILK_SLOW=4` for a phone). Run the ones you touched and look at the pictures. `sh scripts/montage.sh out.png 3 a.png b.png ...` tiles them.
+- `pnpm sheet bosses,poses:jack,ground:attic,map:attic,cards,moves,found,allies,...`: contact sheets of the drawings alone. `map` is a whole zone from above with everything labelled.
 - `NODE_OPTIONS= node scripts/probe.ts kettle,jack 12`: which attacks hurt the bots most.
 - `pnpm artifact`: the game as plain files with no server (`dist/artifact`, needs ffmpeg), for phones and for hosts that only serve files. Couch play only. Check it with `SILK_URL=<address> pnpm shots phone`.
 - `pnpm pack:mod mods/x.json`: checks a pack and makes one shareable file of it.
@@ -29,16 +29,23 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 | `src/net` | Message types and validation, and `Room` (one party's game, transport-agnostic). |
 | `src/server` | Room registry, WebSockets, static files. |
 | `src/client` | Input, prediction, rendering, HUD, menus, sound. |
-| `src/client/art` | Everything drawn, as code. The floor is painted in pieces around the camera (`tiles.ts`), so `drawGround` must paint a spot the same whichever piece it is in. `skins.ts` has the floors and each place's edges, light and air; `scenery.ts` has the props. |
-| `tools/audio` | Makes the voices and music in `public/audio`. Needs a kit that is not in the repository; see its README. |
+| `src/client/iso.ts` | The camera: how floor x and y land on the page, and back. |
+| `src/client/{touch,aim}.ts` | The stick and buttons on a touch screen, and aiming for thumbs. `body.touch` is on while someone plays that way. |
+| `src/client/map.ts` | The map of the Patchwork in Kit > Friends and at lamps. |
+| `src/client/light.ts` | Room light: ambient colour, lamps, spots and beams. |
+| `src/client/{audio,score,foley}.ts` | The sound desk; which record suits the moment; and the sounds of what is happening. |
+| `src/client/fixtures.ts` | What a place is fitted with: boats, belts, springs, ribbons, puzzles, curios, weather. |
+| `src/client/art` | Everything drawn, as code. `looks/` has one class per place. The floor is painted in pieces around the camera (`tiles.ts`), so `drawGround` must paint a spot the same whichever piece it is in. `scenery.ts` has the props. |
+| `tools/audio` | Makes the voices, music, effects and ambience in `public/audio`. Needs a kit that is not in the repository; see its README. |
 
 ## Rules that keep co-op working
 
 - The server decides everything. Couch play is the same `Room` running inside the tab; do not add an offline-only path.
 - `stepPlayer` may only touch the player it is given, because the client runs the same function to predict. Anything affecting others goes in `world.ts` or `combat.ts`.
 - Menu choices are an `Act`, checked again in `applyAct`. Never trust the client's idea of what it can afford.
-- Tuning numbers live in `src/sim/data.ts` and `items.ts`; boss moves in `enemies/bosses.ts`. Units are ticks and world units.
+- Tuning numbers live in `src/sim/data.ts`, `items.ts` and `arts.ts` (finishers, launchers and other moves); boss moves in `enemies/bosses.ts`. Units are ticks and world units.
 - Anything from a socket goes through the cleaners in `src/net/protocol.ts`. Player names reach the DOM through `textContent` only.
+- Save through `store.ts`, never `localStorage`: a hosted page may be refused it. Load files from `import.meta.env.BASE_URL`.
 - Bump `PROTOCOL` when message shapes or sim behaviour change.
 - Loot is never competitive: every player gets the full reward.
 - Moving floors, springs, wind and everything in `terrain.ts` go through `stepPlayer` and depend only on the tick, so they are predicted. `test/terrain.test.ts` checks that both sides agree.
@@ -47,15 +54,24 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 - `ZONES`, `BOSSES`, `CHARMS`, `WEAPONS`, `SHOP` and `LAMPS` (and `MOBS`) grow when packs load. Read them when needed, never copy them at import, and ask `stands()` before showing or allowing something that could come from a pack.
 - Packs are data from strangers. Every field goes through `readPack`; new ones need a limit there, a line in `mods/README.md` and a case in `test/packs.test.ts`.
 
+## The camera
+
+The sim is flat and square-on; only the client turns it. On screen north (-y) runs up and right, west (-x) up and left, and the floor is squashed by `SQUASH`. Never draw at `x, y`: use `px(x, y)` and `py(x, y)` from `iso.ts`, sort by `x + y`, and judge left, right, front and back by `px(dx, dy)` and `py(dx, dy)`. Controls are turned the other way in `input.ts`, so everything past `read()` is in floor directions. Things that must stay bright in a dark room go in `air` or `sparks`; things the room lights go in `floor`, `things` or `front`.
+
 ## Adding things
 
-- **Boss**: an entry in `BOSSES` built from the move kit in `enemies/boss.ts`, an arena in `places.ts`, a rig in `art/bodies.ts`, `<id>_intro/_phase2/_win/_end` lines in `story.ts`, a song. Poses are shared, so a new move usually needs no new drawing. Pink attacks are always parryable.
-- **Enemy**: `MOBS` in `enemies/mobs.ts`, a drawing in `art/mobs.ts`, camps in `places.ts`.
-- **Zone**: `places.ts` and a painting in `art/ground.ts`. Big and open, one trail to the boss, every mini-boss hidden far off it, and a trick of its own, with a mix of floors and regulars that no other zone has: `docs/design.md` has the rules and `test/zones.test.ts` enforces them. Look at it with `pnpm sheet map:<id>`.
+- **Boss**: an entry in `BOSSES` built from the move kit in `enemies/boss.ts`, an arena in `places.ts` (or a place in `voyage.ts`), a rig in `art/bodies.ts`, `<id>_intro/_phase2/_win/_end` lines in `story.ts`, a song with a hot layer (`HOT` in `score.ts`), a `boss_<id>` sound in `tools/audio/effects.py`. Poses are shared, so a new move usually needs no new drawing. Pink attacks are always parryable.
+- **Stray** (a boss nobody has to fight): `StrayKind` in `types.ts`, the fight in `enemies/strays.ts`, an arena far off the trail in `places.ts`, a rig in `art/strays.ts`, a floor in `art/arenas.ts`, then lines and sounds as for any boss. Nothing on screen may give one away before it is beaten.
+- **Enemy**: `MOBS` in `enemies/mobs.ts`, a drawing in `art/mobs.ts`, camps in `places.ts` or `voyage.ts`, a `mob_<id>` sound in `tools/audio/effects.py`.
+- **Friend to free**: `ALLIES` in `sim/allies.ts` (who keeps them, what they do), a home in `LODGINGS`, them and their `home_<id>` in `art/allies.ts`, `<id>_free`, `<id>1`, `<id>2` in `story.ts` and a voice in `voices.py`. Being free is the flag `ally:<id>`.
+- **Zone**: `places.ts`, a `Look` of its own in `art/looks/` (floors, light, air, walls, what is beyond the edge), a song with a hot layer, an ambience in `effects.py`, and a room size in `score.ts`. Big and open, one trail to the boss, every mini-boss hidden far off it, and a trick of its own, with a mix of floors and regulars that no other zone has: `docs/design.md` has the rules and `test/zones.test.ts` enforces them. Look at it with `pnpm sheet map:<id>`.
+- **Island**: `ISLES` and the `quilt` zone in `places.ts`. The map paints itself.
+- **Place in the trunk**: `PLACES` in `voyage.ts` (boss, mini-boss, regulars, two props), its weather in `weather.ts`, everything drawn in `art/souvenirs`, then the same sounds as a zone under the place's id. Its maps are dealt by `chart(id)` from the zone id alone, `<places so far>~<seed>`, so nothing about them may depend on anything else.
+- **Trimming**: `TRIMS` in `items.ts`, and an icon in `TRIM_ICON` in `panels.ts`.
 - **Secret**: a `puzzles` entry in `places.ts` (kinds in `puzzles.ts`), a floor and arena that `needs` its flag, a line in `RIDDLES`. `test/finds.test.ts` solves each one alone.
 - **Curio**: `curios` in `places.ts`, words in `CURIOS`, a drawing in `art/found.ts`. A nod to another game may borrow the joke, never the name, design or catchphrase.
-- **Words**: `story.ts` only, then re-run `tools/audio/voices.py`. Scenes are timed by the recordings.
-- **Scene**: cards in `SCENES`, plates in `art/cards.ts`.
+- **Words**: `story.ts` only, with a direction for each sentence (`how`), then re-run `tools/audio/voices.py`. Scenes are timed by the recordings.
+- **Scene**: shots in `SCENES` (camera `from`/`to`, how it opens, weather, sound cues), plates in `art/cards.ts` painted as sheets at different depths, put on screen by `stage.ts`.
 - **Hand-drawn art**: `registerCel(key, …)` in `art/cels.ts` replaces a code-drawn frame with a texture.
 - **Balance**: `pnpm vitest run test/balance.test.ts --disable-console-intercept` prints every boss's win rates by skill, party and difficulty.
 

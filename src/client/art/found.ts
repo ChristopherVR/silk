@@ -1,3 +1,4 @@
+import { CURIO_ART } from './curios.ts';
 import { INK, blob, blobPath, gouache, hose, line, pen, pieEye, round, star, type Ctx, type Pt } from './ink.ts';
 
 /** Puzzle parts and curios. Same rules as props.ts: origin at the base centre, `i` picks the state. */
@@ -21,6 +22,7 @@ const glow = (c: Ctx, x: number, y: number, r: number, color = '255,214,110') =>
 };
 
 export const FOUND: Record<string, Draw> = {
+  ...CURIO_ART,
   // ---------------------------------------------------------------- puzzle parts
   /** i = which bell it is, times two, plus one when it is ringing. */
   bell: (c, i, r) => {
@@ -513,4 +515,4 @@ export const FOUND: Record<string, Draw> = {
   },
 };
 /** Curios with a little life in them: how many drawings, and ticks for each. */
-export const LIVELY: Record<string, [number, number]> = { ember: [4, 6], rows: [4, 16], carton: [8, 14], candle: [4, 6], toaster: [4, 18], queue: [8, 9], orb: [16, 7], dance: [4, 24], berry: [4, 6], sparrow: [4, 9], kerb: [8, 12] };
+export const LIVELY: Record<string, [number, number]> = { ember: [4, 6], rows: [4, 16], carton: [8, 14], candle: [4, 6], toaster: [4, 18], queue: [8, 9], orb: [16, 7], dance: [4, 24], berry: [4, 6], sparrow: [4, 9], kerb: [8, 12], rightsock: [8, 7], pair: [8, 7] };

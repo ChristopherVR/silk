@@ -58,6 +58,8 @@ export interface BossDef {
   mini?: true;
   /** Behind a puzzle. The scrapbook only hints at it. */
   secret?: true;
+  /** Not so much as hinted at until somebody has beaten it. */
+  egg?: true;
   /** What everyone gets the first time, on top of buttons. */
   prize?: Loot;
   /** Packs: borrow another boss's body, turned this far round the colour wheel, and a song. */
@@ -394,6 +396,159 @@ export const rite = (kind: Rite['kind'], damage: number, life: number, o: Tune =
   },
   ...o,
 });
+
+// ---------------------------------------------------------------- souvenirs: moves first seen on a voyage
+
+/** Walls of shots sweep the arena from one side, each with one hole in it. Find the hole, or roll. */
+export function curtain(kind: ShotKind, damage: number, o: Tune & Pick<Shot, 'r'> & { waves?: number; gap?: number; speed?: number; hole?: number } = {}): Move {
+  const { waves = 2, gap = 74, speed = 300, hole = 165, r = 15, ...rest } = o;
+  return {
+    pose: 'cast', windup: 50, active: waves * gap, recover: 60, min: 0, max: 1300, weight: 3, phase: 1, cooldown: 560, turn: 0.04,
+    start: (w, e) => void (e.tx = random(w) * TAU),
+    tick: (w, e, t, target, arena) => {
+      if (!every(t, gap)) return;
+      // Each wall comes from a new side.
+      const a = e.tx + (t / gap) * 1.9;
+      const [ux, uy] = [Math.cos(a), Math.sin(a)];
+      const mark = target ? (target.y - arena.y) * ux - (target.x - arena.x) * uy : 0;
+      // The hole is never far from somebody, and never dead ahead of them.
+      const open = clamp(mark + (random(w) < 0.5 ? -1 : 1) * (150 + random(w) * 130), -arena.r * 0.7, arena.r * 0.7);
+      const step = 74;
+      for (let s = -arena.r; s <= arena.r; s += step) {
+        const depth = Math.sqrt(Math.max(0, arena.r ** 2 - s * s)) - 20;
+        if (Math.abs(s - open) < hole / 2 || depth < 60) continue;
+        const from = { x: arena.x - ux * depth - uy * s, y: arena.y - uy * depth + ux * s };
+        // The two either side of the hole are pink, which also points it out.
+        fire(w, e, kind, a, speed, { from, damage, r, life: Math.ceil(((depth * 2) / speed) * 60), pink: Math.abs(s - open) < hole / 2 + step });
+      }
+      emit(w, { e: 'whoosh', x: e.x, y: e.y });
+    },
+    ...rest,
+  };
+}
+
+/** Lines burst out from the boss like the spokes of a wheel, then again in the gaps. Stand between. */
+export function spokes(count: number, width: number, damage: number, o: Tune & { waves?: number; gap?: number; delay?: number } = {}): Move {
+  const { waves = 2, gap = 50, delay = 60, ...rest } = o;
+  return {
+    pose: 'clench', windup: 40, active: waves * gap, recover: 62, min: 0, max: 1300, weight: 3, phase: 1, cooldown: 480, turn: 0,
+    start: (w, e) => void (e.tx = random(w) * TAU),
+    tick: (w, e, t, _target, arena) => {
+      if (!every(t, gap)) return;
+      const l = arena.r * 2;
+      for (let i = 0; i < count; i++) {
+        const a = e.tx + ((i + (t / gap) * 0.5) / count) * TAU;
+        const from = e.radius * 0.6;
+        addHazard(w, { kind: 'seam', x: e.x + Math.cos(a) * from, y: e.y + Math.sin(a) * from, x2: e.x + Math.cos(a) * l, y2: e.y + Math.sin(a) * l, r: width, delay, warn: delay, life: 9, damage: damage * e.power });
+      }
+    },
+    ...rest,
+  };
+}
+
+/** Circles close in around a player, ring by ring, with one way out. */
+export function noose(r: number, damage: number, o: Tune & { rings?: number } = {}): Move {
+  const { rings: n = 3, ...rest } = o;
+  return {
+    pose: 'cast', windup: 42, active: 12, recover: 60, min: 0, max: 1300, weight: 3, phase: 1, cooldown: 460, turn: 0.05,
+    tick: (w, e, t, target) => {
+      if (t) return;
+      for (const p of alive(w).length > 1 ? alive(w) : target ? [target] : []) {
+        const out = random(w) * TAU;
+        for (let k = 0; k < n; k++) {
+          const far = (n - k) * r * 1.65;
+          const count = Math.max(3, Math.floor((TAU * far) / (r * 1.8)));
+          const delay = 52 + k * 20;
+          for (let i = 0; i < count; i++) {
+            const a = out + (i / count) * TAU;
+            if (Math.abs(angleDiff(a, out)) * far < r * 1.3) continue;
+            addHazard(w, { kind: 'blast', x: p.x + Math.cos(a) * far, y: p.y + Math.sin(a) * far, r, delay, warn: delay, life: 9, damage: damage * e.power });
+          }
+        }
+        // And last of all, the middle.
+        const delay = 52 + n * 20;
+        addHazard(w, { kind: 'blast', x: p.x, y: p.y, r: r * 1.15, delay, warn: delay, life: 9, damage: damage * e.power });
+      }
+    },
+    ...rest,
+  };
+}
+
+/** Things fall out of the sky, and each one sends out a ripple of its own. */
+export function meteors(count: number, r: number, damage: number, o: Tune & { ripple?: number; delay?: number } = {}): Move {
+  const { ripple = 11, delay = 70, ...rest } = o;
+  return {
+    pose: 'cast', windup: 40, active: count * 16 + 4, recover: 56, min: 0, max: 1300, weight: 3, phase: 1, cooldown: 440, turn: 0.05,
+    tick: (w, e, t, target, arena) => {
+      if (!every(t, 16) || t / 16 >= count) return;
+      const team = alive(w);
+      // Every other one is meant for somebody.
+      const who = (t / 16) % 2 ? null : (team[(t / 32) % Math.max(1, team.length)] ?? target);
+      const a = random(w) * TAU;
+      const d = Math.sqrt(random(w)) * (arena.r - r);
+      const [x, y] = who ? [who.x, who.y] : [arena.x + Math.cos(a) * d, arena.y + Math.sin(a) * d];
+      addHazard(w, { kind: 'blast', x, y, r, delay, warn: delay, life: 9, damage: damage * e.power });
+      w.rings.push({ id: w.nextId++, x, y, r: r * 0.6, speed: 290, max: 300, damage: ripple * e.power, delay, struck: [] });
+    },
+    ...rest,
+  };
+}
+
+// ---------------------------------------------------------------- strays: moves first seen out on the Patchwork
+
+/** Clock hands: long marks tick round the boss one after another. Roll through a hand, or walk round ahead of it. */
+export function hands(count: number, width: number, damage: number, o: Tune & { ticks?: number; gap?: number; step?: number } = {}): Move {
+  const { ticks = 18, gap = 9, step = 0.24, ...rest } = o;
+  return {
+    pose: 'cast', windup: 44, active: ticks * gap, recover: 70, min: 0, max: 1300, weight: 3, phase: 1, cooldown: 520, turn: 0,
+    start: (w, e) => {
+      e.tx = random(w) * TAU;
+      e.ty = random(w) < 0.5 ? -1 : 1;
+    },
+    tick: (w, e, t, _target, arena) => {
+      if (!every(t, gap)) return;
+      for (let i = 0; i < count; i++) {
+        const a = e.tx + e.ty * (t / gap) * step + (i / count) * TAU;
+        // The second hand along is the short one, as on any clock.
+        const l = i % 2 ? arena.r * 0.62 : arena.r * 2;
+        const from = e.radius * 0.6;
+        addHazard(w, { kind: 'seam', x: e.x + Math.cos(a) * from, y: e.y + Math.sin(a) * from, x2: e.x + Math.cos(a) * l, y2: e.y + Math.sin(a) * l, r: width, delay: 50, warn: 50, life: 7, damage: damage * e.power });
+      }
+    },
+    ...rest,
+  };
+}
+
+/** Rolls, and comes back off the cushions. Dizzy once it runs out of them. */
+export function carom(speed: number, damage: number, bounces: number, o: Tune = {}): Move {
+  return {
+    pose: 'roll', windup: 46, active: 90 + bounces * 80, recover: 40, min: 0, max: 1300, weight: 3, phase: 1, cooldown: 420, turn: 0.08,
+    tell: { range: 800, half: 0.1 },
+    start: (_w, e) => void (e.ty = bounces),
+    tick: (w, e, t, target, arena) => {
+      if (t === 0) emit(w, { e: 'whoosh', x: e.x, y: e.y });
+      e.x += e.dx * speed * DT;
+      e.y += e.dy * speed * DT;
+      strikeCircle(w, e, e.radius + 6, { damage, knock: 620 });
+      const d = dist(e.x, e.y, arena.x, arena.y);
+      if (d < arena.r - e.radius - 2) return;
+      emit(w, { e: 'bonk', x: e.x, y: e.y });
+      if (e.ty-- <= 0) {
+        e.stun = 110;
+        return setEnemy(e, 'stagger');
+      }
+      const [nx, ny] = [(e.x - arena.x) / d, (e.y - arena.y) / d];
+      const dot = e.dx * nx + e.dy * ny;
+      if (dot > 0) [e.dx, e.dy] = [e.dx - 2 * dot * nx, e.dy - 2 * dot * ny];
+      // A little side: every bounce leans toward whoever it is after.
+      if (target) turnTo(e, target.x, target.y, 0.5);
+      e.x = arena.x + nx * (arena.r - e.radius - 4);
+      e.y = arena.y + ny * (arena.r - e.radius - 4);
+      e.mem.struck = [];
+    },
+    ...o,
+  };
+}
 
 // ---------------------------------------------------------------- the brain every boss shares
 

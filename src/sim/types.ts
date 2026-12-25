@@ -1,4 +1,6 @@
-import type { Bag, CharmId, ItemId, Mods, WeaponId } from './items.ts';
+import type { AllyId } from './allies.ts';
+import type { ArtId } from './arts.ts';
+import type { Bag, CharmId, ItemId, Mods, TrimId, WeaponId } from './items.ts';
 
 export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
@@ -52,7 +54,7 @@ export interface Campaign {
 }
 
 export type PlayerState =
-  | 'free' | 'attack' | 'heavy' | 'dodge' | 'parry' | 'heal' | 'special' | 'item' | 'thread' | 'hurt' | 'pinned' | 'fly' | 'zip' | 'fall' | 'down' | 'dead';
+  | 'free' | 'sprint' | 'cast' | 'attack' | 'heavy' | 'dodge' | 'parry' | 'heal' | 'special' | 'item' | 'thread' | 'hurt' | 'pinned' | 'fly' | 'zip' | 'fall' | 'down' | 'dead';
 
 export interface Hit {
   damage: number;
@@ -65,6 +67,8 @@ export interface Hit {
   enemy: number;
   /** On landing, stitches the victim to the floor. */
   pin?: boolean;
+  /** Burning floors and the like: rolling through one is no feat. */
+  dull?: boolean;
 }
 
 export interface Player {
@@ -81,6 +85,10 @@ export interface Player {
   /** Totals from hero, stats, weapon and charms. Worked out by the server when gear changes. */
   mods: Mods;
   charms: CharmId[];
+  /** Trimmings sewn on during this voyage, oldest first. Repeats stack. */
+  trims: TrimId[];
+  /** Trimmings to choose one of, after a boss falls on a voyage. */
+  offer: TrimId[];
   x: number;
   y: number;
   dx: number;
@@ -101,6 +109,23 @@ export interface Player {
   /** Ticks spent in the current state. */
   t: number;
   combo: number;
+  /** Which art this attack is, if it is not part of the plain string. See arts.ts. */
+  art: ArtId | 'grand' | '';
+  /** Ticks a held heavy has been winding up. */
+  charge: number;
+  /** Ticks left to: carry on a string, attack out of a roll, answer a parry or slipstitch. */
+  linger: number;
+  rush: number;
+  counter: number;
+  /** Where a thrown thread caught, while it pulls you there. */
+  hook: { x: number; y: number } | null;
+  /** This move has already hit something. */
+  landed: boolean;
+  /** Style, 0 to 100, and how long until it starts to fade. */
+  verve: number;
+  verveRest: number;
+  /** The last few moves landed. */
+  recent: string[];
   /** Increments per swing so one swing hits each enemy once. */
   swing: number;
   hp: number;
@@ -131,12 +156,20 @@ export interface Player {
 
 // These list what ships with the game. Packs add more ids at run time (packs.ts), so anything looked
 // up by a kind has to come from the tables they add to.
-export type MobKind = 'lint' | 'moth' | 'peg' | 'soldier' | 'sock' | 'popper' | 'cog' | 'mouse' | 'bee'
-  | 'duck' | 'ant' | 'car' | 'snip' | 'spark' | 'spider' | 'dancer' | 'snowman' | 'robin' | 'flake';
+export type MobKind = 'lint' | 'moth' | 'peg' | 'soldier' | 'sock' | 'popper' | 'cog' | 'dummy' | 'mouse' | 'bee'
+  | 'duck' | 'ant' | 'car' | 'snip' | 'spark' | 'spider' | 'dancer' | 'snowman' | 'robin' | 'flake'
+  | 'waddle' | 'scarab' | 'puffer' | 'sprout' | 'twinkle';
+/** Bosses nobody has to fight. */
+export type StrayKind =
+  | 'cuckoo' | 'eight' | 'oddsock' | 'wobble' | 'underbed' | 'fortune' | 'goose' | 'brolly'
+  | 'tape' | 'soak' | 'cheese' | 'dapple' | 'bunny' | 'enough';
 export type BossKind =
   | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking' | 'prima' | 'vane'
   | 'biglint' | 'snapper' | 'marshal' | 'crackjaw'
-  | 'measure' | 'oddsock' | 'crust' | 'roly' | 'unpicker' | 'metronome' | 'cactus';
+  | 'measure' | 'crust' | 'roly' | 'unpicker' | 'metronome' | 'cactus'
+  | 'tusk' | 'cayenne' | 'octavo' | 'flora' | 'lune'
+  | 'slump' | 'humps' | 'pinch' | 'stag' | 'comet'
+  | StrayKind;
 export type EnemyKind = MobKind | BossKind;
 export type EnemyState =
   | 'sleep' | 'roam' | 'wake' | 'stalk' | 'windup' | 'active' | 'recover' | 'stagger' | 'roar' | 'dead';
@@ -183,6 +216,13 @@ export interface Enemy {
     /** Player held by a grab. */
     held: number;
     last: string;
+    /** Thrown about by players: rising speed, sliding speed, and the damage a spike lands with. */
+    vz: number;
+    sx: number;
+    sy: number;
+    spike: number;
+    /** Blows the practice dummy has put up with. */
+    fed: number;
     /** Summoned: worth nothing, gone when the fight ends. */
     minion: boolean;
     /** Where it goes on its rounds, and whether it is on the way out. */
@@ -190,7 +230,8 @@ export interface Enemy {
   };
 }
 
-export type ShotKind = 'pin' | 'needle' | 'button' | 'bubble' | 'lid' | 'ball' | 'card' | 'shot' | 'dust' | 'spark' | 'bomb' | 'note' | 'feather' | 'snow';
+export type ShotKind = 'pin' | 'needle' | 'button' | 'bubble' | 'lid' | 'ball' | 'card' | 'shot' | 'dust' | 'spark' | 'bomb' | 'note' | 'feather' | 'snow'
+  | 'ice' | 'seed' | 'ink' | 'star' | 'egg' | 'drop';
 
 export interface Projectile {
   id: number;
@@ -211,6 +252,8 @@ export interface Projectile {
   /** Homing strength, radians per tick. */
   home: number;
   hit: number[];
+  /** The move that sent it, for verve. */
+  move?: string;
 }
 
 /** Expanding shockwave on the floor. */
@@ -279,28 +322,38 @@ export type Act =
   | { a: 'sharpen'; id: WeaponId }
   | { a: 'buy'; id: string }
   | { a: 'travel'; id: string }
-  | { a: 'tier'; id: Difficulty };
+  | { a: 'tier'; id: Difficulty }
+  | { a: 'trim'; id: TrimId };
 
 export type Fight = 'none' | 'active';
 
 export type GameEvent =
   | { e: 'swing'; x: number; y: number; a: number; range: number; half: number; big: boolean; who: number }
+  /** A move with a name landed. */
+  | { e: 'art'; x: number; y: number; who: number; id: string }
+  /** A thread was thrown, and where its end is. */
+  | { e: 'cast'; x: number; y: number; x2: number; y2: number; who: number; caught: boolean }
   | { e: 'hit'; x: number; y: number; n: number; big: boolean; id: number }
   | { e: 'ouch'; x: number; y: number; n: number; who: number }
   | { e: 'parry'; x: number; y: number; who: number }
   | { e: 'evade'; x: number; y: number; who: number }
-  | { e: 'dodge' | 'heal' | 'special' | 'down' | 'revived' | 'levelup' | 'shoot' | 'use' | 'freed' | 'pinned'; x: number; y: number; who: number }
-  | { e: 'poof' | 'slam' | 'bonk' | 'roar' | 'pins' | 'snare' | 'pickup' | 'break' | 'whoosh' | 'clank' | 'boom' | 'snap' | 'pop' | 'lever' | 'chest' | 'reveal' | 'boing' | 'lit' | 'honk'; x: number; y: number }
+  | { e: 'slip' | 'wound' | 'grand' | 'dodge' | 'heal' | 'special' | 'down' | 'revived' | 'levelup' | 'shoot' | 'use' | 'freed' | 'pinned'; x: number; y: number; who: number }
+  | { e: 'launch' | 'splat' | 'poof' | 'slam' | 'bonk' | 'roar' | 'pins' | 'snare' | 'pickup' | 'break' | 'whoosh' | 'clank' | 'boom' | 'snap' | 'pop' | 'lever' | 'chest' | 'reveal' | 'boing' | 'lit' | 'honk'; x: number; y: number }
   /** Something was gained by one player. */
   | { e: 'loot'; who: number; what: 'weapon' | 'charm' | 'item' | 'wax'; id: string; n: number }
   | { e: 'talk'; who: number; npc: string }
-  | { e: 'curio'; who: number; id: string; first: boolean }
+  /** Somebody looked closely at something odd. */
+  | { e: 'curio'; x: number; y: number; who: number; id: string; first: boolean }
   /** Part of a puzzle answered. `n` climbs as it goes right. */
   | { e: 'chime'; x: number; y: number; n: number }
   | { e: 'solved'; x: number; y: number }
+  /** One of the Seamstress's helpers was cut loose. */
+  | { e: 'rescue'; x: number; y: number; ally: AllyId }
   | { e: 'rest'; who: number }
   | { e: 'line'; id: string }
   | { e: 'fight' | 'victory'; boss: BossKind }
+  /** A voyage began, was finished, or was cut short. */
+  | { e: 'voyage'; how: 'out' | 'home' | 'lost' }
   | { e: 'zone' | 'wipe' };
 
 export interface World {

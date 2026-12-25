@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { SKINS } from '../src/client/art/skins.ts';
+import { SKINS } from '../src/client/art/looks/materials.ts';
 import { SCENES } from '../src/client/art/scenery.ts';
 import { STUFFS } from '../src/sim/packs.ts';
 import { stepPlayer } from '../src/sim/player.ts';

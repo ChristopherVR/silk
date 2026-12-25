@@ -1,31 +1,35 @@
-import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+// Lets the drawing library work on pages that forbid code made from text, as hosted pages often do.
+import 'pixi.js/unsafe-eval';
+import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { EnemyView } from '../net/protocol.ts';
-import { PLAYER, WEAPONS, swingOf } from '../sim/data.ts';
+import { PLAYER, WEAPONS, rankOf, specialTicks, swingOf } from '../sim/data.ts';
 import { BOSSES } from '../sim/enemies/bosses.ts';
 import { MOBS } from '../sim/enemies/mobs.ts';
 import { TAU, clamp, lerp } from '../sim/math.ts';
-import { sceneAt, type Card } from '../sim/story.ts';
+import { SCENES, cardTicks, sceneAt, type Card } from '../sim/story.ts';
 import type { BossKind, GameEvent, Hazard, MobKind, Player, Rite } from '../sim/types.ts';
-import { arenaOf, struggleNeeded, tautThreads, zoneOf } from '../sim/world.ts';
-import { isRunning, isStanding } from '../sim/player.ts';
-import { Echo, Whack, puzzleFlag, type Puzzle } from '../sim/puzzles.ts';
-import { curioAt, exitsOf, type Zone } from '../sim/zone.ts';
+import { arenaOf, captivesOf, isGuarded, npcsOf, struggleNeeded, tautThreads, zoneOf } from '../sim/world.ts';
+import { boundsOf } from '../sim/shape.ts';
+import { exitsOf, floorsOf, isFloored, type Zone } from '../sim/zone.ts';
+import { isStanding } from '../sim/player.ts';
 import { BOSS_FRAMES, LOOPS, drawBoss, turnHue, type BossAnim } from './art/boss.ts';
 import { rigOf } from './art/bodies.ts';
-import { CARD, drawCard } from './art/cards.ts';
 import { cel, dropCels, type Cel } from './art/cels.ts';
-import { SQUASH, drawDisc, voidColor } from './art/ground.ts';
+import { DEEP, drawDeep } from './art/ground.ts';
 import { HERO_FRAMES, SLOT_COLORS, drawHero, type HeroAnim } from './art/hero.ts';
 import { MOB_FRAMES, drawMob, type MobAnim } from './art/mobs.ts';
 import { FX_FRAMES, drawFx, drawProp, drawShot, type FxKind } from './art/props.ts';
-import { LIVELY } from './art/found.ts';
+import { lookOf } from './art/looks/index.ts';
+import { SORTS, WIDTH } from './art/scenery.ts';
 import { createFilm } from './film.ts';
+import { Fixtures, type Easel } from './fixtures.ts';
+import { Stage } from './stage.ts';
+import { SQUASH, bearing, px, py } from './iso.ts';
+import { Lights, blend } from './light.ts';
+import { outside } from './art/rim.ts';
 import type { View } from './session.ts';
 import { settings } from './settings.ts';
-import { LOOKS } from './art/skins.ts';
-import { SORTS, WIDTH } from './art/scenery.ts';
 import { Tiles } from './tiles.ts';
-import { blinkLeft, rideAt } from '../sim/terrain.ts';
 
 const INK = 0x1d1410;
 const CREAM = 0xfff3d2;
@@ -34,12 +38,25 @@ const RED = 0xc23a2a;
 const TEAL = 0x2f9c95;
 
 const isBoss = (e: { kind: string }): e is { kind: BossKind } => e.kind in BOSSES;
+/** The house in the snow, before anybody presses anything. */
+const MENU: Card = { art: 'lane', lines: [], tail: 900, from: [760, 420, 1.02], to: [860, 520, 1.3], weather: 'snow' };
 const slotColor = (slot: number) => Number(`0x${SLOT_COLORS[slot]!.slice(1)}`);
 
 /** Pick the drawing for a looping action: `hold` is ticks per drawing (5 = "on twos"). */
 const loop = (t: number, hold: number, n: number) => Math.floor(Math.max(0, t) / hold) % n;
 /** Pick the drawing for a one-shot spread over `ticks`. */
 const once = (t: number, ticks: number, n: number) => clamp(Math.floor((t / ticks) * n), 0, n - 1);
+
+/** Arts borrow poses: spins spin, flurries flicker between two thrusts, the rest are one good strike. */
+function artPose(p: Player, s: ReturnType<typeof swingOf>): [HeroAnim, number] {
+  const into = p.t - s.windup;
+  const during = into >= 0 && into < s.active;
+  if (s.half >= 3) return during || into >= 0 && into < s.active + 4 ? ['spin', loop(p.t, 3, 6)] : ['attack0', into < 0 ? once(p.t, s.windup, 2) : 5];
+  if ((s.hits ?? 1) > 2 && during) return [Math.floor((into * s.hits!) / s.active) % 2 ? 'attack0' : 'attack2', 2 + loop(into, 2, 2)];
+  const anim: HeroAnim = p.art === 'rise' ? 'rise' : p.art === 'turn' ? 'attack1' : p.state === 'heavy' ? 'attack0' : 'attack2';
+  if (into < 0) return [anim, once(p.t, s.windup, 2)];
+  return [anim, into < s.active + 6 ? 2 + once(into, s.active + 6, 2) : 4 + once(into - s.active - 6, Math.max(1, s.recover - 6), 2)];
+}
 
 function heroCel(p: Player, clock: number, back: boolean): Cel {
   let anim: HeroAnim = 'idle';
@@ -48,11 +65,21 @@ function heroCel(p: Player, clock: number, back: boolean): Cel {
   switch (p.state) {
     case 'free':
       anim = p.moving ? 'run' : 'idle';
-      i = p.moving ? loop(clock, isRunning(p) ? 2.6 : 4, n('run')) : loop(clock + p.id * 11, 6, n('idle'));
+      i = p.moving ? loop(clock, 4, n('run')) : loop(clock + p.id * 11, 6, n('idle'));
+      break;
+    case 'sprint': anim = 'run'; i = loop(clock, 2.5, n('run')); break;
+    case 'cast':
+      // Hold the throw for as long as the thread is pulling.
+      anim = 'cast';
+      i = p.t < PLAYER.cast.at ? once(p.t, PLAYER.cast.at, 2) : 2 + loop(p.t, 5, 3);
       break;
     case 'attack':
     case 'heavy': {
       const s = swingOf(p);
+      if (p.art) {
+        [anim, i] = artPose(p, s);
+        break;
+      }
       const type = WEAPONS[p.weapon].type;
       anim = type === 'sling' ? 'attack2' : p.state === 'heavy' ? 'heavy' : type === 'hook' && p.combo === 0 ? 'attack2' : (['attack0', 'attack1', type === 'needle' ? 'attack2' : 'attack0', 'attack2'] as const)[p.combo % 4]!;
       const wind = anim === 'heavy' ? 4 : 2;
@@ -69,7 +96,7 @@ function heroCel(p: Player, clock: number, back: boolean): Cel {
     case 'parry': anim = 'parry'; i = once(p.t, PLAYER.parry.ticks, n('parry')); break;
     case 'heal': anim = 'heal'; i = once(p.t, PLAYER.heal.ticks, n('heal')); break;
     case 'item': anim = 'item'; i = once(p.t, PLAYER.item.ticks, n('item')); break;
-    case 'special': anim = 'special'; i = once(p.t, PLAYER.special.ticks, n('special')); break;
+    case 'special': anim = 'special'; i = p.art === 'grand' && p.t > PLAYER.special.at ? 3 + loop(p.t, 5, 3) : once(p.t, specialTicks(p) * (p.art === 'grand' ? 0.5 : 1), n('special')); break;
     case 'thread': anim = 'thread'; i = loop(clock, 5, n('thread')); break;
     case 'hurt': anim = 'hurt'; i = once(p.t, PLAYER.hurt.ticks, n('hurt')); break;
     case 'pinned': anim = 'pinned'; i = loop(clock, 4, n('pinned')); break;
@@ -116,9 +143,13 @@ function mobCel(e: EnemyView & { kind: MobKind }, clock: number): Cel {
 
 interface Actor {
   sprite: Sprite;
+  /** The shadow it throws along the floor, if it stands on one. */
+  cast?: Sprite;
   flip: number;
   back: boolean;
   flash: number;
+  /** 0..1, thinned because somebody is behind it. */
+  hide: number;
   label?: Text;
 }
 interface Fx {
@@ -141,49 +172,83 @@ interface Smear {
   color: number;
 }
 
-export class Renderer {
+/** A thrown thread, for the few frames it is in the air. */
+interface Line {
+  who: number;
+  x: number;
+  y: number;
+  caught: boolean;
+  t: number;
+}
+
+export class Renderer implements Easel {
   readonly app = new Application();
+  /** The whole stage set, from the dark below to the bars above. */
+  private readonly set = new Container();
   private readonly world = new Container();
-  private readonly table = new Graphics().rect(-30000, -30000, 60000, 60000).fill(0xffffff);
+  /** Two sheets of dark far below, each sliding slower than the floor. */
+  private readonly deep = [0.3, 0.55].map((slide) => ({ slide, sheet: new TilingSprite({ texture: Texture.EMPTY }) }));
   private readonly ground = new Tiles();
-  /** Turning floors. Each is a squashed box with a spinning picture in it. */
-  private readonly discs = new Container();
-  /** Boats, trucks and the floors that come and go: under everyone's feet, over everything else. */
-  private readonly rafts = new Container();
-  private readonly floor = new Graphics();
+  private readonly fixtures = new Fixtures(this);
+  private readonly casts = new Container();
+  readonly floor = new Graphics();
   private readonly things = new Container();
-  private readonly air = new Graphics();
+  /** Drawn over everybody, but still in the room's light. */
+  private readonly front = new Graphics();
+  private readonly lights = new Lights();
+  /** Moves with the world but is not dimmed by it: beams, hits, dials, names. */
+  private readonly bright = new Container();
+  private readonly beams = new Container();
+  private readonly motes: { sprite: Sprite; x: number; y: number; far: number }[] = [];
+  /** Big dark shapes between us and the stage. */
+  private readonly near = new Container();
+  private readonly bars = new Graphics();
+  readonly air = new Graphics();
   private readonly sparks = new Container();
-  /** Storybook plates and the iris sit over the world but under the projector. */
-  private readonly plate = new Sprite();
+  /** The cutscenes' stage and the iris sit over the world but under the projector. */
+  private readonly stage = new Stage();
   private readonly iris = new Graphics();
   private readonly film = createFilm();
   private readonly actors = new Map<string, Actor>();
   private readonly seen = new Set<string>();
   private readonly cam = { x: 0, y: 0, zoom: 1, ready: false };
+  /** Where the players on this screen stand on the page. */
+  private hides: [number, number][] = [];
   private fx: Fx[] = [];
   private smears: Smear[] = [];
+  private lines: Line[] = [];
+  private ghosts: { sprite: Sprite; t: number }[] = [];
+  private lastGhost = 0;
   private shake = 0;
-  private clock = 0;
+  clock = 0;
+  /** 0..1, how much the picture belongs to the boss making an entrance. */
+  private drama = 0;
   private zone = '';
+  /** The doors that were open when the beams were hung. */
+  private open = -1;
+  /** 0..1, how dark it is away from any lamp. */
+  private dark = 0;
   /** 0 = shut, 1 = wide open. */
   private hole = 0;
-  private card = '';
-  /** Springs that have just gone off, by roughly where they are. */
-  private readonly sprung = new Map<string, number>();
+  /** Whoever has just been cut loose, jumping for joy before they set off home. */
+  private loose: { id: string; x: number; y: number; t: number }[] = [];
 
   async init(host: HTMLElement): Promise<void> {
     await this.app.init({
       resizeTo: window, background: '#17101a', preference: 'webgl', antialias: true,
-      autoDensity: true, resolution: Math.min(2, window.devicePixelRatio || 1), autoStart: false,
+      autoDensity: true, resolution: Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 2, window.devicePixelRatio || 1), autoStart: false,
     });
     host.append(this.app.canvas);
     await Promise.all([document.fonts.load('44px Ranchers'), document.fonts.load('44px Limelight')]);
     this.things.sortableChildren = true;
-    this.plate.anchor.set(0.5);
-    // The film filter only sees what is drawn, so the endless dark has to be drawn too.
-    this.world.addChild(this.table, this.ground.container, this.discs, this.rafts, this.floor, this.things, this.air, this.sparks);
-    this.app.stage.addChild(this.world, this.plate, this.iris);
+    this.world.addChild(this.ground.container, this.fixtures.discs, this.fixtures.rafts, this.casts, this.floor, this.things, this.front);
+    this.bright.addChild(this.beams, this.air, this.sparks);
+    for (let i = 0; i < 44; i++) {
+      const sprite = new Sprite({ texture: this.lights.glow, anchor: 0.5, blendMode: 'add' });
+      this.motes.push({ sprite, x: Math.random(), y: Math.random(), far: 0.7 + Math.random() * 0.7 });
+    }
+    this.set.addChild(...this.deep.map((d) => d.sheet), this.world, this.near, this.lights.shade, this.bright, ...this.motes.map((m) => m.sprite), this.bars);
+    this.app.stage.addChild(this.set, this.stage, this.iris);
     this.app.stage.filters = [this.film.filter];
     this.app.stage.filterArea = this.app.screen;
   }
@@ -191,10 +256,10 @@ export class Renderer {
   /** Where a floor point lands on the page, for mouse aiming. */
   toScreen(x: number, y: number): { x: number; y: number } {
     const { width, height } = this.app.screen;
-    return { x: width / 2 + (x - this.cam.x) * this.cam.zoom, y: height / 2 + (y * SQUASH - this.cam.y) * this.cam.zoom };
+    return { x: width / 2 + (px(x, y) - this.cam.x) * this.cam.zoom, y: height / 2 + (py(x, y) - this.cam.y) * this.cam.zoom };
   }
 
-  private spark(kind: FxKind, x: number, y: number, scale = 1, hold = 3): void {
+  spark(kind: FxKind, x: number, y: number, scale = 1, hold = 3): void {
     if (this.fx.length > 140) return;
     const sprite = new Sprite();
     this.sparks.addChild(sprite);
@@ -210,7 +275,7 @@ export class Renderer {
 
   react(e: GameEvent, view: View): void {
     const colorOf = (who: number) => slotColor(view.players.find((p) => p.id === who)?.slot ?? 0);
-    const y = 'y' in e ? e.y * SQUASH : 0;
+    const [x, y] = 'x' in e ? [px(e.x, e.y), py(e.x, e.y)] : [0, 0];
     const flash = (key: string) => {
       const a = this.actors.get(key);
       if (a) a.flash = 6;
@@ -220,67 +285,91 @@ export class Renderer {
       case 'hit': {
         const big = view.enemies.some((o) => o.id === e.id && isBoss(o));
         const spread = big ? 60 : 14;
-        this.spark('pow', e.x + (Math.random() - 0.5) * spread, y - (big ? 90 : 30) + (Math.random() - 0.5) * spread, e.big ? 1.25 : 0.7);
+        this.spark('pow', x + (Math.random() - 0.5) * spread, y - (big ? 90 : 30) + (Math.random() - 0.5) * spread, e.big ? 1.25 : 0.7);
         flash(`e${e.id}`);
         this.jolt(e.big ? 7 : 2.5);
         break;
       }
       case 'ouch':
-        this.spark('pow', e.x, y - 60, 0.9);
+        this.spark('pow', x, y - 60, 0.9);
         flash(`p${e.who}`);
         this.jolt(9, 0.6);
         break;
       case 'parry':
-        this.spark('spark', e.x, y - 80, 1.5, 4);
-        this.burst('star', 5, e.x, y - 80, 58, 44, 0.8);
+        this.spark('spark', x, y - 80, 1.5, 4);
+        this.burst('star', 5, x, y - 80, 58, 44, 0.8);
         this.jolt(5);
         break;
-      case 'evade': this.spark('star', e.x, y - 90, 0.6); break;
-      case 'dodge': this.spark('puff', e.x, y - 6, 0.55); break;
+      case 'slip':
+        this.burst('star', 6, x, y - 70, 66, 50, 0.7, 4);
+        this.spark('spark', x, y - 80, 1.2, 4);
+        this.jolt(4, 0.35);
+        break;
+      case 'cast': this.lines.push({ who: e.who, x: e.x2, y: e.y2, caught: e.caught, t: 0 }); if (e.caught) this.spark('spark', px(e.x2, e.y2), py(e.x2, e.y2) - 40, 0.8); break;
+      case 'launch': this.spark('puff', x, y - 4, 0.9); this.spark('star', x, y - 70, 0.8); this.jolt(4); break;
+      case 'splat': this.spark('pow', x, y - 40, 1); this.jolt(5); break;
+      case 'wound': this.burst('spark', 4, x, y - 90, 40, 30, 0.6); break;
+      case 'grand': this.jolt(16, 1); this.burst('star', 12, x, y - 50, 120, 90, 1.2, 5); break;
+      case 'evade': this.spark('star', x, y - 90, 0.6); break;
+      case 'dodge': this.spark('puff', x, y - 6, 0.55); break;
       case 'heal': case 'revived': case 'levelup': case 'freed':
-        for (let i = 0; i < 7; i++) this.spark('star', e.x + Math.cos(i * 0.9) * 44, y - 20 - i * 17, 0.8, 5);
+        for (let i = 0; i < 7; i++) this.spark('star', x + Math.cos(i * 0.9) * 44, y - 20 - i * 17, 0.8, 5);
         break;
       case 'boing':
-        this.sprung.set(`${Math.round(e.x / 90)}:${Math.round(e.y / 90)}`, this.clock);
-        this.spark('pow', e.x, y - 10, 0.8);
-        this.burst('puff', 5, e.x, y, 46, 24, 0.7);
+        this.fixtures.sprang(e.x, e.y);
+        this.spark('pow', x, y - 10, 0.8);
+        this.burst('puff', 5, x, y, 46, 24, 0.7);
         break;
-      case 'poof': this.spark('puff', e.x, y - 30, 1.5, 4); break;
-      case 'down': this.spark('puff', e.x, y - 20, 1); break;
+      case 'lit': this.jolt(4); this.burst('spark', 6, x, y - 90, 50, 40, 0.8, 4); break;
+      case 'honk': this.burst('puff', 3, x, y - 150, 20, 14, 0.6); break;
+      case 'chime': this.spark('star', x, y - 70, 0.9, 4); break;
+      case 'solved':
+        this.jolt(12);
+        this.burst('star', 12, x, y - 60, 100, 80, 1.2, 6);
+        this.burst('puff', 6, x, y, 70, 30, 1);
+        break;
+      case 'poof': this.spark('puff', x, y - 30, 1.5, 4); break;
+      case 'down': this.spark('puff', x, y - 20, 1); break;
       case 'slam':
         this.jolt(20, 1);
-        this.burst('puff', 10, e.x, y, 135, 95, 1.1);
+        this.burst('puff', 10, x, y, 135, 95, 1.1);
         break;
       case 'boom':
         this.jolt(8, 0.3);
-        this.spark('pow', e.x, y - 20, 1.5, 4);
-        this.burst('puff', 5, e.x, y, 60, 40, 0.8);
+        this.spark('pow', x, y - 20, 1.5, 4);
+        this.burst('puff', 5, x, y, 60, 40, 0.8);
         break;
-      case 'pop': this.spark('drop', e.x, y - 40, 1); break;
+      case 'pop': this.spark('drop', x, y - 40, 1); break;
       case 'snap': case 'reveal': case 'chest':
         this.jolt(6);
-        this.burst('star', 9, e.x, y - 40, 80, 60, 1.1, 5);
+        this.burst('star', 9, x, y - 40, 80, 60, 1.1, 5);
         break;
-      case 'lit': this.jolt(4); this.burst('spark', 6, e.x, y - 90, 50, 40, 0.8, 4); break;
-      case 'honk': this.burst('puff', 3, e.x, y - 150, 20, 14, 0.6); break;
-      case 'chime': this.spark('star', e.x, y - 70, 0.9, 4); break;
-      case 'solved':
-        this.jolt(12);
-        this.burst('star', 12, e.x, y - 60, 100, 80, 1.2, 6);
-        this.burst('puff', 6, e.x, y, 70, 30, 1);
+      case 'lever': this.jolt(10); this.burst('puff', 4, x, y, 40, 20, 0.7); break;
+      case 'clank': this.spark('spark', x, y - 40, 0.6); this.jolt(3); break;
+      case 'pinned': this.jolt(10, 0.6); this.burst('spark', 4, x, y - 30, 40, 30, 0.6); break;
+      case 'bonk': case 'break': {
+        // A regular losing its footing is not the event a boss doing so is.
+        const small = e.e === 'break' && !view.enemies.some((o) => isBoss(o) && Math.hypot(o.x - e.x, o.y - e.y) < 60);
+        this.jolt(small ? 5 : 14, small ? 0 : 0.8);
+        this.spark('pow', x, y - (small ? 60 : 120), small ? 0.9 : 2.4, small ? 3 : 5);
         break;
-      case 'lever': this.jolt(10); this.burst('puff', 4, e.x, y, 40, 20, 0.7); break;
-      case 'clank': this.spark('spark', e.x, y - 40, 0.6); this.jolt(3); break;
-      case 'pinned': this.jolt(10, 0.6); this.burst('spark', 4, e.x, y - 30, 40, 30, 0.6); break;
-      case 'bonk': case 'break':
-        this.jolt(14, 0.8);
-        this.spark('pow', e.x, y - 120, 2.4, 5);
-        break;
+      }
       case 'roar': this.jolt(24, 1); break;
-      case 'pins': this.spark('puff', e.x, y - 110, 1.1); break;
-      case 'snare': this.spark('spark', e.x, y - 40, 1); break;
-      case 'pickup': case 'use': this.spark('star', e.x, y - 40, 1.2, 5); break;
+      case 'pins': this.spark('puff', x, y - 110, 1.1); break;
+      case 'snare': this.spark('spark', x, y - 40, 1); break;
+      case 'pickup': case 'use': this.spark('star', x, y - 40, 1.2, 5); break;
       case 'victory': this.jolt(24, 1); break;
+      case 'rescue':
+        this.jolt(10, 0.6);
+        this.burst('puff', 6, x, y - 60, 50, 60, 0.9, 5);
+        this.burst('star', 12, x, y - 80, 110, 90, 1.2, 6);
+        this.loose.push({ id: e.ally, x: e.x, y: e.y, t: 0 });
+        break;
+      case 'zone':
+        // A boat trip ends in the zone it began in, but it is still a journey.
+        this.cam.ready = false;
+        this.hole = 0;
+        break;
       default: break;
     }
   }
@@ -288,7 +377,7 @@ export class Renderer {
   private actor(key: string, c: Cel, x: number, y: number, lift = 0): Actor {
     let a = this.actors.get(key);
     if (!a) {
-      a = { sprite: new Sprite(), flip: 1, back: false, flash: 0 };
+      a = { sprite: new Sprite(), flip: 1, back: false, flash: 0, hide: 0 };
       this.actors.set(key, a);
       this.things.addChild(a.sprite);
     }
@@ -296,47 +385,68 @@ export class Renderer {
     a.sprite.texture = c.texture;
     a.sprite.anchor.set(c.anchor.x, c.anchor.y);
     a.sprite.scale.set(c.scale * a.flip, c.scale);
-    a.sprite.position.set(x, y * SQUASH - lift);
-    a.sprite.zIndex = y;
+    a.sprite.position.set(px(x, y), py(x, y) - lift);
+    a.sprite.zIndex = x + y;
     a.sprite.alpha = 1;
     a.sprite.rotation = 0;
     a.sprite.tint = 0xffffff;
+    if (a.cast) a.cast.visible = false;
     return a;
   }
+  /** Throw a shadow back along the floor, away from the footlights. Call it once the pose is settled. */
+  private cast(a: Actor, x: number, y: number, lift = 0): void {
+    if (!a.cast) this.casts.addChild(a.cast = new Sprite({ tint: 0x1c0a18 }));
+    const { cast, sprite } = a;
+    cast.visible = true;
+    cast.texture = sprite.texture;
+    cast.anchor.copyFrom(sprite.anchor);
+    cast.scale.set(sprite.scale.x, sprite.scale.y * 0.66);
+    cast.skew.x = -0.95;
+    cast.position.set(px(x, y) + lift * 0.54, py(x, y) - lift * 0.38);
+    cast.alpha = 0.34 * sprite.alpha;
+  }
   /** Is this on the screen, or near enough? */
-  private sees(o: { x: number; y: number }, m = 0): boolean {
+  sees(o: { x: number; y: number }, m = 0): boolean {
     const { width, height } = this.app.screen;
-    const z = this.cam.zoom;
-    return Math.abs(o.x - this.cam.x) < width / z / 2 + 180 + m && Math.abs(o.y * SQUASH - this.cam.y) < height / z / 2 + 300 + m;
+    const { x, y, zoom } = this.cam;
+    return Math.abs(px(o.x, o.y) - x) < width / zoom / 2 + 180 + m && Math.abs(py(o.x, o.y) - y) < height / zoom / 2 + 300 + m;
+  }
+  prop(key: string, kind: string, i: number, x: number, y: number, shadow = 60): Actor {
+    return this.stand(key, kind, i, x, y, shadow, 1);
   }
   /** Scenery, at whatever size it comes in. */
-  private scenery(key: string, kind: string, i: number, o: { x: number; y: number; r: number }, view: View): void {
+  private scenery(key: string, kind: string, i: number, o: { x: number; y: number; r: number }): void {
     // Drawn afresh at each of a few sizes, so that big things have big outlines and not blurred ones.
-    const k = o.r / (WIDTH[kind] ?? 62) < 1.35 ? 1 : Math.round((o.r / (WIDTH[kind] ?? 62)) * 4) / 4;
-    this.shadow(o.x + 6 * k, o.y + 4, o.r + 18 * k);
-    const c = cel(`prop:${kind}:${i}:${k}`, { l: -110, t: -210, r: 130, b: 60 }, 1.5 * (k > 1 ? k * 0.85 : 1), (g) => drawProp(g, kind, i));
-    const a = this.actor(key, c, o.x, o.y);
-    a.sprite.scale.set(c.scale * k);
-    // Do not lose anybody behind the furniture.
-    if (k > 1 && view.players.some((p) => p.y < o.y && o.y - p.y < 230 * k && Math.abs(p.x - o.x) < o.r + 30)) a.sprite.alpha = 0.5;
+    const k = o.r / (WIDTH[kind] ?? 62);
+    this.stand(key, kind, i, o.x, o.y, o.r + 18 * Math.max(1, k), k < 1.35 ? 1 : Math.round(k * 4) / 4);
   }
-  private prop(key: string, kind: string, i: number, x: number, y: number, shadow = 60): Actor {
-    if (shadow) this.shadow(x + 6, y + 4, shadow);
-    return this.actor(key, cel(`prop:${kind}:${i}`, { l: -110, t: -210, r: 130, b: 60 }, 1.5, (c) => drawProp(c, kind, i)), x, y);
+  private stand(key: string, kind: string, i: number, x: number, y: number, shadow: number, k: number): Actor {
+    if (shadow) this.shadow(x + 6 * k, y + 4 * k, shadow);
+    const c = cel(`prop:${kind}:${i}:${k}`, { l: -110, t: -210, r: 130, b: 60 }, 1.5 * (k > 1 ? k * 0.85 : 1), (g) => drawProp(g, kind, i));
+    const a = this.actor(key, c, x, y);
+    a.sprite.scale.set(c.scale * a.flip * k, c.scale * k);
+    // Things that glow are drawn with their glow, which would throw a square shadow.
+    if (shadow && kind !== 'candle' && kind !== 'wick') this.cast(a, x, y);
+    // Step behind something tall and it thins, so nobody is ever lost.
+    const [sx, sy] = [px(x, y), py(x, y)];
+    a.hide = lerp(a.hide, this.hides.some(([hx, hy]) => hy < sy - 6 && sy - hy < 150 * k && Math.abs(hx - sx) < 74 * k) ? 1 : 0, 0.16);
+    a.sprite.alpha = 1 - a.hide * 0.58;
+    return a;
   }
 
   private shadow(x: number, y: number, r: number, alpha = 0.3): void {
-    this.floor.ellipse(x, y * SQUASH, r, r * 0.42).fill({ color: 0x2a1018, alpha });
+    this.floor.ellipse(px(x, y), py(x, y), r, r * 0.5).fill({ color: 0x2a1018, alpha });
   }
-  private ring(x: number, y: number, r: number): Graphics {
-    return this.floor.ellipse(x, y * SQUASH, r, r * SQUASH);
+  ring(x: number, y: number, r: number): Graphics {
+    return this.floor.ellipse(px(x, y), py(x, y), r, r * SQUASH);
   }
 
   private slice(x: number, y: number, a: number, range: number, half: number, color: number, alpha: number, rim: number): void {
-    const pts: number[] = half < 3 ? [x, y * SQUASH] : [];
+    const pts: number[] = half < 3 ? [px(x, y), py(x, y)] : [];
     for (let i = 0; i <= 20; i++) {
       const q = a - half + (i / 20) * half * 2;
-      pts.push(x + Math.cos(q) * range, (y + Math.sin(q) * range) * SQUASH);
+      const [ex, ey] = [x + Math.cos(q) * range, y + Math.sin(q) * range];
+      pts.push(px(ex, ey), py(ex, ey));
     }
     this.floor.poly(pts).fill({ color, alpha }).stroke({ color: INK, alpha: rim, width: 5, join: 'round' });
   }
@@ -347,21 +457,25 @@ export class Renderer {
     const { width, height } = this.app.screen;
     if (focus.length) {
       const boss = view.fight === 'active' ? view.enemies.find((e) => e.kind === view.arena) : undefined;
-      const pts = [...focus.map((p) => ({ x: p.x, y: p.y * SQUASH })), ...(boss ? [{ x: boss.x, y: boss.y * SQUASH - 250 * rigOf(boss.kind as BossKind).size }] : [])];
+      const at = focus.map((p) => ({ x: px(p.x, p.y), y: py(p.x, p.y) }));
+      const big = boss && { x: px(boss.x, boss.y), y: py(boss.x, boss.y) };
+      const pts = [...at, ...(boss && big ? [{ x: big.x, y: big.y - 250 * rigOf(boss.kind as BossKind).size }, big] : [])];
       const [x0, x1] = [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x))];
-      // In a fight the foot of the screen belongs to the boss's health, so keep feet above it. On a phone it is the top.
-      const thumbs = document.body.classList.contains('touch');
-      const [y0, y1] = [Math.min(...pts.map((p) => p.y)) - (boss && thumbs ? 150 : 0), Math.max(...pts.map((p) => p.y)) + (boss ? (thumbs ? 60 : 210) : 0)];
-      const tall = height > width;
-      // Upright on a phone, show enough to either side to see a swing coming.
-      // Out on the road, stand back and see where you are going.
-      const near = (thumbs ? (tall ? width / 640 : height / 700) : Math.max(height / 860, width / 2000)) * (boss ? 1 : 0.86);
-      const zoom = clamp(Math.min(width / (x1 - x0 + 520), height / (y1 - y0 + (boss ? 90 : 340))), near * 0.55, near);
-      const px = focus.reduce((s, p) => s + p.x, 0) / focus.length;
-      const py = focus.reduce((s, p) => s + p.y * SQUASH, 0) / focus.length;
-      const pull = boss ? 0.42 : 0;
-      const tx = focus.length > 1 ? (x0 + x1) / 2 : lerp(px, boss?.x ?? px, pull);
-      const ty = boss ? (y0 + y1) / 2 : (focus.length > 1 ? (y0 + y1) / 2 : py) - 45 + (thumbs && tall ? (height * 0.1) / this.cam.zoom : 0);
+      const [y0, y1] = [Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y)) + (boss ? 190 : 0)];
+      // Bosses and phases get their close-up; the bars come in with it.
+      const enter = boss && !settings.calm && (boss.state === 'wake' || boss.state === 'roar') ? 1 : 0;
+      this.drama = lerp(this.drama, enter, 1 - Math.exp(-dt * (enter ? 5 : 2.6)));
+      // A phone on its side comes a little closer; one held upright steps back so there is room to see.
+      const near = Math.max(Math.min(height / 830, width / 760), width / 1900) * (height < 520 ? 1.2 : 1) * (view.zone === 'quilt' ? 0.8 : boss || !zoneOf(view).keeper ? 1 : 0.88);
+      const fit = Math.min(width / (x1 - x0 + 520), (height * (1 - this.drama * 0.17)) / (y1 - y0 + (boss ? 100 : 340)));
+      const zoom = clamp(fit, near * 0.55, near * (1 + this.drama * 0.16));
+      const mean = (of: (p: { x: number; y: number }) => number) => at.reduce((s, p) => s + of(p), 0) / at.length;
+      // Look a little way ahead of whoever is walking.
+      const lead = boss || settings.calm ? 0 : 70 / focus.length;
+      const [lx, ly] = focus.reduce(([x, y], p) => (p.moving ? [x + px(p.dx, p.dy) * lead, y + py(p.dx, p.dy) * lead] : [x, y]), [0, 0]);
+      const tx = lerp(focus.length > 1 ? (x0 + x1) / 2 : lerp(mean((p) => p.x), big?.x ?? 0, big ? 0.42 : 0), big?.x ?? 0, big ? this.drama * 0.45 : 0) + lx;
+      // In a fight the foot of the screen belongs to the boss's health, so keep feet above it.
+      const ty = (boss ? (y0 + y1) / 2 : (focus.length > 1 ? (y0 + y1) / 2 : mean((p) => p.y)) - 55) + ly;
       const k = this.cam.ready ? 1 - Math.exp(-dt * 5) : 1;
       this.cam.x = lerp(this.cam.x, tx, k);
       this.cam.y = lerp(this.cam.y, ty, k);
@@ -372,251 +486,96 @@ export class Renderer {
     const jolt = () => (Math.random() - 0.5) * this.shake * 1.4 * settings.shake;
     this.world.scale.set(this.cam.zoom);
     this.world.position.set(width / 2 - this.cam.x * this.cam.zoom + jolt(), height / 2 - this.cam.y * this.cam.zoom + jolt());
+    this.bright.scale.copyFrom(this.world.scale);
+    this.bright.position.copyFrom(this.world.position);
   }
 
   /** Everything the zone comes with: scenery, lamps, doors, chests, people. */
-  private drawPlace(view: View): void {
+  private drawPlace(view: View, dt: number): void {
     const z = zoneOf(view);
     const has = (f: string) => view.flags.includes(f);
     const tick = this.clock;
-    z.props.forEach((o, i) => this.sees(o, o.r * 2) && this.scenery(`prop${i}`, o.kind, o.kind === 'candle' ? loop(tick, 6, 4) : Math.abs(Math.round(o.x * 7 + o.y * 3)) % (SORTS[o.kind] ?? 1), o, view));
-    this.drawMoving(z, view);
-    z.springs?.forEach((s, i) => {
-      if (!this.sees(s, Math.hypot(s.tx - s.x, s.ty - s.y))) return;
-      const near = [...this.sprung].some(([k, t]) => tick - t < 20 && k.split(':').every((v, a) => Math.abs(Number(v) * 90 - (a ? s.y : s.x)) < 130));
-      this.prop(`spring${i}`, 'boinger', near ? 1 : 0, s.x, s.y + 8, 0).sprite.zIndex = s.y - 60;
-      // A dotted line through the air to where it will put you down.
-      const [dx, dy] = [s.tx - s.x, s.ty - s.y];
-      for (let k = 1; k < 12; k++) {
-        const f = (k + (tick / 26) % 1) / 12.5;
-        this.floor.ellipse(s.x + dx * f, (s.y + dy * f) * SQUASH - 420 * f * (1 - f), 6, 5).fill({ color: CREAM, alpha: 0.6 });
-      }
-      this.ring(s.tx, s.ty, 46).stroke({ color: CREAM, width: 5, alpha: 0.5 });
+    z.props.forEach((o, i) => {
+      if (!this.sees(o, o.r * 2)) return;
+      // Which of its sorts this one is goes by where it stands.
+      const sort = Math.abs(Math.round(o.x * 7 + o.y * 3)) % (SORTS[o.kind] ?? 1);
+      this.scenery(`prop${i}`, o.kind, o.kind === 'candle' ? loop(tick, 6, 4) : o.of && has(`ally:${o.of}`) ? 1 : sort, o);
     });
-    z.belts?.forEach((b) => {
-      const [w, h] = [b.x1 - b.x0, b.y1 - b.y0];
-      this.floor.rect(b.x0, b.y0 * SQUASH, w, h * SQUASH).fill({ color: 0x3b2430, alpha: 0.42 });
-      const sideways = Math.abs(b.vx) > Math.abs(b.vy);
-      const [long, wide, v] = sideways ? [w, h, b.vx] : [h, w, b.vy];
-      const way = Math.sign(v);
-      // Chevrons, moving exactly as fast as the floor does.
-      for (let k = 0; k * 70 < long; k++) {
-        const at = (((k * 70 + (view.now / 60) * v) % long) + long) % long;
-        const [tip, back] = [clamp(at + way * 14, 0, long), clamp(at - way * 14, 0, long)];
-        const pts = [[back, wide * 0.24], [tip, wide * 0.5], [back, wide * 0.76]].map(([l, s]) => (sideways ? [b.x0 + l!, (b.y0 + s!) * SQUASH] : [b.x0 + s!, (b.y0 + l!) * SQUASH]));
-        this.floor.poly(pts.flat(), false).stroke({ color: CREAM, width: 9, alpha: 0.5, cap: 'round', join: 'round' });
-      }
-    });
-    z.discs?.forEach((d, i) => {
-      const box = this.discs.children[i];
-      if (box?.children[0]) box.children[0].rotation = (d.spin * view.now) / 60;
-    });
+    this.fixtures.draw(z, view);
     z.lamps.forEach((l) => this.sees(l) && this.prop(`lamp${l.id}`, has(`lamp:${l.id}`) ? 'lamp' : 'unlit', has(`lamp:${l.id}`) ? loop(tick, 8, 8) : 0, l.x, l.y - 8, 0));
     exitsOf(z, view.flags).forEach((e) => {
       if (!this.sees(e)) return;
       const open = !e.needs || e.needs.every(has);
-      this.prop(`exit${e.to}`, 'exit', open ? 1 + loop(tick, 7, 6) : 0, e.x, e.y - 14, 70);
+      this.prop(`exit${z.exits.indexOf(e)}`, e.art ?? 'exit', open ? 1 + loop(tick, 7, 6) : 0, e.x, e.y - 14, 70);
     });
     z.chests.forEach((c, i) => {
-      if (!this.sees(c)) return;
-      const guarded = c.needs?.some((f) => !has(f)) || (c.guard && view.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - c.x, e.y - c.y) < 1100));
-      this.prop(`chest${i}`, 'chest', has(`chest:${c.id}`) ? 1 : guarded ? 2 : 0, c.x, c.y, 54);
+      // Not hung in the air where a bridge is going to be.
+      if (!this.sees(c) || !isFloored(z, c.x, c.y, view.flags)) return;
+      const shut = c.needs?.some((f) => !has(f)) || isGuarded(view.enemies, c);
+      this.prop(`chest${i}`, 'chest', has(`chest:${c.id}`) ? 1 : shut ? 2 : 0, c.x, c.y, 54);
     });
     z.switches.forEach((s, i) => {
       if (!this.sees(s)) return;
       if (s.kind === 'lever') this.prop(`lever${i}`, 'lever', has(s.sets) ? 1 : 0, s.x, s.y, 40);
       else if (s.kind === 'wick') this.prop(`wick${i}`, 'wick', has(s.sets) ? 1 + loop(tick + i * 5, 6, 4) : 0, s.x, s.y, 40);
-      else if (!has(s.sets)) this.prop(`crack${i}`, s.faint ? 'slack' : 'crack', 0, s.x, s.y + 30, 0);
+      else if (!has(s.sets)) this.prop(`crack${i}`, s.faint ? 'slack' : 'crack', 0, s.x + 15, s.y + 15, 0);
     });
-    z.curios?.forEach((c) => {
-      const look = c.look ?? c.id;
-      const [n, hold] = LIVELY[look] ?? [1, 1];
-      const at = curioAt(c, view.flags);
-      if (!this.sees(at)) return;
-      this.prop(`curio${c.id}`, look, loop(tick, hold, n), at.x, at.y, 46);
-      // A glint now and then, until somebody has had a look.
-      if (!has(`curio:${c.id}`) && Math.random() < 0.012) this.spark('star', at.x + (Math.random() - 0.5) * 50, at.y * SQUASH - 40 - Math.random() * 40, 0.4, 5);
-    });
-    z.puzzles?.forEach((p, i) => this.drawPuzzle(p, view.puzzles[i] ?? [], has(puzzleFlag(p))));
-    z.npcs.forEach((n) => {
+    for (const c of captivesOf(view)) this.prop(`captive${c.id}`, 'cocoon', loop(tick, 6, 8), c.x, c.y, 46);
+    for (const f of this.loose) {
+      f.t += dt;
+      const hop = Math.abs(Math.sin(f.t * 7)) * (f.t < 4 ? 34 : 0);
+      const a = this.prop(`loose${f.id}`, f.id, loop(tick, 4, 8), f.x, f.y, 52);
+      a.sprite.position.y -= hop;
+      if (f.t > 9) this.spark('puff', px(f.x, f.y), py(f.x, f.y) - 40, 1.6, 4);
+    }
+    this.loose = this.loose.filter((f) => f.t <= 9);
+    npcsOf(view).forEach((n) => {
       const a = this.prop(`npc${n.id}`, n.id, loop(tick, 7, 8), n.x, n.y, 52);
       const near = view.players.reduce((q, p) => (Math.hypot(p.x - n.x, p.y - n.y) < Math.hypot(q.x - n.x, q.y - n.y) ? p : q), view.players[0]!);
-      if (near && Math.abs(near.x - n.x) > 30) a.flip = Math.sign(near.x - n.x);
+      const side = near ? px(near.x - n.x, near.y - n.y) : 0;
+      if (Math.abs(side) > 30) a.flip = Math.sign(side);
     });
-  }
-
-  /** Whatever goes by the clock. */
-  private drawMoving(z: Zone, view: View): void {
-    const now = view.now;
-    let n = 0;
-    const raft = (look: string, x: number, y: number, r: number, alpha = 1): void => {
-      let s = this.rafts.children[n++] as Sprite | undefined;
-      if (!s) s = this.rafts.addChild(new Sprite());
-      const c = cel(`prop:${look}`, { l: -125, t: -100, r: 125, b: 100 }, 1.4 * Math.min(2, r / 97), (g) => drawProp(g, look, 0));
-      s.texture = c.texture;
-      s.anchor.set(c.anchor.x, c.anchor.y);
-      s.scale.set((c.scale * r) / 97);
-      s.position.set(x, y * SQUASH);
-      s.alpha = alpha;
-      s.visible = true;
-    };
-    z.blinks?.forEach((b) => {
-      if (b.at.kind !== 'circle' || !this.sees(b.at, b.at.r)) return;
-      const { x, y, r } = b.at;
-      const left = blinkLeft(b, now);
-      this.ring(x, y, r - 16).stroke({ color: CREAM, width: 5, alpha: 0.3 });
-      if (!left) {
-        // Nearly back: it draws itself in.
-        const due = b.every - ((((now + b.from) % b.every) + b.every) % b.every);
-        if (due < 60) this.ring(x, y, (r - 16) * (1 - due / 60)).fill({ color: PINK, alpha: 0.35 });
-        return;
-      }
-      const going = left < 60;
-      raft('petal', x + (going && !settings.calm ? Math.sin(now * 1.7) * 4 : 0), y, r * Math.min(1, left / 14, (b.on - left) / 10 + 0.3), going ? 0.6 + Math.sin(now * 0.5) * 0.25 : 1);
-    });
-    z.rides?.forEach((q, i) => {
-      const at = rideAt(q, now);
-      if (!this.sees(at, q.r)) return;
-      if (q.hits) {
-        const on = rideAt(q, now + 4);
-        const a = this.prop(`ride${i}`, 'engine', loop(this.clock, 4, 4), at.x, at.y + 34, 96);
-        a.sprite.scale.x *= on.x < at.x - 1 ? -1.25 : 1.25;
-        a.sprite.scale.y *= 1.25;
-        return;
-      }
-      const look = q.look === 'soap' ? 'soapraft' : q.look;
-      const bob = q.loop ? 0 : Math.sin(now * 0.05 + i) * 4;
-      if (!q.loop) for (let k = 0; k < 3; k++) this.ring(at.x, at.y + 14, q.r + 10 + ((now * 0.5 + k * 16) % 48)).stroke({ color: 0xffffff, width: 5, alpha: 0.4 * (1 - ((now * 0.5 + k * 16) % 48) / 48) });
-      raft(look, at.x, at.y + bob, q.r);
-    });
-    for (let k = n; k < this.rafts.children.length; k++) this.rafts.children[k]!.visible = false;
-
-    z.zips?.forEach((l, i) => {
-      const mid = { x: (l.x + l.tx) / 2, y: (l.y + l.ty) / 2 };
-      if (!this.sees(mid, Math.hypot(l.tx - l.x, l.ty - l.y) / 2)) return;
-      for (const [k, x, y] of [[0, l.x, l.y], [1, l.tx, l.ty]] as const) {
-        this.prop(`zip${i}.${k}`, 'bollard', 0, x, y - 30, 30);
-        this.ring(x, y, 44).stroke({ color: CREAM, width: 5, alpha: 0.4 + Math.sin(this.clock * 0.08) * 0.2 });
-      }
-      const [ay, by] = [(l.y - 30) * SQUASH - 158, (l.ty - 30) * SQUASH - 158];
-      for (const [w, color] of [[13, INK], [7, 0xd8432f]] as const) this.air.moveTo(l.x, ay).quadraticCurveTo(mid.x, (ay + by) / 2 + 60, l.tx, by).stroke({ color, width: w });
-    });
-  }
-
-  /** What hangs in the air here. Worked out from the clock alone, so there is nothing to keep. */
-  private drawAir(view: View): void {
-    const kind = LOOKS[zoneOf(view).theme].air;
-    if (!kind || settings.calm) return;
-    const { width, height } = this.app.screen;
-    const [w, h] = [width / this.cam.zoom + 160, height / this.cam.zoom + 160];
-    const t = this.clock;
-    const [many, vx, vy] = ({ motes: [22, 0.25, 0.12], bubbles: [26, 0.2, -1.1], crumbs: [18, 0.3, 0.3], sparks: [26, 0.5, -1.9], embers: [20, 0.2, -0.25], glitter: [26, 0, 0.7], snow: [90, -1.5, 2.5] } as const)[kind];
-    const wind = view.wind;
-    for (let i = 0; i < many; i++) {
-      const deep = 0.6 + ((i * 37) % 50) / 50;
-      const wrap = (v: number, n: number) => ((v % n) + n) % n;
-      const sway = Math.sin(t * 0.02 + i * 2.1) * 30;
-      const x = this.cam.x - w / 2 + wrap(i * 397.3 + t * (vx + wind.x * 0.05) * deep + sway - this.cam.x * (deep - 0.4) * 0.4, w);
-      const y = this.cam.y - h / 2 + wrap(i * 263.7 + t * vy * deep - this.cam.y * (deep - 0.4) * 0.4, h);
-      const near = 0.5 + 0.5 * Math.sin(t * 0.06 + i * 1.7);
-      if (kind === 'snow') this.air.circle(x, y, 3 + deep * 3.4).fill({ color: 0xffffff, alpha: 0.9 });
-      else if (kind === 'bubbles') this.air.circle(x, y, 7 + deep * 11).fill({ color: 0xffffff, alpha: 0.14 }).stroke({ color: 0xffffff, width: 3, alpha: 0.75 }).circle(x - 4 * deep, y - 5 * deep, 3).fill({ color: 0xffffff, alpha: 0.9 });
-      else if (kind === 'sparks') this.air.moveTo(x, y).lineTo(x + 4, y + 13 * deep).stroke({ color: i % 3 ? 0xffa53a : 0xffe08a, width: 4, alpha: near });
-      else if (kind === 'embers') this.air.circle(x, y, 3 + deep * 2).fill({ color: 0xbfe8a0, alpha: near * 0.8 });
-      else if (kind === 'glitter') this.air.star(x, y, 4, 9 * deep * near + 1, 2.4).fill({ color: 0xfff0b8, alpha: near });
-      else this.air.circle(x, y, 2.4 + deep * 2.4).fill({ color: kind === 'crumbs' ? 0xf4e2b8 : 0xfff3d2, alpha: 0.18 + near * 0.4 });
-    }
-  }
-
-  /** The light in here, and who is carrying some. */
-  private light(view: View, dt: number): void {
-    const u = this.film.uniforms;
-    const z = zoneOf(view);
-    const [r, g, b] = view.scene ? [1, 1, 1] : (LOOKS[z.theme].light ?? [1, 1, 1]);
-    [u.uLight[0], u.uLight[1], u.uLight[2]] = [r!, g!, b!];
-    // The boss has lit his own arena.
-    u.uDark = lerp(u.uDark, view.scene || view.fight === 'active' ? 0 : (z.dark ?? 0), 1 - Math.exp(-dt * 2.5));
-    if (u.uDark < 0.01) return void (u.uDark = 0);
-    const { height } = this.app.screen;
-    const lamps: [number, number, number, number, number][] = [];
-    const add = (x: number, y: number, r2: number, warm: number, lift = 40) => {
-      const s = this.toScreen(x, y);
-      lamps.push([s.x / height, (s.y - lift * this.cam.zoom) / height, (r2 * this.cam.zoom) / height, warm, Math.hypot(x - this.cam.x, y * SQUASH - this.cam.y)]);
-    };
-    for (const p of view.players) if (p.state !== 'dead') add(p.x, p.y, 480, 0.45);
-    for (const l of z.lamps) add(l.x, l.y, view.flags.includes(`lamp:${l.id}`) ? 760 : 190, 1, 90);
-    for (const s of z.switches) if (s.kind === 'wick') add(s.x, s.y, view.flags.includes(s.sets) ? 860 : 120, 1, 90);
-    for (const h of view.hazards) if (h.delay <= 0 && (h.kind === 'fire' || h.kind === 'blast')) add(h.x, h.y, h.r * 2.4, 1);
-    for (const c of z.chests) if (!view.flags.includes(`chest:${c.id}`)) add(c.x, c.y, 130, 0.8);
-    for (const e of view.enemies) if (e.hp > 0 && (e.state === 'windup' || e.state === 'active')) add(e.x, e.y, 200, 0.2);
-    // Nearest first: there are only so many the shader will look at.
-    lamps.sort((p, q) => p[4] - q[4]);
-    u.uLamps.fill(0);
-    lamps.slice(0, 16).forEach(([x, y, reach, warm], i) => u.uLamps.set([x, y, reach, warm], i * 4));
-  }
-
-  private drawPuzzle(p: Puzzle, at: number[], solved: boolean): void {
-    if (!solved && this.sees(p.gate)) this.prop(`gate${p.id}`, 'patch', 0, p.gate.x, p.gate.y, 0);
-    p.parts.forEach((o, i) => {
-      if (!this.sees(o)) return;
-      const v = at[i] ?? 0;
-      let frame = 0;
-      if (p.kind === 'order') frame = i * 2 + Number(solved || v > 0);
-      else if (p.kind === 'turn') frame = p.faces![i]!.charCodeAt(solved ? 0 : v);
-      else if (p.kind === 'lure') frame = Math.min(6, solved ? p.need! : v);
-      else if (p.kind === 'echo') frame = i * 2 + Number(solved || (at[Echo.lit] === i + 1 && (at[Echo.mode] === 2 || at[Echo.wait]! > 6)));
-      else if (p.kind === 'whack') frame = Number(!solved && at[Whack.up] === i + 1);
-      else if (p.kind === 'path') {
-        // Each one points at the next; the last points at itself being the end of it.
-        const to = p.parts[i + 1] ?? p.gate;
-        frame = (Math.round((Math.atan2(to.y - o.y, to.x - o.x) / TAU) * 16) + 16) % 16 + (solved || v > 0 ? 16 : 0) + (i ? 0 : 32);
-      } else frame = Number(solved || v > 0);
-      const flat = p.kind === 'step' || p.kind === 'lure' || p.kind === 'path';
-      // Things you stand on sort beneath anyone standing on them.
-      const a = this.prop(`${p.id}${i}`, p.look, frame, o.x, o.y, flat ? 0 : 42);
-      if (flat) a.sprite.zIndex = o.y - 90;
-      if (p.kind === 'step' && v > 0 && !solved) this.ring(o.x, o.y, 58 * (v / p.need!) + 14).stroke({ color: CREAM, width: 6, alpha: 0.9 });
-      if (p.kind === 'lure' && !solved) this.ring(o.x, o.y, p.r!).stroke({ color: CREAM, width: 5, alpha: 0.35 + Math.sin(this.clock * 0.08) * 0.15 });
-    });
-    // How far along you are, over the top of the lot.
-    const pips = solved ? 0 : p.kind === 'whack' ? (p.need ?? 5) : p.kind === 'echo' && at[Echo.mode] ? p.start!.length : 0;
-    const got = p.kind === 'whack' ? at[Whack.score]! : at[Echo.length]! - 1;
-    const [mx, my] = [p.parts.reduce((s, o) => s + o.x, 0) / p.parts.length, Math.min(...p.parts.map((o) => o.y)) * SQUASH - 190];
-    for (let k = 0; k < pips; k++) this.air.circle(mx + (k - (pips - 1) / 2) * 30, my, 10).fill(k < got ? 0xf2c230 : CREAM).stroke({ color: INK, width: 5 });
   }
 
   private drawEnemy(e: EnemyView, view: View): void {
     const boss = isBoss(e);
     if (!this.sees(e, 200)) return;
+    const [ex, ey] = [px(e.x, e.y), py(e.x, e.y)];
     if (e.z < 0) {
       // Travelling under the cloth: only a bulge gives it away.
       const r = boss ? 92 : 38;
       const w = Math.sin(this.clock * 0.5) * 4;
-      this.floor.ellipse(e.x, e.y * SQUASH - 8, r + w, (r + w) * 0.6).fill({ color: 0x2a1018, alpha: 0.5 }).stroke({ color: INK, width: 5, alpha: 0.8 });
-      this.floor.ellipse(e.x - r * 0.2, e.y * SQUASH - 16, r * 0.6, r * 0.3).fill({ color: CREAM, alpha: 0.25 });
+      this.floor.ellipse(ex, ey - 8, r + w, (r + w) * 0.6).fill({ color: 0x2a1018, alpha: 0.5 }).stroke({ color: INK, width: 5, alpha: 0.8 });
+      this.floor.ellipse(ex - r * 0.2, ey - 16, r * 0.6, r * 0.3).fill({ color: CREAM, alpha: 0.25 });
       if (boss && e.state === 'active') this.ring(e.tx, e.ty, 140).fill({ color: RED, alpha: 0.22 }).stroke({ color: INK, width: 5, alpha: 0.7 });
       return;
     }
     const c = boss ? bossCel(e as EnemyView & { kind: BossKind }, this.clock) : mobCel(e as EnemyView & { kind: MobKind }, this.clock);
     const a = this.actor(`e${e.id}`, c, e.x, e.y, e.z);
     // Turning mid-swing would mirror the weapon, so only flip between attacks.
-    if (Math.abs(e.dx) > 0.12 && e.state !== 'active' && e.state !== 'recover') a.flip = Math.sign(e.dx);
+    const side = px(e.dx, e.dy);
+    if (Math.abs(side) > 0.12 && e.state !== 'active' && e.state !== 'recover') a.flip = Math.sign(side);
     const punch = a.flash > 0 ? 1.05 : 1;
     a.sprite.scale.set(c.scale * a.flip * punch, c.scale / punch);
     if (a.flash > 0) a.sprite.tint = 0xffb59a;
     if (e.bound > 0) a.sprite.tint = 0xd9e6ff;
-    this.shadow(e.x, e.y, (boss ? 116 * rigOf(e.kind as BossKind).size : 30) * (1 - e.z / 700), boss && e.z > 0 ? 0.5 : 0.3);
+    this.cast(a, e.x, e.y, e.z);
+    this.shadow(e.x, e.y, (boss ? 100 * rigOf(e.kind as BossKind).size : 30) * (1 - e.z / 700), boss && e.z > 0 ? 0.5 : 0.24);
     if (!boss) {
-      if (e.state === 'windup' && (MOBS[e.kind as MobKind].acts ?? e.kind) === 'soldier') this.slice(e.x, e.y, Math.atan2(e.dy, e.dx), 420, 0.03, RED, 0.25, 0.2);
-      if (e.state === 'windup' && (MOBS[e.kind as MobKind].acts ?? e.kind) === 'popper') this.ring(e.x, e.y, 105).fill({ color: RED, alpha: 0.2 }).stroke({ color: INK, width: 4, alpha: 0.6 });
+      // A pack's regular may behave like one of ours.
+      const acts = MOBS[e.kind as MobKind].acts ?? e.kind;
+      if (e.state === 'windup' && acts === 'soldier') this.slice(e.x, e.y, Math.atan2(e.dy, e.dx), 420, 0.03, RED, 0.25, 0.2);
+      if (e.state === 'windup' && acts === 'waddle') this.slice(e.x, e.y, Math.atan2(e.dy, e.dx), 330, 0.07, RED, 0.25, 0.2);
+      if (e.state === 'active' && acts === 'twinkle') this.ring(e.tx, e.ty, 58).fill({ color: RED, alpha: 0.2 }).stroke({ color: INK, width: 4, alpha: 0.6 });
+      if (e.state === 'windup' && acts === 'popper') this.ring(e.x, e.y, 105).fill({ color: RED, alpha: 0.2 }).stroke({ color: INK, width: 4, alpha: 0.6 });
       if (e.hp < e.maxHp && e.hp > 0) {
-        this.air.roundRect(e.x - 30, e.y * SQUASH - 118, 60, 9, 4).fill(INK);
-        this.air.roundRect(e.x - 28, e.y * SQUASH - 116, 56 * (e.hp / e.maxHp), 5, 2).fill(0xd8432f);
+        this.air.roundRect(ex - 30, ey - 118, 60, 9, 4).fill(INK);
+        this.air.roundRect(ex - 28, ey - 116, 56 * (e.hp / e.maxHp), 5, 2).fill(0xd8432f);
       }
       return;
     }
     // Never lose track of yourself behind the big fellow.
-    const hiding = view.players.some((p) => p.state !== 'dead' && p.y < e.y && e.y - p.y < 260 && Math.abs(p.x - e.x) < 120);
+    const hiding = view.players.some((p) => p.state !== 'dead' && py(p.x, p.y) < ey && ey - py(p.x, p.y) < 210 && Math.abs(px(p.x, p.y) - ex) < 120);
     if (hiding && e.state !== 'dead') a.sprite.alpha = 0.6;
     const m = BOSSES[e.kind as BossKind].moves[e.move];
     if (!m) return;
@@ -629,7 +588,10 @@ export class Renderer {
       if (m.pose === 'spit') {
         // A hose: keep the cone lit for as long as it burns.
         this.slice(e.x, e.y, face, m.tell.range, m.tell.half, 0xfbf3e0, 0.75, 0.5);
-        if (loop(this.clock, 3, 2)) this.spark('puff', e.x + Math.cos(face) * m.tell.range * Math.random(), (e.y + Math.sin(face) * m.tell.range * Math.random()) * SQUASH - 20, 1.1);
+        if (loop(this.clock, 3, 2)) {
+          const d = m.tell.range * Math.random();
+          this.spark('puff', ex + px(Math.cos(face), Math.sin(face)) * d, ey + py(Math.cos(face), Math.sin(face)) * d - 20, 1.1);
+        }
       } else if (m.pose !== 'roll' && m.pose !== 'grab' && e.t < 10) this.slice(e.x, e.y, face, m.tell.range, m.tell.half, CREAM, 0.7 - e.t * 0.06, 0.8);
     }
     if (e.state === 'active' && m.pose === 'spin') this.ring(e.x, e.y, e.radius + 42).stroke({ color: CREAM, width: 10, alpha: 0.5 });
@@ -638,33 +600,41 @@ export class Renderer {
 
   private drawPlayer(p: Player, mine: boolean, online: boolean, view: View): void {
     const old = this.actors.get(`p${p.id}`);
-    const back = p.dy < (old?.back ? -0.4 : -0.6);
+    const [x, y] = [px(p.x, p.y), py(p.x, p.y)];
+    const back = py(p.dx, p.dy) / SQUASH < (old?.back ? -0.4 : -0.6);
     const drop = p.state === 'fall' ? clamp(p.t / PLAYER.fall.ticks, 0, 1) : 0;
-    const a = this.actor(`p${p.id}`, heroCel(p, this.clock, back), p.x, p.y, p.state === 'zip' ? 62 + Math.sin(this.clock * 0.3) * 6 : -drop * drop * 260);
+    const lift = p.state === 'zip' ? 62 + Math.sin(this.clock * 0.3) * 6 : -drop * drop * 260;
+    const a = this.actor(`p${p.id}`, heroCel(p, this.clock, back), p.x, p.y, lift);
     a.back = back;
     if (drop) {
       a.sprite.scale.set(a.sprite.scale.x * (1 - drop * 0.8), a.sprite.scale.y * (1 - drop * 0.8));
       a.sprite.alpha = 1 - drop * 0.7;
       return;
     }
-    if (Math.abs(p.dx) > 0.15) a.flip = Math.sign(p.dx);
+    if (Math.abs(px(p.dx, p.dy)) > 0.15) a.flip = Math.sign(px(p.dx, p.dy));
     const color = slotColor(p.slot);
+    this.drawFlair(p, a, color);
     if (a.flash > 0) a.sprite.tint = 0xff8f7a;
     else if (p.iframes > 0 && p.state !== 'dodge' && Math.floor(this.clock / 4) % 2) a.sprite.alpha = 0.45;
     else if (p.starch > 0) a.sprite.tint = 0xeaf2ff;
     if (p.state === 'dead') a.sprite.alpha = 0.5;
+    a.sprite.scale.x = Math.abs(a.sprite.scale.x) * a.flip;
+    this.cast(a, p.x, p.y, lift);
     this.shadow(p.x, p.y, 28);
     this.ring(p.x, p.y, 34).stroke({ color, width: 4, alpha: mine ? 0.95 : 0.5 });
-    if (p.sugar > 0 && loop(this.clock, 9, 5) === 0 && p.moving) this.spark('star', p.x, p.y * SQUASH - 10, 0.4);
+    if (p.sugar > 0 && loop(this.clock, 9, 5) === 0 && p.moving) this.spark('star', x, y - 10, 0.4);
     if (mine && isStanding(p) && p.state !== 'pinned') {
       const [nx, ny] = [-p.dy, p.dx];
-      const at = (f: number, s: number) => [p.x + p.dx * f + nx * s, (p.y + p.dy * f + ny * s) * SQUASH] as const;
+      const at = (f: number, s: number) => {
+        const [fx, fy] = [p.x + p.dx * f + nx * s, p.y + p.dy * f + ny * s];
+        return [px(fx, fy), py(fx, fy)] as const;
+      };
       this.floor.poly([...at(62, 0), ...at(44, 11), ...at(44, -11)]).fill(color).stroke({ color: INK, width: 3 });
     }
     const dial = (k: number, fill: number) => {
-      const y = p.y * SQUASH - 130;
-      this.air.circle(p.x, y, 25).fill({ color: CREAM, alpha: 0.95 }).stroke({ color: INK, width: 4 });
-      this.air.moveTo(p.x, y).arc(p.x, y, 20, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(k, 0.001, 1)).lineTo(p.x, y).fill(fill);
+      const top = y - 130;
+      this.air.circle(x, top, 25).fill({ color: CREAM, alpha: 0.95 }).stroke({ color: INK, width: 4 });
+      this.air.moveTo(x, top).arc(x, top, 20, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(k, 0.001, 1)).lineTo(x, top).fill(fill);
     };
     if (p.state === 'down') {
       const k = p.revive / PLAYER.revive.ticks;
@@ -672,10 +642,9 @@ export class Renderer {
     }
     if (p.state === 'pinned') {
       dial(p.struggle / struggleNeeded(view.players.filter(isStanding).length), 0x4f8a45);
-      const y = p.y * SQUASH;
       for (const [x0, y0, x1, y1] of [[-42, -52, 42, 6], [42, -52, -42, 6], [-46, -22, 46, -26]] as const) {
-        this.air.moveTo(p.x + x0, y + y0).lineTo(p.x + x1, y + y1).stroke({ color: INK, width: 8, cap: 'round' });
-        this.air.moveTo(p.x + x0, y + y0).lineTo(p.x + x1, y + y1).stroke({ color: CREAM, width: 3.5, cap: 'round' });
+        this.air.moveTo(x + x0, y + y0).lineTo(x + x1, y + y1).stroke({ color: INK, width: 8, cap: 'round' });
+        this.air.moveTo(x + x0, y + y0).lineTo(x + x1, y + y1).stroke({ color: CREAM, width: 3.5, cap: 'round' });
       }
     }
     if (online || !mine) {
@@ -685,8 +654,66 @@ export class Renderer {
         this.sparks.addChild(a.label);
       }
       a.label.text = p.name;
-      a.label.position.set(p.x, p.y * SQUASH - 160);
+      a.label.position.set(x, y - 160);
     }
+  }
+
+  /** Speed ghosts, a heavy winding up, the glint that says answer now, and how hot the band is. */
+  private drawFlair(p: Player, a: Actor, color: number): void {
+    const [x, y] = [px(p.x, p.y), py(p.x, p.y)];
+    const fast = p.state === 'sprint' || (p.state === 'cast' && p.hook) || p.art === 'dash' || p.art === 'reply' || (p.state === 'special' && p.hero === 'zip');
+    if (fast && !settings.calm && this.clock - this.lastGhost > 4 && this.ghosts.length < 24) {
+      this.lastGhost = this.clock;
+      const sprite = new Sprite(a.sprite.texture);
+      sprite.anchor.copyFrom(a.sprite.anchor);
+      sprite.scale.set(a.sprite.scale.x, a.sprite.scale.y);
+      sprite.position.copyFrom(a.sprite.position);
+      sprite.zIndex = a.sprite.zIndex - 1;
+      sprite.tint = color;
+      this.things.addChild(sprite);
+      this.ghosts.push({ sprite, t: 0 });
+    }
+    if (p.charge > 0 && p.state === 'heavy' && p.t < swingOf(p).windup) {
+      const k = p.charge / PLAYER.charge.ticks;
+      this.ring(p.x, p.y, 34 + (1 - k) * 60).stroke({ color: k >= 1 ? 0xffffff : 0xf2c230, width: 4 + k * 5, alpha: 0.5 + k * 0.5 });
+      a.sprite.x += Math.sin(this.clock * 2.4) * 2.5 * k;
+    }
+    if (p.counter > 0) {
+      const k = p.counter / PLAYER.window.counter;
+      this.ring(p.x, p.y, 38 + k * 26).stroke({ color: PINK, width: 6, alpha: 0.9 });
+    }
+    const rank = rankOf(p.verve);
+    if (rank > 1) {
+      // Notes of thread circling the feet, one for each rank.
+      for (let i = 0; i < rank; i++) {
+        const q = this.clock * 0.07 + (i / rank) * TAU;
+        this.floor.circle(x + Math.cos(q) * 46, y + Math.sin(q) * 46 * SQUASH, 5).fill(rank > 3 ? PINK : 0xf2c230).stroke({ color: INK, width: 3 });
+      }
+    }
+  }
+
+  private drawCasts(view: View, dt: number): void {
+    this.lines = this.lines.filter((l) => {
+      l.t += dt * 60;
+      const p = view.players.find((o) => o.id === l.who);
+      const life = l.caught ? 22 : 14;
+      if (!p || l.t > life) return false;
+      const k = Math.min(1, l.t / 4);
+      const [x0, y0] = [px(p.x, p.y), py(p.x, p.y) - 56];
+      const [x1, y1] = [lerp(x0, px(l.x, l.y), k), lerp(y0, py(l.x, l.y) - 40, k)];
+      const sag = l.caught ? Math.sin(this.clock * 1.9) * 5 : l.t * 3;
+      const alpha = clamp((life - l.t) / 6, 0, 1);
+      for (const [width, c] of [[9, INK], [4.5, slotColor(p.slot)]] as const) this.air.moveTo(x0, y0).quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + sag, x1, y1).stroke({ color: c, width, alpha, cap: 'round' });
+      this.air.circle(x1, y1, 8).fill({ color: CREAM, alpha }).stroke({ color: INK, width: 4, alpha });
+      return true;
+    });
+    this.ghosts = this.ghosts.filter((g) => {
+      g.t += dt * 60;
+      g.sprite.alpha = 0.45 * (1 - g.t / 14);
+      if (g.t < 14) return true;
+      g.sprite.destroy();
+      return false;
+    });
   }
 
   private drawThreads(view: View): void {
@@ -699,13 +726,13 @@ export class Renderer {
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         const tight = taut.has(`${a.id}-${b.id}`);
         if (d > PLAYER.thread.range && !tight) continue;
-        const [ay, by] = [a.y * SQUASH - 48, b.y * SQUASH - 48];
+        const [ax, ay, bx, by] = [px(a.x, a.y), py(a.x, a.y) - 48, px(b.x, b.y), py(b.x, b.y) - 48];
         // Slack thread droops; pull it and it sings.
         const sag = tight ? Math.sin(this.clock * 1.9) * 5 : 46 * (1 - d / PLAYER.thread.range) + 8;
-        const mid = [(a.x + b.x) / 2, (ay + by) / 2 + sag * (tight ? 1 : 2)] as const;
+        const mid = [(ax + bx) / 2, (ay + by) / 2 + sag * (tight ? 1 : 2)] as const;
         const ready = a.state === 'thread' || b.state === 'thread';
-        this.air.moveTo(a.x, ay).quadraticCurveTo(mid[0], mid[1], b.x, by).stroke({ color: INK, width: tight ? 10 : 4.5, alpha: tight ? 1 : 0.5 });
-        this.air.moveTo(a.x, ay).quadraticCurveTo(mid[0], mid[1], b.x, by).stroke({ color: tight ? 0xffffff : ready ? PINK : CREAM, width: tight ? 5 : 2, alpha: tight ? 1 : 0.8 });
+        this.air.moveTo(ax, ay).quadraticCurveTo(mid[0], mid[1], bx, by).stroke({ color: INK, width: tight ? 10 : 4.5, alpha: tight ? 1 : 0.5 });
+        this.air.moveTo(ax, ay).quadraticCurveTo(mid[0], mid[1], bx, by).stroke({ color: tight ? 0xffffff : ready ? PINK : CREAM, width: tight ? 5 : 2, alpha: tight ? 1 : 0.8 });
       }
     }
   }
@@ -717,30 +744,36 @@ export class Renderer {
     const n = Math.round(a.r / 17);
     const at = (i: number, up: number): [number, number] => {
       const q = (i / n) * TAU;
-      return [a.x + Math.cos(q) * (a.r + 14), (a.y + Math.sin(q) * (a.r + 14)) * SQUASH - up];
+      const [x, y] = [a.x + Math.cos(q) * (a.r + 14), a.y + Math.sin(q) * (a.r + 14)];
+      return [px(x, y), py(x, y) - up];
     };
+    const middle = py(a.x, a.y);
+    // The far half stands behind everybody, the near half in front.
+    const on = (y: number) => (y < middle ? this.floor : this.front);
     for (const [up, color] of [[24, CREAM], [44, 0xd8432f]] as const) {
       for (const [width, c] of [[7, INK], [3, color]] as const) {
         for (let i = 0; i < n; i++) {
           const [x0, y0] = at(i, up);
           const [x1, y1] = at(i + 1, up);
           const w = Math.sin(this.clock * 0.09 + i * 1.7) * 6 + 5;
-          this.air.moveTo(x0, y0).quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + w, x1, y1).stroke({ color: c, width });
+          on(y0 + up).moveTo(x0, y0).quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + w, x1, y1).stroke({ color: c, width });
         }
       }
     }
     for (let i = 0; i < n; i++) {
       const [x, y] = at(i, 0);
-      this.air.moveTo(x, y).lineTo(x, y - 58).stroke({ color: INK, width: 9, cap: 'round' });
-      this.air.moveTo(x, y).lineTo(x, y - 58).stroke({ color: 0xdfe6e4, width: 4, cap: 'round' });
-      this.air.circle(x, y - 62, 9).fill(i % 2 ? 0xf2c230 : TEAL).stroke({ color: INK, width: 4 });
+      const g = on(y);
+      g.moveTo(x, y).lineTo(x, y - 58).stroke({ color: INK, width: 9, cap: 'round' });
+      g.moveTo(x, y).lineTo(x, y - 58).stroke({ color: 0xdfe6e4, width: 4, cap: 'round' });
+      g.circle(x, y - 62, 9).fill(i % 2 ? 0xf2c230 : TEAL).stroke({ color: INK, width: 4 });
     }
   }
 
   private drawHazard(h: Hazard): void {
+    const [x, y, x2, y2] = [px(h.x, h.y), py(h.x, h.y), px(h.x2, h.y2), py(h.x2, h.y2)];
     const line = h.x !== h.x2 || h.y !== h.y2;
     const band = (w: number, color: number, alpha: number) =>
-      this.floor.moveTo(h.x, h.y * SQUASH).lineTo(h.x2, h.y2 * SQUASH).stroke({ color, width: w, alpha, cap: 'round' });
+      this.floor.moveTo(x, y).lineTo(x2, y2).stroke({ color, width: w, alpha, cap: 'round' });
     if (h.delay > 0) {
       const k = 1 - h.delay / Math.max(1, h.warn);
       if (line) {
@@ -750,27 +783,18 @@ export class Renderer {
         for (let d = 0; d < l; d += 70) {
           const [a, b] = [d / l, Math.min(1, (d + 38) / l)];
           if (d / l > k * 1.15) break;
-          this.floor.moveTo(lerp(h.x, h.x2, a), lerp(h.y, h.y2, a) * SQUASH).lineTo(lerp(h.x, h.x2, b), lerp(h.y, h.y2, b) * SQUASH).stroke({ color: CREAM, width: 9, cap: 'round' });
+          this.floor.moveTo(lerp(x, x2, a), lerp(y, y2, a)).lineTo(lerp(x, x2, b), lerp(y, y2, b)).stroke({ color: CREAM, width: 9, cap: 'round' });
         }
         return;
       }
       this.ring(h.x, h.y, h.r).fill({ color: h.kind === 'puddle' ? 0x4f8fa8 : RED, alpha: 0.12 + k * 0.2 }).stroke({ color: INK, width: 5, alpha: 0.4 + k * 0.4 });
       this.ring(h.x, h.y, h.r * k).stroke({ color: CREAM, width: 5, alpha: 0.9 });
-      if (h.trap === 'press' || h.trap === 'icicle') {
-        // Hangs there, trembling, and comes down all at once at the end.
-        const up = 420 * (1 - clamp((k - 0.8) / 0.2, 0, 1) ** 2);
-        const a = this.prop(`trap${h.id}`, h.trap === 'press' ? 'stamp' : 'icicle', 0, h.x + (k > 0.4 ? Math.sin(this.clock * 1.4) * 3 : 0), h.y + (h.trap === 'press' ? h.r * 0.5 : 0), 0);
-        if (h.trap === 'press') a.sprite.scale.set(a.sprite.scale.x * (h.r / 100));
-        a.sprite.position.y -= up;
-        a.sprite.alpha = clamp(k * 3, 0, 1);
-      }
+      // Hangs there, trembling, and comes down all at once at the end.
+      if (h.trap === 'press' || h.trap === 'icicle') this.drawDrop(h, 420 * (1 - clamp((k - 0.8) / 0.2, 0, 1) ** 2), clamp(k * 3, 0, 1), k > 0.4 ? Math.sin(this.clock * 1.4) * 3 : 0);
       return;
     }
     const fade = clamp(h.life / 30, 0, 1);
-    if (h.trap === 'press' || h.trap === 'icicle') {
-      const a = this.prop(`trap${h.id}`, h.trap === 'press' ? 'stamp' : 'icicle', 0, h.x, h.y + (h.trap === 'press' ? h.r * 0.5 : 0), 0);
-      if (h.trap === 'press') a.sprite.scale.set(a.sprite.scale.x * (h.r / 100));
-    }
+    if (h.trap === 'press' || h.trap === 'icicle') this.drawDrop(h, 0, 1, 0);
     switch (h.kind) {
       case 'seam':
         band(h.r * 2, INK, 0.9);
@@ -793,7 +817,7 @@ export class Renderer {
         break;
       case 'mend':
         this.ring(h.x, h.y, h.r).fill({ color: 0x7fc48a, alpha: 0.4 * fade }).stroke({ color: CREAM, width: 7, alpha: fade });
-        for (let i = -1; i < 2; i++) this.floor.moveTo(h.x + i * 60 - 16, h.y * SQUASH).lineTo(h.x + i * 60 + 16, h.y * SQUASH).moveTo(h.x + i * 60, h.y * SQUASH - 13).lineTo(h.x + i * 60, h.y * SQUASH + 13).stroke({ color: CREAM, width: 7, alpha: fade });
+        for (let i = -1; i < 2; i++) this.floor.moveTo(x + i * 60 - 16, y).lineTo(x + i * 60 + 16, y).moveTo(x + i * 60, y - 13).lineTo(x + i * 60, y + 13).stroke({ color: CREAM, width: 7, alpha: fade });
         break;
       default: {
         this.ring(h.x, h.y, h.r).fill({ color: 0x3a1a14, alpha: 0.55 * fade }).stroke({ color: 0xe8602c, width: 5, alpha: 0.7 * fade });
@@ -806,6 +830,17 @@ export class Renderer {
         }
       }
     }
+  }
+
+  /** Something heavy on its way down, `up` from the floor. */
+  private drawDrop(h: Hazard, up: number, alpha: number, tremble: number): void {
+    const press = h.trap === 'press';
+    const near = press ? h.r * 0.35 : 0;
+    const { sprite } = this.prop(`trap${h.id}`, press ? 'stamp' : 'icicle', 0, h.x + near, h.y + near, 0);
+    if (press) sprite.scale.set(sprite.scale.x * (h.r / 100), sprite.scale.y);
+    sprite.position.x += tremble;
+    sprite.position.y -= up;
+    sprite.alpha = alpha;
   }
 
   private drawRite(r: Rite, view: View): void {
@@ -821,7 +856,10 @@ export class Renderer {
         // Arrows pointing in: come here.
         const q = (i / 4) * TAU + 0.78;
         const d = r.r + 46 - ((this.clock * 0.8) % 22);
-        const at = (f: number, s: number) => [c.x + Math.cos(q) * f - Math.sin(q) * s, (c.y + Math.sin(q) * f + Math.cos(q) * s) * SQUASH] as const;
+        const at = (f: number, s: number) => {
+          const [fx, fy] = [c.x + Math.cos(q) * f - Math.sin(q) * s, c.y + Math.sin(q) * f + Math.cos(q) * s];
+          return [px(fx, fy), py(fx, fy)] as const;
+        };
         this.floor.poly([...at(d - 26, 0), ...at(d, 22), ...at(d, -22)]).fill(CREAM).stroke({ color: INK, width: 4 });
       }
       return;
@@ -831,10 +869,10 @@ export class Renderer {
         const on = r.who.includes(i);
         this.ring(c.x, c.y, r.r * beat).fill({ color: on ? 0x4f9a4a : 0xf2c230, alpha: 0.55 }).stroke({ color: INK, width: 9 });
         this.ring(c.x, c.y, r.r * 0.7).stroke({ color: CREAM, width: 5 });
-        const y = c.y * SQUASH - 120;
-        this.air.circle(c.x, y, 27).fill(CREAM).stroke({ color: INK, width: 5 });
-        this.air.moveTo(c.x, y).arc(c.x, y, 21, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)).lineTo(c.x, y).fill(k > 0.7 ? RED : 0xf2a52c);
-        this.air.poly([c.x - 13, y + 34, c.x + 13, y + 34, c.x, y + 52]).fill(CREAM).stroke({ color: INK, width: 4 });
+        const [x, y] = [px(c.x, c.y), py(c.x, c.y) - 120];
+        this.air.circle(x, y, 27).fill(CREAM).stroke({ color: INK, width: 5 });
+        this.air.moveTo(x, y).arc(x, y, 21, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)).lineTo(x, y).fill(k > 0.7 ? RED : 0xf2a52c);
+        this.air.poly([x - 13, y + 34, x + 13, y + 34, x, y + 52]).fill(CREAM).stroke({ color: INK, width: 4 });
       });
       return;
     }
@@ -842,14 +880,14 @@ export class Renderer {
     const b = view.players.find((p) => p.id === r.who[1]) ?? r.pts[0];
     if (!a || !b) return;
     const d = Math.hypot(a.x - b.x, a.y - b.y) / r.r;
-    const [ay, by] = [a.y * SQUASH - 44, b.y * SQUASH - (r.who.length > 1 ? 44 : 4)];
+    const [ax, ay, bx, by] = [px(a.x, a.y), py(a.x, a.y) - 44, px(b.x, b.y), py(b.x, b.y) - (r.who.length > 1 ? 44 : 4)];
     const sag = 60 * (1 - d) + Math.sin(this.clock * 1.4) * 4;
     for (const [width, color] of [[17, INK], [10, d > 0.75 ? 0xffffff : 0xd8432f]] as const) {
-      this.air.moveTo(a.x, ay).quadraticCurveTo((a.x + b.x) / 2, (ay + by) / 2 + sag, b.x, by).stroke({ color, width: width * (1.25 - d * 0.5), cap: 'round' });
+      this.air.moveTo(ax, ay).quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + sag, bx, by).stroke({ color, width: width * (1.25 - d * 0.5), cap: 'round' });
     }
-    if (r.pts[0]) this.floor.circle(r.pts[0].x, r.pts[0].y * SQUASH, 16).fill(0xd8432f).stroke({ color: INK, width: 5 });
-    this.air.circle((a.x + b.x) / 2, (ay + by) / 2 + sag - 36, 22).fill(CREAM).stroke({ color: INK, width: 4 });
-    this.air.moveTo((a.x + b.x) / 2, (ay + by) / 2 + sag - 36).arc((a.x + b.x) / 2, (ay + by) / 2 + sag - 36, 17, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)).lineTo((a.x + b.x) / 2, (ay + by) / 2 + sag - 36).fill(RED);
+    if (r.pts[0]) this.ring(r.pts[0].x, r.pts[0].y, 16).fill(0xd8432f).stroke({ color: INK, width: 5 });
+    this.air.circle((ax + bx) / 2, (ay + by) / 2 + sag - 36, 22).fill(CREAM).stroke({ color: INK, width: 4 });
+    this.air.moveTo((ax + bx) / 2, (ay + by) / 2 + sag - 36).arc((ax + bx) / 2, (ay + by) / 2 + sag - 36, 17, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)).lineTo((ax + bx) / 2, (ay + by) / 2 + sag - 36).fill(RED);
   }
 
   private drawSmears(dt: number): void {
@@ -861,15 +899,19 @@ export class Renderer {
       const outer: number[] = [];
       const inner: number[] = [];
       // Drawn wider than the true arc: a thin crescent reads as speed, a stubby one as a wedge.
-      const half = s.half + 0.35;
+      const half = Math.min(s.half + 0.35, Math.PI * 0.98);
       const from = s.a - half + half * 2 * Math.max(0, k * 1.5 - 0.5);
       const to = s.a - half + half * 2 * Math.min(1, k * 2 + 0.6);
       for (let i = 0; i <= 14; i++) {
         const u = i / 14;
         const q = lerp(from, to, u);
         const thick = Math.sin(u * Math.PI) * s.range * 0.24 * (1 - k * 0.7);
-        outer.push(s.x + Math.cos(q) * s.range * 1.06, (s.y + Math.sin(q) * s.range * 1.06) * SQUASH - 34);
-        inner.unshift(s.x + Math.cos(q) * (s.range - thick), (s.y + Math.sin(q) * (s.range - thick)) * SQUASH - 34);
+        const at = (d: number): [number, number] => {
+          const [x, y] = [s.x + Math.cos(q) * d, s.y + Math.sin(q) * d];
+          return [px(x, y), py(x, y) - 34];
+        };
+        outer.push(...at(s.range * 1.06));
+        inner.unshift(...at(s.range - thick));
       }
       this.air.poly([...outer, ...inner]).fill({ color: 0xfffaf0, alpha: 0.95 }).stroke({ color: s.big ? s.color : INK, width: s.big ? 7 : 4, join: 'round' });
       return true;
@@ -878,121 +920,186 @@ export class Renderer {
 
   private drawWind(view: View): void {
     const f = Math.hypot(view.wind.x, view.wind.y);
+    const a = arenaOf(view);
     if (f < 5) return;
-    // Out on the ledge there is no ring to blow across, so it blows across whatever you can see.
-    const { width, height } = this.app.screen;
-    const a = arenaOf(view) ?? { x: this.cam.x, y: this.cam.y / SQUASH, r: (Math.max(width, height) / this.cam.zoom) * 0.6 };
+    // Outdoors there is no ring to fill, so blow across whatever is on screen.
+    if (!a) {
+      const { width, height } = this.app.screen;
+      const [w, h] = [width / this.cam.zoom, height / this.cam.zoom];
+      const [ux, uy] = [px(view.wind.x, view.wind.y) / f, py(view.wind.x, view.wind.y) / f];
+      const n = Math.round(clamp(f / 5, 4, 20));
+      for (let i = 0; i < n; i++) {
+        const wrap = (v: number, q: number) => ((v % q) + q) % q;
+        const x = this.cam.x - w / 2 + wrap(i * 331 + this.clock * ux * f * 0.09 - this.cam.x, w);
+        const y = this.cam.y - h / 2 + wrap(i * 197 + this.clock * uy * f * 0.07 - this.cam.y, h);
+        this.air.moveTo(x, y).lineTo(x + ux * f * 0.7, y + uy * f * 0.7).stroke({ color: CREAM, width: 5, alpha: clamp(f / 220, 0.15, 0.5), cap: 'round' });
+      }
+      return;
+    }
     const [ux, uy] = [view.wind.x / f, view.wind.y / f];
     for (let i = 0; i < 22; i++) {
       const along = (((this.clock * 11 + i * 211) % (a.r * 2.2)) - a.r * 1.1);
       const side = (((i * 137) % 100) / 100 - 0.5) * a.r * 1.8;
-      const [x, y] = [a.x + ux * along - uy * side, (a.y + uy * along + ux * side) * SQUASH - 60];
-      this.air.moveTo(x, y).lineTo(x + ux * 90, y + uy * 90 * SQUASH).stroke({ color: CREAM, width: 5, alpha: 0.55, cap: 'round' });
+      const [fx, fy] = [a.x + ux * along - uy * side, a.y + uy * along + ux * side];
+      const [x, y] = [px(fx, fy), py(fx, fy) - 60];
+      this.air.moveTo(x, y).lineTo(x + px(ux, uy) * 90, y + py(ux, uy) * 90).stroke({ color: CREAM, width: 5, alpha: 0.55, cap: 'round' });
     }
   }
 
   /** Somewhere new: forget the old place entirely. */
   private arrive(view: View): void {
-    if (view.zone === this.zone) return;
     const z = zoneOf(view);
-    this.hangDiscs(z);
-    this.clearActors();
-    this.ground.clear();
-    dropCels('boss:', 'mob:', 'prop:');
-    this.zone = view.zone;
-    this.cam.ready = false;
-    this.hole = 0;
-    this.table.tint = voidColor(z);
+    if (view.zone !== this.zone) {
+      this.loose = [];
+      this.clearActors();
+      this.ground.clear();
+      dropCels('deep:', 'boss:', 'mob:', 'prop:');
+      this.fixtures.hang(z);
+      this.zone = view.zone;
+      this.open = -1;
+      this.dark = 0;
+      this.cam.ready = false;
+      this.hole = 0;
+    }
+    if (view.open !== this.open) this.dress(z, this.open = view.open);
   }
   private paintGround(view: View): void {
     const { width, height } = this.app.screen;
-    const [w, h] = [width / this.cam.zoom / 2 + 30, height / this.cam.zoom / 2 + 30];
-    this.ground.update(zoneOf(view), view.open, { l: this.cam.x - w, r: this.cam.x + w, t: this.cam.y - h, b: this.cam.y + h });
+    const { x, y, zoom } = this.cam;
+    const [w, h] = [width / zoom / 2 + 30, height / zoom / 2 + 30];
+    this.ground.update(zoneOf(view), view.open, { l: x - w, r: x + w, t: y - h, b: y + h });
   }
 
-  private hangDiscs(z: Zone): void {
-    for (const old of this.discs.removeChildren()) old.destroy({ children: true });
-    for (const s of this.rafts.children) s.visible = false;
-    dropCels('disc:');
-    for (const d of z.discs ?? []) {
-      if (d.r0) {
-        // Far too big for one picture. Stars let into the floor go round instead, all the way along it.
-        const spin = new Container();
-        const c = cel('disc:inlay', { l: -40, t: -40, r: 40, b: 40 }, 1.4, (g) => drawProp(g, 'inlay', 0));
-        for (const [rad, size] of [[d.r - 40, 0.55], [(d.r + d.r0) / 2, 1.1], [d.r0 + 40, 0.55]] as const) {
-          const n = Math.round((rad * TAU) / 330);
-          for (let i = 0; i < n; i++) {
-            const s = new Sprite(c.texture);
-            s.anchor.set(0.5);
-            s.scale.set(c.scale * size);
-            s.position.set(Math.cos((i / n) * TAU) * rad, Math.sin((i / n) * TAU) * rad);
-            s.alpha = 0.85;
-            spin.addChild(s);
-          }
-        }
-        const box = new Container();
-        box.addChild(spin);
-        box.position.set(d.x, d.y * SQUASH);
-        box.scale.y = SQUASH;
-        this.discs.addChild(box);
-        continue;
-      }
-      const box = new Container();
-      const c = cel(`disc:${d.r}`, { l: -d.r, t: -d.r, r: d.r, b: d.r }, Math.min(1, 700 / d.r), (g) => drawDisc(g, d.r));
-      const s = new Sprite(c.texture);
-      s.anchor.set(0.5);
-      s.scale.set(c.scale);
-      box.addChild(s);
-      box.position.set(d.x, d.y * SQUASH);
-      box.scale.y = SQUASH;
-      this.discs.addChild(box);
+  /** Set out what stays put for as long as we are in a place: the dark below, beams, and shapes up close. */
+  private dress(z: Zone, open: number): void {
+    const look = lookOf(z);
+    // A proper floor down there is worth more paint than a haze.
+    const far = look.under ? 0.6 : 0.25;
+    this.deep.forEach(({ sheet }, i) => {
+      sheet.texture = cel(`deep:${z.id}:${i}`, { l: 0, t: 0, r: DEEP, b: DEEP }, i ? 1 : far, (c) => drawDeep(c, z, i > 0)).texture;
+      sheet.tileScale.set(DEEP / sheet.texture.width);
+    });
+    for (const c of [...this.beams.removeChildren(), ...this.near.removeChildren()]) c.destroy();
+    const { glow } = look.mood;
+    for (const f of floorsOf(z, open)) {
+      const [l, t, right, b] = boundsOf(f);
+      // Nothing shines on a path, or down the hole in the middle of a ring.
+      if (f.kind === 'lane' || f.kind === 'ring') continue;
+      const [x, y, r] = [(l + right) / 2, (t + b) / 2, Math.min(right - l, b - t) / 2];
+      if (r < 180) continue;
+      const size = 520 + r * 0.7;
+      this.beams.addChild(new Sprite({ texture: this.lights.beam, anchor: { x: 0.5, y: 0.96 }, position: { x: px(x, y) - r * 0.35, y: py(x, y) + r * 0.2 }, width: size * 0.8, height: size, skew: { x: 0.42, y: 0 }, tint: glow, blendMode: 'add' }));
+      // Out past the near edge, and only where there is nothing to hide.
+      const kind = look.afloat ? undefined : z.props[this.near.children.length % Math.max(1, z.props.length)]?.kind;
+      const [nx, ny] = [x + r * 0.9 + 330, y + r * 0.9 + 330];
+      const clear = [0, 90, 180, 270, 360, 450].every((d) => z.floor.every((o) => outside(o, nx - d, ny - d) > 130));
+      if (!kind || !clear || z.isles) continue;
+      const c = cel(`near:${kind}`, { l: -110, t: -210, r: 130, b: 60 }, 0.45, (g) => drawProp(g, kind, 0));
+      this.near.addChild(new Sprite({ texture: c.texture, anchor: c.anchor, scale: c.scale * 2, tint: 0x150c16, label: `${px(nx, ny)},${py(nx, ny)}` }));
     }
   }
 
-  /** Hang a storybook plate. `drift` 0..1 pans it slowly. */
-  private hang(key: string, card: Card, drift: number): void {
-    if (key !== this.card) {
-      // Each plate is four big paintings: keep one plate at a time.
-      this.plate.texture = Texture.EMPTY;
-      dropCels('card:');
-      this.card = key;
-    }
-    const i = settings.calm ? 0 : loop(this.clock, 9, 4);
+  /** Everything that depends on where the camera is and how the room is lit. */
+  private light(view: View, dt: number): void {
     const { width, height } = this.app.screen;
-    this.plate.visible = true;
-    const made = cel(`${key}:${i}`, { l: 0, t: 0, r: CARD.w, b: CARD.h }, 1, (c) => drawCard(c, card, i));
-    this.plate.texture = made.texture;
-    this.plate.scale.set(made.scale * Math.max(width / CARD.w, height / CARD.h) * (1.03 + drift * 0.08));
-    this.plate.position.set(width / 2 + (drift - 0.5) * width * 0.02, height / 2);
-  }
-  private unhang(): void {
-    this.plate.visible = false;
-    if (!this.card) return;
-    this.plate.texture = Texture.EMPTY;
-    dropCels('card:');
-    this.card = '';
-    this.hole = 0;
+    const { x, y, zoom } = this.cam;
+    const z = zoneOf(view);
+    const { ambient, glow, motes } = lookOf(z).mood;
+    const has = (f: string) => view.flags.includes(f);
+    for (const { slide, sheet } of this.deep) {
+      sheet.setSize(width, height);
+      sheet.tilePosition.set(width / 2 - x * slide * zoom, height / 2 - y * slide * zoom);
+    }
+    for (const s of this.near.children) {
+      const [nx, ny] = s.label.split(',').map(Number) as [number, number];
+      const slide = 1.22;
+      s.position.set(width / 2 + (nx - x) * slide * zoom, height / 2 + (ny - y) * slide * zoom);
+      s.scale.set((2 / 0.45) * zoom);
+      const over = this.hides.some(([hx, hy]) => Math.abs((hx - x) * zoom + width / 2 - s.x) < 330 * zoom && (hy - y) * zoom + height / 2 > s.y - 640 * zoom);
+      s.alpha = lerp(s.alpha, over ? 0.12 : 0.8, 1 - Math.exp(-dt * 6));
+    }
+    // The boss has lit his own arena.
+    this.dark = lerp(this.dark, view.fight === 'active' ? 0 : (z.dark ?? 0), 1 - Math.exp(-dt * 2.5));
+    const { dark } = this;
+    this.beams.children.forEach((b, i) => {
+      b.visible = dark < 0.9 && Math.abs(b.x - x) < width / zoom / 2 + 900 && Math.abs(b.y - y) < height / zoom / 2 + 1500;
+      b.alpha = (settings.calm ? 0.13 : 0.13 + Math.sin(this.clock / 90 + i * 2) * 0.03) * (1 - dark);
+    });
+
+    this.lights.begin(width, height);
+    const put = (fx: number, fy: number, r: number, color: number, power: number, up = 0) => {
+      const at = this.toScreen(fx, fy);
+      const q = r * zoom;
+      if (at.x > -q && at.x < width + q && at.y > -q && at.y < height + q) this.lights.add(at.x, at.y - up * zoom, q, q * 0.72, color, power);
+    };
+    const flicker = settings.calm ? 1 : 0.94 + Math.sin(this.clock * 0.21) * 0.03 + Math.sin(this.clock * 0.37) * 0.03;
+    const hush = 1 - this.drama * 0.6;
+    for (const l of z.lamps) if (has(`lamp:${l.id}`)) put(l.x, l.y, 520, glow, 0.8 * flicker * hush, 60);
+    for (const o of z.props) if (o.kind === 'candle') put(o.x, o.y, 420, 0xffb45a, 0.8 * flicker * hush, 80);
+    for (const e of z.exits) if (!e.needs || e.needs.every(has)) put(e.x, e.y, 260, glow, 0.5 * hush, 50);
+    for (const s of z.switches) if (s.kind === 'wick') has(s.sets) ? put(s.x, s.y, 900, 0xffc070, 0.95 * flicker, 90) : put(s.x, s.y, 170, 0xffc070, 0.6 * dark, 90);
+    for (const p of view.players) if (p.state !== 'dead') put(p.x, p.y, 330 + dark * 260, 0xffe6c4, 0.36 + dark * 0.6, 40);
+    if (dark > 0.05) {
+      // Enough to find your way to: lamps nobody has lit, chests, and anyone about to hit you.
+      for (const l of z.lamps) put(l.x, l.y, has(`lamp:${l.id}`) ? 860 : 220, glow, 0.8 * dark, 90);
+      for (const c of z.chests) if (!has(`chest:${c.id}`)) put(c.x, c.y, 170, 0xffe0a0, 0.6 * dark, 20);
+      for (const e of view.enemies) if (e.hp > 0 && !isBoss(e)) put(e.x, e.y, 240, 0xd8e0ff, (e.state === 'windup' || e.state === 'active' ? 0.75 : 0.22) * dark, 40);
+    }
+    for (const h of view.hazards) if (h.delay <= 0 && (h.kind === 'fire' || h.kind === 'ember')) put(h.x, h.y, h.r * 3.4, 0xff8a3a, 0.75 * flicker, 20);
+    for (const b of view.projectiles) put(b.x, b.y, 150, b.pink ? PINK : 0xffe2b0, 0.55, 44);
+    for (const f of this.fx) {
+      if (f.kind !== 'pow' && f.kind !== 'spark') continue;
+      this.lights.add(width / 2 + (f.x - x) * zoom, height / 2 + (f.y - y) * zoom, 260 * f.scale * zoom, 200 * f.scale * zoom, f.kind === 'pow' ? 0xffdc8a : PINK, 0.8 * (1 - f.t / (FX_FRAMES[f.kind] * f.hold)));
+    }
+    for (const e of view.enemies) {
+      if (!isBoss(e) || e.hp <= 0) continue;
+      // Always a footlight; a proper follow spot while it makes its entrance.
+      put(e.x, e.y, 720, 0xffecd0, 0.4 + this.drama * 0.6, 90);
+    }
+    this.lights.render(this.app.renderer, blend(blend(ambient, 0x4a3a58, this.drama * 0.7), 0x15182b, dark));
+
+    for (const m of this.motes) {
+      m.sprite.visible = !settings.calm && !lookOf(z).air;
+      m.x += ((motes.vx + Math.sin(this.clock / 60 + m.far * 40) * 9) * m.far * dt) / width;
+      m.y += (motes.vy * m.far * dt) / height;
+      // Closer specks slide past faster. They wrap, so there are always enough.
+      const wrap = (v: number, size: number) => ((v % size) + size) % size;
+      m.sprite.position.set(wrap(m.x * width - x * zoom * m.far, width + 40) - 20, wrap(m.y * height - y * zoom * m.far, height + 40) - 20);
+      m.sprite.width = m.sprite.height = motes.size * 3.4 * m.far;
+      m.sprite.tint = motes.color;
+      m.sprite.alpha = 0.3 + 0.35 * Math.sin(this.clock / 40 + m.far * 90) ** 2;
+    }
+
+    this.bars.clear();
+    const bar = height * 0.085 * this.drama;
+    if (bar > 0.5) this.bars.rect(0, 0, width, bar).rect(0, height - bar, width, bar).fill(0x0d080b);
   }
 
   /** The picture behind the menu. */
   drawTitle(dt: number): void {
     this.clock += dt * 60;
-    this.world.visible = false;
+    this.set.visible = false;
     this.iris.clear();
-    this.hang('card:title', { art: 'house', lines: [] }, settings.calm ? 0 : 0.5 + Math.sin(this.clock / 700) * 0.5);
-    this.film.uniforms.uFade = this.film.uniforms.uDull = this.film.uniforms.uDark = 0;
-    this.film.uniforms.uLight.fill(1);
+    const { width, height } = this.app.screen;
+    this.stage.closes = false;
+    // There and back, for as long as nobody presses anything.
+    this.stage.show('menu', MENU, (0.5 - Math.cos(this.clock / 1400) * 0.5) * cardTicks(MENU), this.clock, width, height, false);
+    this.film.uniforms.uFade = this.film.uniforms.uDull = 0;
     this.project(dt);
   }
 
   private drawScene(view: View): void {
     const s = view.scene;
-    if (!s) return this.unhang();
+    if (!s) {
+      if (this.stage.visible) this.hole = 0;
+      return this.stage.hide();
+    }
     const at = sceneAt(s.id, s.t);
-    const k = clamp(at.t / at.ticks, 0, 1);
-    this.hang(`card:${s.id}:${at.index}`, at.card, settings.calm ? 0 : at.index % 2 ? 1 - k : k);
-    // The iris closes on the last beat of each card and opens on the next.
-    this.hole = Math.min(1, at.t / 30, Math.max(0, (at.ticks - at.t) / 26));
+    const { width, height } = this.app.screen;
+    const next = SCENES[s.id]!.cards[at.index + 1];
+    this.stage.closes = next?.open !== 'cut';
+    this.stage.show(`${s.id}:${at.index}`, at.card, at.t, at.t, width, height, true);
+    this.hole = this.stage.hole;
   }
 
   private drawIris(view: View, mine: number[], dt: number): void {
@@ -1011,13 +1118,15 @@ export class Renderer {
     this.clock += dt * 60;
     this.seen.clear();
     this.floor.clear();
+    this.front.clear();
     this.air.clear();
-    this.world.visible = !view.scene;
+    this.set.visible = !view.scene;
     if (!view.scene) {
       this.arrive(view);
       this.frameCamera(view, mine, dt);
       this.paintGround(view);
-      this.drawPlace(view);
+      this.hides = view.players.filter((p) => mine.includes(p.id) && p.state !== 'dead').map((p) => [px(p.x, p.y), py(p.x, p.y)]);
+      this.drawPlace(view, dt);
       for (const h of view.hazards) this.drawHazard(h);
       for (const r of view.rites) this.drawRite(r, view);
       for (const r of view.rings) {
@@ -1031,14 +1140,16 @@ export class Renderer {
       for (const b of view.projectiles) {
         const i = loop(this.clock, 4, 4);
         const a = this.actor(`b${b.id}`, cel(`shot:${b.kind}:${b.pink}:${i}`, { l: -160, t: -50, r: 120, b: 50 }, 1.5, (g) => drawShot(g, b.kind, b.pink, i)), b.x, b.y, 44);
-        a.sprite.rotation = Math.atan2(b.vy * SQUASH, b.vx);
+        a.sprite.rotation = bearing(b.vx, b.vy);
         this.shadow(b.x, b.y, b.r + 2, 0.35);
       }
       this.drawThreads(view);
       this.drawGate(view);
       this.drawWind(view);
       this.drawSmears(dt);
-      this.drawAir(view);
+      this.drawCasts(view, dt);
+      this.fixtures.drawAir(view, zoneOf(view), this.cam, this.app.screen.width, this.app.screen.height);
+      this.light(view, dt);
     }
 
     this.fx = this.fx.filter((f) => {
@@ -1060,12 +1171,12 @@ export class Renderer {
       if (a.flash > 0) a.flash -= dt * 60;
       if (this.seen.has(key)) continue;
       a.sprite.destroy();
+      a.cast?.destroy();
       a.label?.destroy();
       this.actors.delete(key);
     }
     this.drawScene(view);
     this.drawIris(view, mine, dt);
-    this.light(view, dt);
     const u = this.film.uniforms;
     u.uFade = lerp(u.uFade, view.wipe > 0 ? 0.85 : 0, 1 - Math.exp(-dt * 3));
     const { keeper } = zoneOf(view);
@@ -1084,10 +1195,14 @@ export class Renderer {
   private clearActors(): void {
     for (const a of this.actors.values()) {
       a.sprite.destroy();
+      a.cast?.destroy();
       a.label?.destroy();
     }
     this.actors.clear();
     for (const f of this.fx) f.sprite.destroy();
+    for (const g of this.ghosts) g.sprite.destroy();
+    this.ghosts = [];
+    this.lines = [];
     this.fx = [];
     this.smears = [];
   }
@@ -1095,12 +1210,14 @@ export class Renderer {
   /** Forget the last game. */
   reset(): void {
     this.clearActors();
-    this.world.visible = false;
-    this.unhang();
+    this.set.visible = false;
+    this.stage.hide();
     this.iris.clear();
     this.ground.clear();
+    for (const { sheet } of this.deep) sheet.texture = Texture.EMPTY;
     this.zone = '';
     this.cam.ready = false;
-    dropCels('boss:', 'mob:');
+    dropCels('deep:', 'boss:', 'mob:');
+    this.drama = 0;
   }
 }

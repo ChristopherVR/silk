@@ -5,7 +5,7 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { loadMods } from '../src/server/mods.ts';
 
@@ -19,19 +19,16 @@ writeFileSync(join(out, 'mods.json'), JSON.stringify(loadMods(join(root, 'mods')
 
 const run = promisify(execFile);
 const jobs: (() => Promise<unknown>)[] = [];
-for (const kind of ['music', 'voice']) {
-  const [from, to, cache] = [join(root, 'public/audio', kind), join(out, 'audio', kind), join(kept, kind)];
-  rmSync(to, { recursive: true, force: true });
-  mkdirSync(to, { recursive: true });
-  mkdirSync(cache, { recursive: true });
-  for (const f of readdirSync(from).filter((n) => n.endsWith('.opus'))) {
-    const mp3 = f.replace('.opus', '.mp3');
-    const [a, b] = [join(from, f), join(cache, mp3)];
-    jobs.push(async () => {
-      if (!existsSync(b) || statSync(b).mtimeMs < statSync(a).mtimeMs) await run('ffmpeg', ['-loglevel', 'error', '-y', '-i', a, '-c:a', 'libmp3lame', '-b:a', kind === 'music' ? '96k' : '56k', b]);
-      copyFileSync(b, join(to, mp3));
-    });
-  }
+const [from, to] = [join(root, 'public/audio'), join(out, 'audio')];
+rmSync(to, { recursive: true, force: true });
+for (const f of (readdirSync(from, { recursive: true }) as string[]).filter((n) => n.endsWith('.opus'))) {
+  const mp3 = f.replace(/\.opus$/, '.mp3');
+  const [a, b, c] = [join(from, f), join(kept, mp3), join(to, mp3)];
+  for (const p of [b, c]) mkdirSync(dirname(p), { recursive: true });
+  jobs.push(async () => {
+    if (!existsSync(b) || statSync(b).mtimeMs < statSync(a).mtimeMs) await run('ffmpeg', ['-loglevel', 'error', '-y', '-i', a, '-c:a', 'libmp3lame', '-b:a', f.startsWith('voice') ? '56k' : '96k', b]);
+    copyFileSync(b, c);
+  });
 }
 // A few at a time, and leave the machine some room.
 await Promise.all(Array.from({ length: Math.max(1, Math.min(6, availableParallelism() - 2)) }, async () => {

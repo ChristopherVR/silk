@@ -2,6 +2,7 @@ import { MOBS } from '../../sim/enemies/mobs.ts';
 import type { MobKind } from '../../sim/types.ts';
 import { drawPicture, hasPicture } from './pictures.ts';
 import { INK, blob, blobPath, glove, gouache, grin, hose, line, pen, pieEye, round, shoe, star, type Ctx, type EyeMood, type Pt } from './ink.ts';
+import { PLACE_MOBS } from './souvenirs/crew.ts';
 
 export type MobAnim = 'sleep' | 'stalk' | 'windup' | 'active' | 'recover' | 'stagger';
 export const MOB_FRAMES: Record<MobAnim, number> = { sleep: 6, stalk: 6, windup: 3, active: 4, recover: 4, stagger: 4 };
@@ -16,6 +17,7 @@ interface Beat {
   r: () => number;
 }
 type Draw = (c: Ctx, b: Beat) => void;
+export type MobDraw = Draw;
 const at = <T>(b: Beat, o: Partial<Record<MobAnim, T>>, rest: T): T => o[b.anim] ?? rest;
 
 const lint: Draw = (c, b) => {
@@ -492,7 +494,27 @@ const flake: Draw = (c, b) => {
   else line(c, [[-3, 10], [3, 8], [9, 10]], 3);
 };
 
-const DRAW: Record<MobKind, Draw> = { lint, moth, peg, soldier, sock, popper, cog, mouse, bee, duck, ant, car, snip, spark, spider, dancer, snowman, robin, flake };
+/** A dressmaker's bust on a stand, with a target sewn on and a good-natured face. */
+const dummy: Draw = (c, b) => {
+  const { anim, s, r } = b;
+  const hit = anim === 'stagger';
+  for (const x of [-20, 20]) line(c, [[0, -20], [x, -2]], 9);
+  for (const x of [-20, 20]) line(c, [[0, -20], [x, -2]], 4, '#c58a4a');
+  c.translate(0, -22);
+  c.rotate(hit ? s * 0.32 : s * 0.03);
+  line(c, [[0, 0], [0, -20]], 11);
+  line(c, [[0, 0], [0, -20]], 5, '#c58a4a');
+  gouache(c, () => blobPath(c, [[-20, -16], [-17, -40], [-29, -64], [-20, -80], [0, -84], [20, -80], [29, -64], [17, -40], [20, -16], [0, -11]]), '#d9b98c', { line: 5, dx: -5, dy: -5 });
+  line(c, [[-19, -40], [0, -36], [19, -40]], 2.5);
+  for (const [q, k] of [[15, '#c8412f'], [10, '#fff3cf'], [5, '#c8412f']] as const) blob(c, round(0, -57, q, q, r, 0.01), k, { line: 2.5, shade: 0 });
+  gouache(c, () => blobPath(c, round(0, -104, 22, 21, r, 0.015)), '#efe0bd', { line: 5, dx: -4, dy: -4 });
+  pieEye(c, -4, -106, 5.5, 8.5, hit ? 'cross' : 'open', [0.5, 0], -0.2);
+  pieEye(c, 11, -106, 5.5, 8.5, hit ? 'cross' : 'open', [0.5, 0], 0.2);
+  line(c, hit ? [[-1, -91], [4, -94], [9, -91]] : [[-4, -95], [4, -90], [12, -95]], 3);
+  blob(c, round(0, -127, 8, 6, r), '#2f7f7a', { line: 4, shade: 0.1 });
+};
+
+const DRAW: Record<MobKind, Draw> = { lint, moth, peg, soldier, sock, popper, cog, dummy, mouse, bee, duck, ant, car, snip, spark, spider, dancer, snowman, robin, flake, ...PLACE_MOBS };
 
 /** Origin at the feet, facing right. */
 export function drawMob(c: Ctx, kind: MobKind, anim: MobAnim, i: number): void {

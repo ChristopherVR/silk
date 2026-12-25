@@ -1,16 +1,16 @@
 import { describe, expect, test } from 'vitest';
 import type { BossKind, Difficulty, HeroId } from '../src/sim/types.ts';
 import { BOSSES } from '../src/sim/enemies/bosses.ts';
-import { MET_AT, bot, duel, run } from './helpers.ts';
+import { HELPED, MET_AT, bot, duel, run } from './helpers.ts';
 
 const RUNS = 14;
 
 function rate(kind: BossKind, heroes: HeroId[], skill: number, difficulty: Difficulty = 'snug') {
   let wins = 0;
   let ticks = 0;
-  const [level, sharp] = MET_AT[kind]!;
+  const [level, sharp] = MET_AT[kind];
   for (let s = 0; s < RUNS; s++) {
-    const { w } = duel(kind, heroes, { level, sharp, difficulty });
+    const { w } = duel(kind, heroes, { level, sharp, difficulty, flags: ['seen:quilt', ...(HELPED[kind] ?? []).map((id) => `ally:${id}`)] });
     w.rng = s * 7919 + 1;
     const brain = bot(w, skill, s + 1);
     let t = 0;

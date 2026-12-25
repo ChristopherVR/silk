@@ -15,6 +15,17 @@ export interface Swing {
   lunge: number;
   /** Fires a button instead of swinging. */
   shot?: number;
+  /** Buttons fired at once, and the angle they cover. */
+  fan?: number;
+  spread?: number;
+  /** Separate hits, spread evenly over the active ticks. */
+  hits?: number;
+  /** Throws regulars into the air at this speed. */
+  launch?: number;
+  /** Sends regulars sliding away at this speed. Negative: reels them in to your feet. */
+  shove?: number;
+  /** Ticks a regular is left tangled for. */
+  bind?: number;
 }
 
 export type WeaponType = 'needle' | 'mallet' | 'snips' | 'hook' | 'sling';
@@ -81,6 +92,8 @@ export const WEAPONS = {
   crank: { name: "Jack's Crank", type: 'hook', power: 1.12, perk: 'spark' },
   sling: { name: 'Button Sling', type: 'sling', power: 1, perk: 'none' },
   popgun: { name: 'Cork Popgun', type: 'sling', power: 1.12, perk: 'charge' },
+  quill: { name: 'Goose Quill', type: 'snips', power: 1.18, perk: 'spark' },
+  brolly: { name: "The Major's Umbrella", type: 'hook', power: 1.16, perk: 'charge' },
   silver: { name: 'Silver Bodkin', type: 'needle', power: 1.25, perk: 'leech' },
   ripper: { name: 'Seam Ripper', type: 'hook', power: 1.22, perk: 'bleed' },
   baton: { name: "Maestro's Baton", type: 'needle', power: 1.2, perk: 'spark' },
@@ -118,6 +131,21 @@ export interface Mods {
   leech: number;
   /** Parries burst for this much around you. */
   riposte: number;
+  /** Rolling leaves embers that burn for this much. */
+  trail: number;
+  /** Being hit hurts everything near you this much. */
+  thorns: number;
+  /** Heavy attacks throw a spark for this much. */
+  echo: number;
+  /** Fraction of stamina handed back when something dies nearby, and of a flask's worth of health. */
+  feast: number;
+  /** Extra ticks in which a roll counts as a slipstitch. */
+  slip: number;
+  /** Multipliers: replies after a parry or slipstitch, hits on airborne regulars, speed of winding up a heavy, verve earned. */
+  reply: number;
+  juggle: number;
+  wind: number;
+  verve: number;
 }
 
 export interface CharmDef {
@@ -128,7 +156,7 @@ export interface CharmDef {
   /** Packs: whose picture to borrow. */
   looks?: string;
 }
-export const SCALES: (keyof Mods)[] = ['speed', 'regen', 'dodgeCost', 'power', 'poise', 'thread', 'revive', 'greed', 'luck'];
+export const SCALES: (keyof Mods)[] = ['speed', 'regen', 'dodgeCost', 'power', 'poise', 'thread', 'revive', 'greed', 'luck', 'reply', 'juggle', 'wind', 'verve'];
 
 export const CHARMS = {
   spare: { name: 'Spare Button', says: '+25 health.', mod: { hp: 25 } },
@@ -148,7 +176,6 @@ export const CHARMS = {
   padding: { name: 'Cotton Padding', says: 'Take 12% less damage.', mod: { armor: 0.12 } },
   gauze: { name: 'Royal Gauze', says: '+12% damage, and hits mend you a touch.', mod: { power: 1.12, leech: 1 } },
   tape: { name: 'Tape Measure', says: '+5% speed, and rolls cost a little less.', mod: { speed: 1.05, dodgeCost: 0.85 } },
-  pair: { name: 'The Other Sock', says: 'Threads bite harder, and friends mend faster.', mod: { thread: 1.5, revive: 1.6 } },
   crust: { name: 'Pie Crust', says: '+15 health, and 6% less damage.', mod: { hp: 15, armor: 0.06 } },
   wobble: { name: 'Lead Bottom', says: 'Your blows shake things a third harder.', mod: { poise: 1.33 } },
   slipper: { name: 'Satin Slipper', says: 'Longer safety while rolling, and rolls cost less.', mod: { iframes: 3, dodgeCost: 0.85 } },
@@ -159,10 +186,58 @@ export const CHARMS = {
   thorns: { name: 'Potted Cutting', says: 'Parries bite back, and you bruise less.', mod: { riposte: 20, armor: 0.05 } },
   moonlight: { name: 'Jar of Moonlight', says: '+10% damage, and +25% more when nearly undone.', mod: { power: 1.1, desperate: 0.25 } },
   patchwork: { name: 'Patchwork Heart', says: 'A little of everything.', mod: { hp: 12, stamina: 10, power: 1.05, heal: 6 } },
+  bosun: { name: "Bosun's Button", says: 'Take 6% less damage, and break poise faster.', mod: { armor: 0.06, poise: 1.2 } },
+  chilli: { name: 'Dried Chilli', says: 'Rolling leaves hot embers behind you.', mod: { trail: 9 } },
+  pearl: { name: 'Black Pearl', says: 'Specials cost 10 less meter. Oil mends 10 more.', mod: { specialCost: -10, heal: 10 } },
+  evergreen: { name: 'Evergreen Seed', says: '+15 health. Felling things mends you.', mod: { hp: 15, feast: 0.12 } },
+  moonbeam: { name: 'Sliver of Moon', says: 'Heavy attacks throw a spark.', mod: { echo: 26 } },
+  // Off the strays.
+  chime: { name: 'Quarter Chime', says: 'Rolls dodge at the last instant more easily, and the reply hits harder.', mod: { slip: 3, reply: 1.2 } },
+  chalk: { name: 'Cue Chalk', says: '+20% poise damage, and +30% to anything in the air.', mod: { poise: 1.2, juggle: 1.3 } },
+  pair: { name: 'Matching Pair', says: '+15 health and +15 stamina.', mod: { hp: 15, stamina: 15 } },
+  cherry: { name: 'Glacé Cherry', says: '+15 health. Oil mends 10 more.', mod: { hp: 15, heal: 10 } },
+  nightlight: { name: 'Night Light', says: '+25% damage when nearly undone, and safer rolls.', mod: { desperate: 0.25, iframes: 2 } },
+  tealeaf: { name: 'Good Fortune', says: 'Far better drops, and easier parries.', mod: { luck: 2, parryTo: 2 } },
+  inch: { name: 'Extra Inch', says: 'Longer thread, and heavies wind up faster.', mod: { thread: 1.5, wind: 1.25 } },
+  sponge: { name: 'Dry Sponge', says: 'Carry one more oil. Take 4% less damage.', mod: { flasks: 1, armor: 0.04 } },
+  rind: { name: 'Vintage Rind', says: 'Hits mend you a touch.', mod: { leech: 1 } },
+  horseshoe: { name: 'Tin Horseshoe', says: '+6% speed, and rolls cost less.', mod: { speed: 1.06, dodgeCost: 0.85 } },
+  tuft: { name: 'Perfectly Ordinary Tuft', says: '+22% damage. 25 less health.', mod: { power: 1.22, hp: -25 } },
+  rosette: { name: 'Sparring Rosette', says: 'Verve builds faster, and parries bite back.', mod: { verve: 1.25, riposte: 22 } },
 } as const satisfies Record<string, CharmDef>;
 export type CharmId = keyof typeof CHARMS;
 export const CHARM_IDS = Object.keys(CHARMS) as CharmId[];
 export const CHARM_SLOTS = 3;
+
+/**
+ * Trimmings: sewn on during a voyage and gone when it ends. One is chosen from three after each
+ * boss. The same one can be picked again, up to TRIM_MAX times, and stacks.
+ */
+export const TRIMS = {
+  lining: { name: 'Quilted Lining', says: '+22 health.', mod: { hp: 22 } },
+  bootlace: { name: 'Waxed Bootlace', says: '+18 stamina, and it comes back faster.', mod: { stamina: 18, regen: 1.08 } },
+  whetstone: { name: 'Pocket Whetstone', says: '+14% damage.', mod: { power: 1.14 } },
+  leadhem: { name: 'Lead Weight Hem', says: '+25% poise damage.', mod: { poise: 1.25 } },
+  oilskin: { name: 'Oilskin Collar', says: 'Take 8% less damage.', mod: { armor: 0.08 } },
+  heelplates: { name: 'Brass Heel Plates', says: '+7% speed.', mod: { speed: 1.07 } },
+  silkslip: { name: 'Silk Slip', says: 'Longer safety while rolling, for less stamina.', mod: { iframes: 2, dodgeCost: 0.85 } },
+  hipflask: { name: 'Hip Flask', says: 'Carry one more oil, and each mends 6 more.', mod: { flasks: 1, heal: 6 } },
+  epaulettes: { name: 'Loud Epaulettes', says: 'Specials cost 8 less meter.', mod: { specialCost: -8 } },
+  mirrorbutton: { name: 'Mirror Button', says: 'Easier parries that burst for damage.', mod: { parryTo: 2, riposte: 26 } },
+  burrs: { name: 'Coat of Burrs', says: 'Whatever hurts you is hurt too, along with its friends.', mod: { thorns: 20 } },
+  matchbook: { name: 'Struck Matchbook', says: 'Rolling leaves hot embers behind you.', mod: { trail: 8 } },
+  firework: { name: 'Firework Tassel', says: 'Heavy attacks throw a spark.', mod: { echo: 22 } },
+  napkin: { name: 'Picnic Napkin', says: 'Felling things mends you and gives back stamina.', mod: { feast: 0.12 } },
+  redthread: { name: 'One Red Thread', says: '+30% damage when nearly undone.', mod: { desperate: 0.3 } },
+  boutonniere: { name: 'Fresh Boutonniere', says: '+16% damage while unhurt.', mod: { proud: 0.16 } },
+  fobwatch: { name: 'Slow Fob Watch', says: 'Rolls dodge at the last instant more easily.', mod: { slip: 3 } },
+  retort: { name: 'Ready Retort', says: '+35% damage when you answer a parry or a last-instant dodge.', mod: { reply: 1.35 } },
+  kitestring: { name: 'Kite String', says: '+40% damage to anything in the air.', mod: { juggle: 1.4 } },
+  mainspring: { name: 'Overwound Mainspring', says: 'Heavies wind up a third faster.', mod: { wind: 1.34 } },
+} as const satisfies Record<string, CharmDef>;
+export type TrimId = keyof typeof TRIMS;
+export const TRIM_IDS = Object.keys(TRIMS) as TrimId[];
+export const TRIM_MAX = 3;
 
 export const ITEMS = {
   pepper: { name: 'Pepper Bomb', says: 'Throw it. Everything sneezes.' },
@@ -209,19 +284,22 @@ export const newBag = (hero: HeroId): Bag => ({
   weapon: HEROES[hero].start, worn: [], item: 'pepper',
 });
 
-export function derive(hero: HeroId, stats: Stats, bag: Bag): Mods {
+export function derive(hero: HeroId, stats: Stats, bag: Bag, trims: readonly TrimId[] = [], favours: readonly Partial<Mods>[] = []): Mods {
   const h = HEROES[hero];
   const m: Mods = {
     hp: h.hp + stats.vigor * 12, stamina: h.stamina + stats.grit * 8, speed: h.speed, regen: 42, dodgeCost: 22, iframes: 15,
     parryTo: 11, heal: 50, flasks: 3, specialCost: 50, armor: 0, poise: 1, thread: 1, revive: 1, greed: 1, luck: 1,
-    desperate: 0, proud: 0, leech: 0, riposte: 0,
+    desperate: 0, proud: 0, leech: 0, riposte: 0, trail: 0, thorns: 0, echo: 0, feast: 0, slip: 0, reply: 1, juggle: 1, wind: 1, verve: 1,
     power: (1 + stats.edge * 0.08) * WEAPONS[bag.weapon].power * (1 + (bag.weapons[bag.weapon] ?? 0) * 0.1),
   };
-  for (const mod of [h.mod, ...bag.worn.map((c): Partial<Mods> => CHARMS[c].mod)]) {
+  for (const mod of [h.mod, ...bag.worn.map((c): Partial<Mods> => CHARMS[c].mod), ...trims.map((t): Partial<Mods> => TRIMS[t].mod), ...favours]) {
     for (const k of Object.keys(mod) as (keyof Mods)[]) m[k] = SCALES.includes(k) ? m[k] * mod[k]! : m[k] + mod[k]!;
   }
   if (WEAPONS[bag.weapon].perk === 'leech') m.leech += 2;
   m.armor = clamp(m.armor, 0, 0.5);
+  // Trimmings stack, so keep the ends of the scale in sight.
+  m.specialCost = Math.max(15, m.specialCost);
+  m.dodgeCost = Math.max(9, m.dodgeCost);
   return m;
 }
 

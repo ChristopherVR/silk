@@ -3,6 +3,8 @@ import { BOSSES } from '../../sim/enemies/bosses.ts';
 import type { Look } from './boss.ts';
 import { drawPicture, hasPicture } from './pictures.ts';
 import { INK, blob, blobPath, gouache, grin, hose, line, pen, pieEye, round, star, type Ctx, type Pt } from './ink.ts';
+import { CAST } from './souvenirs/cast.ts';
+import { STRAY_RIGS } from './strays.ts';
 
 /** A boss is a body, something to hold, and a few proportions. The rig in boss.ts does the acting. */
 export interface Rig {
@@ -23,16 +25,16 @@ export interface Rig {
   upright?: true;
 }
 
-const poly = (c: Ctx, pts: Pt[]) => () => {
+export const poly = (c: Ctx, pts: Pt[]) => () => {
   c.beginPath();
   pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
   c.closePath();
 };
-const box = (c: Ctx, x: number, y: number, w: number, h: number, q = 12) => () => {
+export const box = (c: Ctx, x: number, y: number, w: number, h: number, q = 12) => () => {
   c.beginPath();
   c.roundRect(x, y, w, h, q);
 };
-const dot = (c: Ctx, x: number, y: number, rx: number, ry: number, fill: string) => {
+export const dot = (c: Ctx, x: number, y: number, rx: number, ry: number, fill: string) => {
   c.beginPath();
   c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
   c.fillStyle = fill;
@@ -40,7 +42,7 @@ const dot = (c: Ctx, x: number, y: number, rx: number, ry: number, fill: string)
 };
 
 /** Two pie eyes and whatever the mouth is up to. */
-function face(c: Ctx, p: Look, x: number, y: number, k: number, o: { gap?: number; teeth?: number; mouthY?: number } = {}): void {
+export function face(c: Ctx, p: Look, x: number, y: number, k: number, o: { gap?: number; teeth?: number; mouthY?: number } = {}): void {
   const { gap = 28, teeth = 8, mouthY = 50 } = o;
   pieEye(c, x - gap * k, y, 18 * k, 26 * k, p.eye, p.look, -0.32);
   pieEye(c, x + gap * k, y, 18 * k, 26 * k, p.eye, p.look, 0.32);
@@ -51,13 +53,13 @@ function face(c: Ctx, p: Look, x: number, y: number, k: number, o: { gap?: numbe
   else if (p.mouth === 'puff') blob(c, round(x, m + 4, 10 * k, 11 * k, pen(3)), '#4a0f1a', { line: 4, shade: 0 });
   else line(c, [[x - 30 * k, m + 10 * k], [x - 15 * k, m], [x, m + 10 * k], [x + 15 * k, m], [x + 30 * k, m + 10 * k]], 5.5 * k);
 }
-function steam(c: Ctx, x: number, y: number, t: number, n: number, r: () => number): void {
+export function steam(c: Ctx, x: number, y: number, t: number, n: number, r: () => number): void {
   for (let i = 0; i < n; i++) {
     const k = (i / n + t) % 1;
     blob(c, round(x + Math.sin((k + i) * 6) * 14, y - k * 90, 10 + k * 18, 9 + k * 14, r, 0.05, 9), '#fbf3e0', { line: 4 * (1 - k), shade: 0.08, dx: -2, dy: -3 });
   }
 }
-const crossStitch = (c: Ctx, pts: Pt[], color: string) => {
+export const crossStitch = (c: Ctx, pts: Pt[], color: string) => {
   for (const [x, y] of pts) {
     line(c, [[x - 9, y - 9], [x + 9, y + 9]], 5, color);
     line(c, [[x + 9, y - 9], [x - 9, y + 9]], 5, color);
@@ -166,6 +168,8 @@ const RIGS: Record<BossKind, Rig> = {
       }
     },
   },
+  ...CAST,
+  ...STRAY_RIGS,
   // ---------------------------------------------------------------- a tomato pincushion with airs
   baron: {
     size: 1, shoes: '#2c2430',

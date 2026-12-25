@@ -1,14 +1,16 @@
-import { CHARMS, HEROES, ITEMS, PLAYER, WEAPONS, type CharmId, type ItemId, type WeaponId } from '../sim/data.ts';
+import { ALLIES } from '../sim/allies.ts';
+import { ARTS, CHARMS, GRANDS, HEROES, ITEMS, PLAYER, RANKS, WEAPONS, rankOf, type ArtId, type CharmId, type ItemId, type WeaponId } from '../sim/data.ts';
 import { BOSSES } from '../sim/enemies/bosses.ts';
 import { CURIOS, LINES, NAMES } from '../sim/story.ts';
 import type { BossKind, GameEvent, Player } from '../sim/types.ts';
-import { spotNear, zoneOf } from '../sim/world.ts';
+import { captivesOf, spotNear, zoneOf } from '../sim/world.ts';
+import { isleAt } from '../sim/zone.ts';
 import { SLOT_COLORS } from './art/hero.ts';
 import { keyFor, type Device } from './input.ts';
 import type { Local, Session, View } from './session.ts';
 import { settings } from './settings.ts';
-import { el } from './ui.ts';
 import { store } from './store.ts';
+import { el } from './ui.ts';
 
 function bar(color: string, cls = ''): { root: HTMLElement; set: (k: number) => void } {
   const ghost = el('i', 'ghost');
@@ -39,7 +41,8 @@ function plate(p: Player, mine: boolean): Plate {
   const meter = bar('#ff7fb0', 'thin');
   const [name, coins, oil, item, special] = [el('span'), el('span'), el('span'), el('span'), el('span', 'special')];
   const root = el('section', mine ? 'plate' : 'plate far', '', el('header', '', '', name, coins), hp.root);
-  if (mine) root.append(st.root, meter.root, el('div', 'kit', '', oil, item, special));
+  const verve = el('div', 'verve');
+  if (mine) root.append(st.root, meter.root, el('div', 'kit', '', oil, item, special), verve);
   root.style.setProperty('--c', SLOT_COLORS[p.slot] ?? SLOT_COLORS[0]);
   return {
     root,
@@ -52,21 +55,33 @@ function plate(p: Player, mine: boolean): Plate {
       meter.set(q.meter / 100);
       put(oil, `Oil ×${q.flasks}`);
       put(item, q.item && q.itemCount ? `${ITEMS[q.item].name} ×${q.itemCount}` : '');
-      put(special, q.meter >= q.mods.specialCost ? HEROES[q.hero].special : '');
+      put(special, q.meter >= PLAYER.grand.meter ? `${GRANDS[q.hero].name}!` : q.meter >= q.mods.specialCost ? HEROES[q.hero].special : '');
+      const rank = rankOf(q.verve);
+      put(verve, rank ? RANKS[rank - 1]!.name : '');
+      verve.dataset.rank = String(rank);
+      verve.style.setProperty('--k', String(q.verve / 100));
     },
   };
 }
 
 /** Shown once each, when they first matter. */
 const TIPS: { id: string; when: (v: View, p: Player) => boolean; says: (d: Device) => string }[] = [
-  { id: 'move', when: (v) => v.zone === 'box', says: (d) => `${keyFor(d, 'move')}: move.   ${keyFor(d, 'interact')}: talk, rest, open doors.` },
-  { id: 'hit', when: (v, p) => v.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 420), says: (d) => `${keyFor(d, 'attack')}: attack.   ${keyFor(d, 'heavy')}: heavy.   ${keyFor(d, 'dodge')}: roll through anything, or hold it to run.` },
+  { id: 'move', when: () => true, says: (d) => `${keyFor(d, 'move')}: move.   ${keyFor(d, 'interact')}: talk, rest, open doors.` },
+  { id: 'hit', when: (v, p) => v.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 420), says: (d) => d === 'touch' ? 'Your blows turn to the nearest enemy. Roll goes through anything, and holding it runs.' : `${keyFor(d, 'attack')}: attack.   ${keyFor(d, 'heavy')}: heavy.   ${keyFor(d, 'dodge')}: roll through anything, or hold it to run.` },
   { id: 'parry', when: (v) => v.projectiles.some((b) => b.pink) || v.enemies.some((e) => e.state === 'windup' && BOSSES[e.kind as BossKind]?.moves[e.move]?.tell?.pink), says: (d) => `Pink can be parried with ${keyFor(d, 'parry')}. It fills your special.` },
   { id: 'heal', when: (_v, p) => p.hp > 0 && p.hp < p.mods.hp * 0.55 && p.flasks > 0, says: (d) => `${keyFor(d, 'heal')}: drink oil to mend. Find a quiet moment first.` },
-  { id: 'special', when: (_v, p) => p.meter >= p.mods.specialCost, says: (d) => `Special ready. ${keyFor(d, 'special')} lets it go.` },
+  { id: 'special', when: (_v, p) => p.meter >= p.mods.specialCost, says: (d) => d === 'touch' ? 'Your Special is ready.' : `Special ready. ${keyFor(d, 'special')} lets it go.` },
+  { id: 'arts', when: (_v, p) => p.recent.length >= 4 && p.recent.every((m) => m === 'light'), says: (d) => `Finish a string with ${keyFor(d, 'heavy')}. How many attacks came first decides the finisher.` },
+  { id: 'rush', when: (_v, p) => p.state === 'dodge' && p.recent.length > 2, says: (d) => `Out of a roll, ${keyFor(d, 'attack')} lunges and ${keyFor(d, 'heavy')} launches. Hold ${keyFor(d, 'dodge')} to sprint.` },
+  { id: 'counter', when: (_v, p) => p.counter > 0, says: (d) => `Perfect timing! ${keyFor(d, 'attack')} now for a reply that hits like a train.` },
+  { id: 'cast', when: (v, p) => v.zone !== 'box' && v.enemies.some((e) => { const q = Math.hypot(e.x - p.x, e.y - p.y); return e.hp > 0 && q > 260 && q < 520; }) && p.recent.length > 1, says: (d) => `Hold ${keyFor(d, 'thread')} and press ${keyFor(d, 'attack')} to throw your thread. Small things come to you; you go to big ones.` },
+  { id: 'grand', when: (_v, p) => p.meter >= PLAYER.grand.meter, says: (d) => `Full meter! Hold ${keyFor(d, 'thread')} and press ${keyFor(d, 'special')} for the big one.` },
   { id: 'thread', when: (v) => v.players.length > 1 && v.fight === 'active', says: (d) => `Both hold ${keyFor(d, 'thread')} to pull a thread tight. It trips whatever it crosses.` },
-  { id: 'kit', when: (_v, p) => p.charms.length > 0, says: (d) => `${keyFor(d, 'kit')}: change weapons, charms and items.` },
+  { id: 'trims', when: (_v, p) => p.trims.length > 0, says: (d) => `Trimmings last until the voyage ends. ${keyFor(d, 'kit')}: see what you are wearing.` },
+  { id: 'kit', when: (_v, p) => p.charms.length > 0, says: (d) => `${keyFor(d, 'kit')}: change weapons, charms and items, and see every move.` },
 ];
+const moveName = (p: Player, id: string): string =>
+  id === 'cast' ? 'Thread Throw' : id === 'wound' ? 'Wound Heavy' : id === 'special' ? HEROES[p.hero].special : id === 'grand' ? GRANDS[p.hero].name : ARTS[WEAPONS[p.weapon].type][id as ArtId]?.name ?? '';
 const TIPS_KEY = 'silk:tips';
 
 export class Hud {
@@ -135,12 +150,30 @@ export class Hud {
         this.place.classList.remove('on');
         this.announce('Needles up!');
         break;
-      case 'victory': this.announce('Unstitched!'); break;
+      case 'victory':
+        this.announce('Unstitched!');
+        if (captivesOf(view).some((c) => c.guard === e.boss)) this.say('Somebody is sewn up in here. Cut them loose!', 9000);
+        break;
+      case 'rescue':
+        this.announce(`${NAMES[e.ally]} is free!`);
+        this.toast(ALLIES[e.ally].says);
+        break;
       case 'wipe': this.announce('Unravelled', true); break;
+      case 'voyage':
+        if (e.how === 'home') this.announce('Home again!');
+        else if (e.how === 'lost') this.say('The voyage is over, and the trimmings came undone. Everything else is still yours.', 7000);
+        break;
       case 'lever': this.say('Something heavy slides open. A shortcut!'); break;
       case 'solved': this.say('Somewhere, a row of stitches comes undone.', 5000); break;
       case 'curio': if (e.first) this.toast(`For the scrapbook: ${CURIOS[e.id]?.name ?? ''}`); break;
       case 'reveal': if (!view.rites.length && view.fight !== 'active') this.say('The wall gives way!'); break;
+      case 'art': {
+        const l = session.locals.find((o) => o.pid === e.who);
+        const p = l && view.players.find((o) => o.id === e.who);
+        if (p) this.shout(p, moveName(p, e.id));
+        break;
+      }
+      case 'slip': if (session.locals.some((o) => o.pid === e.who)) this.shout(view.players.find((o) => o.id === e.who)!, 'Slipstitch!'); break;
       case 'loot': {
         const l = session.locals.find((o) => o.pid === e.who);
         if (!l) break;
@@ -153,6 +186,16 @@ export class Hud {
     }
   }
 
+  /** Name a move beside its owner's plate. */
+  private shout(p: Player, name: string): void {
+    const at = this.plates.get(p.id)?.root;
+    if (!at || !name) return;
+    at.querySelector('.shout')?.remove();
+    const s = el('div', 'shout', name);
+    at.append(s);
+    setTimeout(() => s.remove(), 1300);
+  }
+
   /** The words being spoken, in the speaker's name. */
   subtitle(id: string, scene: boolean): void {
     const show = settings.subtitles && id ? id : '';
@@ -161,16 +204,16 @@ export class Hud {
     this.line = show;
     const l = LINES[show];
     this.words.hidden = !l;
-    if (l) this.words.replaceChildren(...(NAMES[l.who] ? [el('b', '', NAMES[l.who])] : []), el('span', '', l.text));
+    if (l) this.words.replaceChildren(...(NAMES[l.who] ? [el('b', '', l.as ?? NAMES[l.who])] : []), el('span', '', l.text));
   }
 
   update(view: View, session: Session, busy: boolean): void {
     this.play.hidden = !!view.scene;
     if (view.scene) this.place.classList.remove('on');
-    else if (view.zone !== this.zone && view.fight !== 'active') {
-      this.zone = view.zone;
-      const z = zoneOf(view);
-      this.place.replaceChildren(el('span', '', z.name), ...(z.says ? [el('small', '', z.says)] : []));
+    else if (this.whereabouts(view, session) !== this.zone && view.fight !== 'active') {
+      this.zone = this.whereabouts(view, session);
+      const { says } = zoneOf(view);
+      this.place.replaceChildren(el('span', '', this.zone), ...(says ? [el('small', '', says)] : []));
       this.place.classList.remove('on');
       void this.place.offsetWidth;
       this.place.classList.add('on');
@@ -209,10 +252,19 @@ export class Hud {
     const call = this.callout(view);
     this.call.hidden = !call;
     put(this.call, call);
-    if (performance.now() > this.noticeUntil) this.teach(view, session);
+    // A phone has no room for a tip under a speech; it can wait.
+    if (performance.now() > this.noticeUntil && !(this.line && session.usedDevices.includes('touch'))) this.teach(view, session);
     const tip = busy ? '' : performance.now() < this.noticeUntil ? this.notice : this.hint(view, session);
     this.prompt.hidden = !tip;
     put(this.prompt, tip);
+  }
+
+  /** The name of the place, or of the island you are on. On a bridge you are still where you were. */
+  private whereabouts(view: View, session: Session): string {
+    const z = zoneOf(view);
+    const p = view.players.find((o) => session.locals.some((l) => l.pid === o.id));
+    if (!z.isles || !p) return z.name;
+    return isleAt(z, p.x, p.y)?.name ?? (z.isles.some((i) => i.name === this.zone) ? this.zone : z.name);
   }
 
   private teach(view: View, session: Session): void {
@@ -234,7 +286,7 @@ export class Hud {
       case 'soak': return alone ? 'Stand firm in the circle!' : 'Everyone in the circle: share the blow!';
       case 'pads': return alone ? 'Get on a button!' : 'One of you on each button!';
       case 'tether': return alone ? 'Run until the cord snaps!' : 'Pull apart until the cord snaps!';
-      default: return Math.hypot(view.wind.x, view.wind.y) > 5 ? 'Lean into the wind!' : '';
+      default: return view.fight === 'active' && Math.hypot(view.wind.x, view.wind.y) > 40 ? 'Lean into the wind!' : '';
     }
   }
 
@@ -256,11 +308,13 @@ export class Hud {
     const pal = view.players.find((o) => (o.state === 'down' || o.state === 'pinned') && o.id !== p.id && Math.hypot(o.x - p.x, o.y - p.y) < PLAYER.revive.range);
     if (pal) return `Hold ${key} to ${pal.state === 'down' ? 'stitch up' : 'pull free'} ${pal.name}`;
     if (p.state === 'thread' && !view.players.some((o) => o.id !== p.id && o.state === 'thread')) {
-      return view.players.length > 1 ? 'Thread needs two: have a friend hold it too' : 'Thread needs a second player';
+      return `${keyFor(l.device, 'attack').split(' or ')[0]}: throw it   ${keyFor(l.device, 'heavy').split(' or ')[0]}: whirl it${view.players.length > 1 ? '   Friend holds too: pull it tight' : ''}`;
     }
     const at = spotNear(view, p);
     switch (at?.what) {
+      case 'captive': return at.ready ? `Press ${key} to cut them loose` : 'Somebody is sewn up in here. Beat whoever is keeping them';
       case 'chest': return at.ready ? `Press ${key} to open` : at.locked ?? 'Locked while its guards are standing';
+      case 'curio': return `Press ${key} to look closer`;
       case 'lever': return `Press ${key} to pull the lever`;
       case 'npc': return `Press ${key} to talk to ${NAMES[at.id as 'specs']}`;
       case 'curio': return `Press ${key} to look closer`;

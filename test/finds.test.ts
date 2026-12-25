@@ -78,7 +78,7 @@ describe.each(puzzles)('$id', ({ z, p }) => {
       expect(w.flags).toContain(puzzleFlag(p));
       return;
     }
-    expect(boss && BOSSES[boss.id].secret).toBe(true);
+    expect(boss && BOSSES[boss.id].mini).toBe(true);
     expect(bossOf(w, boss!.id)).toBeUndefined();
     const before = w.open;
     solve(w, me, p);
@@ -232,18 +232,21 @@ describe('curios', () => {
   const curios = Object.values(ZONES).flatMap((z) => (z.curios ?? []).map((c) => ({ z, c, id: c.id })));
   test.each(curios)('$id can be found, once', ({ z, c }) => {
     const { w, me } = enter(z.id);
+    if (c.needs) w.flags.push(c.needs);
     stand(me, c.x, c.y + 40);
     run(w, 1, () => ({ buttons: Btn.Interact }));
     expect(w.flags).toContain(`curio:${c.id}`);
     expect(CURIOS[c.id]!.text.length).toBeGreaterThan(20);
+    expect(FOUND[c.look ?? c.id]).toBeDefined();
+    // Some things come home with you.
+    if (c.takes) return;
     const purse = me.buttons;
     run(w, 1);
     stand(me, (c.then ?? c).x, (c.then ?? c).y + 40);
     w.events = [];
     run(w, 1, () => ({ buttons: Btn.Interact }));
-    expect(w.events).toContainEqual({ e: 'curio', who: me.id, id: c.id, first: false });
+    expect(w.events).toContainEqual(expect.objectContaining({ e: 'curio', who: me.id, id: c.id, first: false }));
     expect(me.buttons).toBe(purse);
-    expect(FOUND[c.look ?? c.id]).toBeDefined();
   });
   test('every one that is written about is somewhere', () => {
     expect(curios.map((q) => q.id).sort()).toEqual(Object.keys(CURIOS).sort());

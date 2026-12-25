@@ -1,16 +1,31 @@
+import { ARTS, rankOf } from './arts.ts';
 import { MOVESETS, WEAPONS, type Swing } from './items.ts';
 import type { Difficulty, Player } from './types.ts';
 
 export * from './items.ts';
+export * from './arts.ts';
 
 /** All durations are ticks (60 per second), all distances are world units. */
 export const PLAYER = {
   radius: 22,
-  dodge: { ticks: 27, speed: 640 },
-  run: { speed: 1.5, drain: 16 },
+  dodge: { ticks: 27, speed: 640, cancel: 21 },
+  /** Keep holding Roll as you come out of one. Free on the road; it costs breath in a fight. */
+  sprint: { speed: 1.5, drain: 15 },
   parry: { ticks: 24, from: 1, stamina: 10, meter: 25, poise: 38 },
   heal: { ticks: 52, at: 32 },
   special: { ticks: 36, at: 15, damage: 62, poise: 24 },
+  /** With Thread held and the meter full. `beat` is the gap between its parts. */
+  grand: { ticks: 62, meter: 100, beat: 13 },
+  /** Hold Heavy to wind it up. Multipliers are for a full charge. */
+  charge: { ticks: 40, damage: 1, poise: 0.8 },
+  /** Thread and Attack: throw the line. Regulars come to you; you go to anything bigger, or to a friend. */
+  cast: { at: 8, ticks: 30, stamina: 14, range: 540, half: 0.4, speed: 1350 },
+  /** A roll this fresh when the blow arrives is a slipstitch. */
+  slip: { ticks: 8, stamina: 14, meter: 6 },
+  /** How long the door stays open: after a parry or slipstitch, after a roll, and between hits of a string. */
+  window: { counter: 48, rush: 10, linger: 16 },
+  /** Verve per move landed: brand new, seen lately, the same again. */
+  verve: { fresh: 13, stale: 6, same: 2, answer: 12, keep: 0.45, rest: 170, fade: 9, damage: 0.04, meter: 0.15 },
   item: { ticks: 30, at: 14 },
   hurt: { ticks: 20, iframes: 46 },
   thread: { drain: 9, range: 640, slow: 0.6, poise: 0.42, damage: 6 },
@@ -31,8 +46,14 @@ export const PLAYER = {
 export const movesetOf = (p: { weapon: Player['weapon'] }) => MOVESETS[WEAPONS[p.weapon].type];
 export const swingOf = (p: Player): Swing => {
   const set = movesetOf(p);
+  if (p.art && p.art !== 'grand') return ARTS[WEAPONS[p.weapon].type][p.art];
   return p.state === 'heavy' ? set.heavy : set.light[p.combo % set.light.length]!;
 };
+/** What winding up a heavy has earned so far. */
+export const wound = (p: Player, by: number) => (p.state === 'heavy' && !p.art ? 1 + (p.charge / PLAYER.charge.ticks) * by : 1);
+export const specialTicks = (p: Player) => (p.art === 'grand' ? PLAYER.grand.ticks : PLAYER.special.ticks);
+/** Verve's reward, as a multiplier. */
+export const verveBonus = (p: Player, by: number) => 1 + rankOf(p.verve) * by;
 
 export interface Tier {
   name: string;
@@ -54,6 +75,8 @@ export const TIERS = Object.keys(DIFFICULTY) as Difficulty[];
 
 /** What each extra player, and each finished story, adds. */
 export const SCALE = {
+  /** Every boss's health, to keep fights as long as they were before players had finishers. */
+  heft: 1.08,
   bossHp: 1.05,
   mobHp: 0.45,
   /** What regulars pay. There are a great many of them. */

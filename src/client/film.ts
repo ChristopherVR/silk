@@ -14,9 +14,6 @@ uniform float uPunch;
 uniform float uFade;
 uniform float uDull;
 uniform float uGrain;
-uniform float uDark;
-uniform vec3 uLight;
-uniform vec4 uLamps[16];
 
 float hash(vec2 p) {
   p = fract(p * vec2(443.897, 441.423));
@@ -46,25 +43,9 @@ void main() {
     float a = float(i) * 0.7854;
     halo += at(c + vec2(cos(a), sin(a)) * px * 7.0);
   }
+  // A shallow lens: the top and foot of the picture go a little soft, like a photographed model.
+  col = mix(col, halo / 8.0, smoothstep(0.3, 0.52, abs(uv.y - 0.52)) * 0.7);
   col += max(halo / 8.0 - 0.62, 0.0) * 0.45;
-
-  // The light of wherever this is, and then how little of it there is.
-  col *= uLight;
-  if (uDark > 0.0) {
-    vec2 q = uv * vec2(uOutputFrame.z / uOutputFrame.w, 1.0);
-    float lit = 0.0;
-    float warm = 0.0;
-    for (int i = 0; i < 16; i++) {
-      vec4 l = uLamps[i];
-      if (l.z <= 0.0) continue;
-      float d = length((q - l.xy) * vec2(1.0, 1.32)) / l.z;
-      float k = smoothstep(1.0, 0.25, d + (noise(vec2(uFrame * 0.21, float(i) * 7.0)) - 0.5) * 0.05);
-      lit = max(lit, k);
-      warm = max(warm, k * l.w);
-    }
-    col *= mix(vec3(1.0), mix(vec3(0.13, 0.15, 0.26), vec3(1.0), lit), uDark);
-    col *= mix(vec3(1.0), vec3(1.16, 1.0, 0.76), warm * uDark);
-  }
 
   float lum = dot(col, vec3(0.3, 0.59, 0.11));
   col = mix(vec3(lum), col, 0.92 - uDull * 0.34);
@@ -99,12 +80,6 @@ export interface FilmUniforms {
   uDull: number;
   /** 1 = full projector, 0 = clean. */
   uGrain: number;
-  /** 0..1, how dark it is away from any lamp. */
-  uDark: number;
-  /** What the light here does to each colour. */
-  uLight: Float32Array;
-  /** Sixteen lamps: across and down in screen heights, how far they reach, how warm. */
-  uLamps: Float32Array;
 }
 
 export function createFilm(): { filter: Filter; uniforms: FilmUniforms } {
@@ -117,9 +92,6 @@ export function createFilm(): { filter: Filter; uniforms: FilmUniforms } {
         uFade: { value: 0, type: 'f32' },
         uDull: { value: 0, type: 'f32' },
         uGrain: { value: 1, type: 'f32' },
-        uDark: { value: 0, type: 'f32' },
-        uLight: { value: new Float32Array([1, 1, 1]), type: 'vec3<f32>' },
-        uLamps: { value: new Float32Array(64), type: 'vec4<f32>', size: 16 },
       },
     },
   });

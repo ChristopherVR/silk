@@ -155,7 +155,7 @@ export class Room {
   /** Bags and story progress are bulky and rarely change, so they travel separately. */
   private tellChanges(): void {
     const w = this.world;
-    const story = `${w.flags.length}/${w.flags.at(-1)}/${w.loop}/${w.difficulty}/${w.lamp}`;
+    const story = `${w.zone}/${w.flags.length}/${w.flags.at(-1)}/${w.loop}/${w.difficulty}/${w.lamp}`;
     for (const peer of this.peers) {
       if (peer.story !== story) {
         peer.story = story;

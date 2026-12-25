@@ -1,91 +1,28 @@
-import { TAU } from '../../sim/math.ts';
-import type { Theme } from '../../sim/zone.ts';
-import { INK, line, type Ctx } from './ink.ts';
+import { disc, fill, ringOf, starAt } from '../brush.ts';
+import { INK, line, type Ctx } from '../ink.ts';
+import type { Rnd, Skin } from './look.ts';
 
-/**
- * What places are made of. A Look is a whole biome: what is under it, what its edges are like, how the
- * light falls. A Skin is one material, painted a square at a time, that a floor can ask for by name.
- */
-type Rnd = () => number;
-export interface Skin {
-  /** Paints one square of this size at 0,0. `ix`, `iy` say which. */
-  tile: number;
-  paint: (c: Ctx, n: number, r: Rnd, ix: number, iy: number) => void;
-}
-export interface Look {
-  /** Beyond the edge of the floor, and the folds in it. */
-  void: string;
-  drape?: [string, string];
-  /** A proper floor to the void, if it has one: water, or boards a long way down. */
-  under?: Skin;
-  trim: string;
-  /** Bands round the edge of the floor, widest first: how far out, and what colour. */
-  rims?: [number, string][];
-  /** The side of the slab you can see below the edge, and how thick. */
-  side?: [number, string];
-  /** What the floor is when nobody says. */
-  skin: Skin;
-  /** Where feet have worn it, and the stitches along that. */
-  worn?: [string, string];
-  /** Loose things out in the void. */
-  beyond: (c: Ctx, r: Rnd) => void;
-  /** Now and then, something on the floor bigger than a tile. */
-  mark?: (c: Ctx, r: Rnd, q: number) => void;
-  /** Multiplies every colour: the light in here. */
-  light?: [number, number, number];
-  /** What hangs in the air. */
-  air?: 'motes' | 'bubbles' | 'crumbs' | 'sparks' | 'embers' | 'glitter' | 'snow';
-}
-
-export const fill = (c: Ctx, color: string, x: number, y: number, w: number, h: number) => {
-  c.fillStyle = color;
-  c.fillRect(x, y, w, h);
-};
-export const disc = (c: Ctx, x: number, y: number, r: number, color: string) => {
-  c.beginPath();
-  c.arc(x, y, r, 0, TAU);
-  c.fillStyle = color;
-  c.fill();
-};
-export const ringOf = (c: Ctx, x: number, y: number, r: number, w: number, color: string, dash: number[] = []) => {
-  c.beginPath();
-  c.arc(x, y, r, 0, TAU);
-  c.setLineDash(dash);
-  c.lineWidth = w;
-  c.strokeStyle = color;
-  c.stroke();
-  c.setLineDash([]);
-};
-export function starAt(c: Ctx, x: number, y: number, r: number, color: string): void {
-  c.beginPath();
-  for (let k = 0; k < 10; k++) {
-    const a = -Math.PI / 2 + (k / 10) * TAU;
-    c.lineTo(x + Math.cos(a) * (k % 2 ? r * 0.45 : r), y + Math.sin(a) * (k % 2 ? r * 0.45 : r));
-  }
-  c.closePath();
-  c.fillStyle = color;
-  c.fill();
-}
-const pickOf = <T>(r: Rnd, all: readonly T[]): T => all[Math.floor(r() * all.length)]!;
-const turned = (c: Ctx, x: number, y: number, a: number, draw: () => void) => {
+/** What floors are made of. A floor in a place's chart asks for one of these by name. */
+export const pickOf = <T>(r: Rnd, all: readonly T[]): T => all[Math.floor(r() * all.length)]!;
+export const turned = (c: Ctx, x: number, y: number, a: number, draw: () => void) => {
   c.save();
   c.translate(x, y);
   c.rotate(a);
   draw();
   c.restore();
 };
-const specks = (c: Ctx, n: number, r: Rnd, many: number, size: number, color: string) => {
+export const specks = (c: Ctx, n: number, r: Rnd, many: number, size: number, color: string) => {
   for (let i = 0; i < many; i++) disc(c, r() * n, r() * n, size * (0.5 + r()), color);
 };
-const fluff = (c: Ctx, n: number, r: Rnd, many: number, color: string, len = 15) => {
+export const fluff = (c: Ctx, n: number, r: Rnd, many: number, color: string, len = 15) => {
   for (let i = 0; i < many; i++) {
     const [x, y] = [r() * n, r() * n];
     line(c, [[x, y], [x + (r() - 0.5) * len * 2, y + (r() - 0.5) * len * 2]], 1.5, color);
   }
 };
 
-const CLOTHS = ['#c9a878', '#a9604f', '#6f8f86', '#d6bd8a', '#8a6a7c', '#b98a4e'];
-const quilt = (colors: string[], tile = 128): Skin => ({
+export const CLOTHS = ['#c9a878', '#a9604f', '#6f8f86', '#d6bd8a', '#8a6a7c', '#b98a4e'];
+export const quilt = (colors: string[], tile = 128): Skin => ({
   tile,
   paint: (c, n, r) => {
     fill(c, pickOf(r, colors), 0, 0, n, n);
@@ -113,7 +50,7 @@ const quilt = (colors: string[], tile = 128): Skin => ({
     c.setLineDash([]);
   },
 });
-const planks = (colors: string[], nail: string, tile = 180, seam = 'rgba(30,14,14,.55)'): Skin => ({
+export const planks = (colors: string[], nail: string, tile = 180, seam = 'rgba(30,14,14,.55)'): Skin => ({
   tile,
   paint: (c, n, r, _ix, iy) => {
     for (let i = 0; i < 3; i++) {
@@ -133,7 +70,7 @@ const planks = (colors: string[], nail: string, tile = 180, seam = 'rgba(30,14,1
   },
 });
 /** Woven checks: two colours and where they cross. */
-const checks = (light: string, mid: string, dark: string, tile = 120): Skin => ({
+export const checks = (light: string, mid: string, dark: string, tile = 120): Skin => ({
   tile,
   paint: (c, n) => {
     fill(c, light, 0, 0, n, n);
@@ -178,7 +115,7 @@ const pile = (a: string, b: string, hair: string, tile = 150, many = 46): Skin =
     fluff(c, n, r, many, hair);
   },
 });
-const WATER: Skin = {
+export const WATER: Skin = {
   tile: 260,
   paint: (c, n, r) => {
     fill(c, '#51a9bb', 0, 0, n, n);
@@ -587,200 +524,6 @@ export const SKINS: Record<string, Skin> = {
         const [x, y] = [60 + r() * 140, 60 + r() * 140];
         for (let k = 0; k < 4; k++) line(c, [[x, y], [x + Math.cos(k * 1.6 + r()) * 40, y + Math.sin(k * 1.6) * 40], [x + Math.cos(k * 1.6 + 0.4) * 76, y + Math.sin(k * 1.6 + 0.4) * 76]], 3, 'rgba(70,120,160,.5)');
       }
-    },
-  },
-};
-
-export const LOOKS: Record<Theme, Look> = {
-  box: {
-    void: '#2a1c26', drape: ['#4a2c3a', '#17101a'], trim: '#b8433a', skin: quilt(CLOTHS), air: 'motes',
-    beyond: (c, r) => {
-      ringOf(c, 0, 0, 40 + r() * 60, 12, 'rgba(200,120,90,.14)');
-      ringOf(c, 0, 0, 24, 8, 'rgba(200,120,90,.12)');
-    },
-  },
-  // Honey-coloured wood, and daylight from the gap at the top.
-  drawer: {
-    void: '#c08a4e', trim: '#8a5426', skin: SKINS.felt!, light: [1.04, 1.01, 0.94], air: 'motes',
-    under: planks(['#c9945a', '#c28a4f', '#cf9d63'], '#8a5a2a', 330, 'rgba(110,62,24,.45)'),
-    // Sunk into the wood, not laid on top of it.
-    rims: [[30, '#7a4720'], [22, '#a86c36'], [7, INK]], side: [0, ''],
-    beyond: (c, r) => {
-      if (r() < 0.4) return;
-      line(c, [[-60, 0], [60, r() * 20 - 10]], 9, 'rgba(90,50,20,.35)');
-      disc(c, -62, 0, 12, pickOf(r, ['#d8432f', '#f2c230', '#2f7f8c']));
-    },
-  },
-  // All water, all morning.
-  laundry: {
-    void: '#50a8ba', trim: '#ffffff', skin: SKINS.stripes!, under: WATER, light: [0.98, 1.03, 1.05], air: 'bubbles',
-    rims: [[64, 'rgba(232,250,252,.35)'], [44, 'rgba(255,255,255,.75)'], [16, '#d5eef2'], [6, INK]], side: [14, 'rgba(24,82,104,.55)'],
-    worn: ['rgba(255,255,255,.2)', 'rgba(60,40,70,.35)'],
-    beyond: (c, r) => {
-      if (r() < 0.6) return;
-      for (let i = 0; i < 7; i++) disc(c, (r() - 0.5) * 130, (r() - 0.5) * 60, 14 + r() * 20, 'rgba(255,255,255,.65)');
-    },
-    mark: (c, r, q) => {
-      c.globalAlpha = 0.35;
-      line(c, [[-q, 0], [-q * 0.3, -18], [q * 0.4, 8], [q, -6]], 6, '#7a6a80');
-      line(c, [[-q * 0.8, 30], [0, 16], [q * 0.7, 36]], 5, '#7a6a80');
-      c.globalAlpha = 1;
-      void r;
-    },
-  },
-  // The back of the cupboard, in wallpaper.
-  pantry: {
-    void: '#5a2a1e', trim: '#e8dcb8', skin: SKINS.paper!, light: [1.08, 0.98, 0.86], air: 'crumbs',
-    under: {
-      tile: 240,
-      paint: (c, n, _r, ix, iy) => {
-        fill(c, '#5f2d20', 0, 0, n, n);
-        fill(c, '#55281c', 0, 0, n / 2, n);
-        if ((ix + iy) % 2) return;
-        line(c, [[n / 2, 170], [n / 2 - 12, 120], [n / 2, 80]], 7, 'rgba(214,150,90,.35)');
-        for (const [x, y] of [[-24, 0], [24, 0], [0, -26], [0, 18]] as const) disc(c, n / 2 + x, 74 + y, 15, 'rgba(214,120,80,.35)');
-      },
-    },
-    rims: [[18, INK], [13, '#e8dcb8'], [4, INK]], side: [86, '#a8683a'], worn: ['rgba(255,246,220,.16)', 'rgba(255,250,232,.65)'],
-    beyond: () => undefined,
-    mark: (c, r, q) => {
-      // Flour, and whoever walked through it.
-      for (let i = 0; i < 9; i++) disc(c, (r() - 0.5) * q * 1.3, (r() - 0.5) * q * 0.8, 10 + r() * 24, 'rgba(255,250,236,.28)');
-      for (let i = 0; i < 5; i++) disc(c, -q + i * 40, (i % 2) * 22, 7, 'rgba(90,50,30,.3)');
-    },
-  },
-  // Night. The moon comes in at the skylight and lies on the boards a long way down.
-  attic: {
-    void: '#1b1a34', trim: '#e3c07a', skin: SKINS.board!, light: [0.9, 0.93, 1.16], air: 'motes',
-    under: planks(['#24223f', '#1f1e39', '#282645'], '#100f20', 420, 'rgba(8,8,20,.6)'),
-    rims: [[34, '#6a4a7c'], [26, '#e3c07a'], [16, '#6a4a7c'], [5, INK]], side: [26, 'rgba(6,5,18,.65)'], worn: ['rgba(255,240,210,.0)', 'rgba(255,240,210,.0)'],
-    beyond: (c, r) => {
-      if (r() < 0.25) turned(c, 0, 0, -0.5, () => fill(c, 'rgba(190,205,255,.11)', -110, -260, 220, 520));
-      disc(c, 0, 0, 3 + r() * 4, 'rgba(255,236,190,.5)');
-    },
-  },
-  // Red heat below, and girders.
-  machine: {
-    void: '#1c1014', trim: '#d9b252', skin: SKINS.steel!, light: [1.08, 0.97, 0.9], air: 'sparks',
-    under: {
-      tile: 480,
-      paint: (c, n, r) => {
-        fill(c, '#1c1014', 0, 0, n, n);
-        const g = c.createRadialGradient(n / 2, n / 2, 10, n / 2, n / 2, n * 0.5);
-        g.addColorStop(0, `rgba(214,74,26,${0.25 + r() * 0.25})`);
-        g.addColorStop(1, 'rgba(120,30,16,0)');
-        c.fillStyle = g;
-        c.fillRect(0, 0, n, n);
-        for (const [a, b] of [[[0, 60], [n, 60]], [[60, 0], [60, n]]] as const) {
-          line(c, [a!, b!], 40, '#0c070a');
-          line(c, [a!, b!], 22, '#4a2a24');
-        }
-      },
-    },
-    rims: [[24, INK], [18, '#e3a72f'], [10, INK]], side: [60, '#2f2a35'], worn: ['rgba(255,220,150,.07)', 'rgba(242,194,48,.6)'],
-    beyond: (c, r) => {
-      const q = 60 + r() * 80;
-      ringOf(c, 0, 0, q, 26, 'rgba(150,84,40,.5)', [30, 18]);
-      ringOf(c, 0, 0, q * 0.55, 14, 'rgba(150,84,40,.45)');
-    },
-    mark: (c, r, q) => {
-      c.globalAlpha = 0.5;
-      c.font = `${Math.round(q * 0.8)}px Ranchers, sans-serif`;
-      c.textAlign = 'center';
-      c.fillStyle = '#e3a72f';
-      c.fillText(String(1 + Math.floor(r() * 9)), 0, q * 0.3);
-      ringOf(c, 0, 0, q * 0.62, 8, '#e3a72f', [40, 16]);
-      c.globalAlpha = 1;
-      c.textAlign = 'start';
-    },
-  },
-  jar: {
-    void: '#173630', drape: ['#2a5a4c', '#0d2420'], trim: '#a9d3c2', light: [0.94, 1.06, 0.98], air: 'motes',
-    skin: {
-      tile: 74,
-      paint: (c, n, r) => {
-        fill(c, '#3f7466', 0, 0, n, n);
-        for (let i = 0; i < 3; i++) {
-          const [x, y, q] = [r() * n, r() * n, 20 + r() * 14];
-          disc(c, x, y, q + 4, 'rgba(29,20,16,.8)');
-          disc(c, x, y, q, pickOf(r, ['#d8694a', '#e3a72f', '#5b8fb0', '#efe3c6', '#8562b8', '#c9879c']));
-          ringOf(c, x, y, q * 0.7, 2, 'rgba(29,20,16,.35)');
-          for (const [a, b] of [[-5, -5], [5, -5], [-5, 5], [5, 5]] as const) disc(c, x + a, y + b, 2.6, INK);
-        }
-      },
-    },
-    beyond: (c, r) => line(c, [[0, -80], [r() * 14, 0], [0, 80]], 14, 'rgba(210,245,230,.12)'),
-  },
-  // Earth and rubble, and nothing to see it by.
-  floor: {
-    void: '#17121c', trim: '#4a3c46', skin: SKINS.dust!, light: [0.96, 0.98, 1.1], air: 'embers',
-    under: {
-      tile: 200,
-      paint: (c, n, r) => {
-        fill(c, '#17121c', 0, 0, n, n);
-        for (let i = 0; i < 5; i++) disc(c, r() * n, r() * n, 8 + r() * 22, 'rgba(60,46,58,.4)');
-      },
-    },
-    rims: [[40, '#231b28'], [24, '#3a2e3a'], [8, '#1a1218']], side: [70, '#0a070d'], worn: ['rgba(255,225,170,.09)', 'rgba(216,67,47,.75)'],
-    beyond: () => undefined,
-    mark: (c, r, q) => {
-      if (r() < 0.5) for (let i = 0; i < 3; i++) line(c, [[-q + i * 24, -q * 0.4], [i * 24, 0], [q * 0.8 + i * 24, q * 0.5]], 5, 'rgba(20,12,20,.4)');
-      else for (let i = 0; i < 9; i++) disc(c, (r() - 0.5) * q * 1.6, (r() - 0.5) * q, 5 + r() * 10, 'rgba(216,200,170,.4)');
-    },
-  },
-  musicbox: {
-    void: '#3a0f2a', trim: '#f2cc74', skin: SKINS.satin!, light: [1.08, 0.97, 1.04], air: 'glitter',
-    under: {
-      tile: 300,
-      paint: (c, n, r) => {
-        fill(c, '#3a0f2a', 0, 0, n, n);
-        fluff(c, n, r, 70, 'rgba(210,90,150,.16)');
-        starAt(c, r() * n, r() * n, 8, 'rgba(242,204,116,.45)');
-      },
-    },
-    rims: [[34, INK], [28, '#f2cc74'], [18, '#a8762a'], [12, '#f2cc74'], [4, INK]], side: [44, '#7a4a1c'], worn: ['rgba(255,250,230,.14)', 'rgba(255,248,220,.75)'],
-    beyond: (c, r) => {
-      if (r() < 0.6) return;
-      for (let i = 0; i < 7; i++) line(c, [[-60 + i * 20, 60], [-60 + i * 20, -20 - i * 9 - r() * 12]], 9, 'rgba(242,204,116,.3)');
-    },
-    mark: (c, _r, q) => {
-      ringOf(c, 0, 0, q * 0.8, 7, 'rgba(255,240,200,.45)', [4, 14]);
-      starAt(c, 0, 0, q * 0.6, 'rgba(255,240,200,.28)');
-    },
-  },
-  // January, about four in the afternoon.
-  sill: {
-    void: '#a9c4dc', trim: '#ffffff', skin: SKINS.snow!, light: [0.95, 1, 1.09], air: 'snow',
-    under: {
-      tile: 520,
-      paint: (c, n, r, _ix, iy) => {
-        // Rooftops, a very long way below, going blue.
-        fill(c, iy % 2 ? '#a9c4dc' : '#b1cae0', 0, 0, n, n);
-        for (let i = 0; i < 3; i++) {
-          const [x, y, w] = [r() * n * 0.8, 120 + r() * 340, 70 + r() * 80];
-          c.beginPath();
-          c.moveTo(x, y);
-          c.lineTo(x + w / 2, y - 50);
-          c.lineTo(x + w, y);
-          c.closePath();
-          c.fillStyle = 'rgba(240,247,252,.65)';
-          c.fill();
-          fill(c, 'rgba(120,150,184,.5)', x + 8, y, w - 16, 36);
-          fill(c, 'rgba(255,214,120,.75)', x + w / 2 - 7, y + 10, 14, 14);
-        }
-      },
-    },
-    rims: [[40, 'rgba(120,160,196,.6)'], [30, '#ffffff'], [6, '#c4dbea']], side: [64, '#7f9fbe'], worn: ['rgba(130,170,205,.24)', 'rgba(90,130,170,.55)'],
-    beyond: (c, r) => {
-      if (r() < 0.6) return;
-      for (let i = 0; i < 5; i++) disc(c, -64 + i * 32, r() * 18, 26 + r() * 24, 'rgba(255,255,255,.4)');
-    },
-    mark: (c, r, q) => {
-      if (r() < 0.5) for (let i = 0; i < 8; i++) turned(c, -q + i * q * 0.27, i % 2 ? 16 : -16, 0.1, () => {
-        // Bird feet.
-        for (const a of [-0.6, 0, 0.6]) line(c, [[0, 0], [Math.cos(a) * 20, Math.sin(a) * 20]], 4, 'rgba(96,136,174,.6)');
-      });
-      else for (const k of [1, 0.7]) line(c, [[-q * k, 20 * k], [0, -24 * k], [q * k, 20 * k]], 13, 'rgba(150,190,218,.32)');
     },
   },
 };

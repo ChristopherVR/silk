@@ -1,10 +1,11 @@
 import { Container, Sprite } from 'pixi.js';
 import { boundsOf } from '../sim/shape.ts';
 import type { Zone } from '../sim/zone.ts';
-import { SQUASH, drawGround, type Box } from './art/ground.ts';
+import { drawGround, type Box } from './art/ground.ts';
 import { cel, dropCels } from './art/cels.ts';
+import { px, py } from './iso.ts';
 
-/** One piece of floor, in squashed floor space. */
+/** One piece of floor, on the page. */
 const [W, H] = [768, 576];
 interface Tile { sprite: Sprite; key: string }
 
@@ -24,10 +25,13 @@ export class Tiles {
       return out;
     };
     // Only the pieces that a door touches care whether it is open.
-    const doors = z.floor.filter((f) => f.needs).map((f, i) => [boundsOf(f), open & (1 << i) ? 'o' : 's'] as const);
+    const doors = z.floor.filter((f) => f.needs).map((f, i) => {
+      const [x0, y0, x1, y1] = boundsOf(f);
+      return [[px(x0, y1), py(x0, y0), px(x1, y0), py(x1, y1)], open & (1 << i) ? 'o' : 's'] as const;
+    });
     const lay = ([x, y]: [number, number]): boolean => {
       const box = { l: x * W, t: y * H, r: (x + 1) * W + 1, b: (y + 1) * H + 1 };
-      const state = doors.filter(([b]) => b[2] > box.l - 90 && b[0] < box.r + 90 && b[3] * SQUASH > box.t - 90 && b[1] * SQUASH < box.b + 90).map(([, s]) => s).join('');
+      const state = doors.filter(([b]) => b[2]! > box.l - 200 && b[0]! < box.r + 200 && b[3]! > box.t - 330 && b[1]! < box.b + 330).map(([, s]) => s).join('');
       const [at, key] = [`${x},${y}`, `ground:${z.id}:${x},${y}:${state}`];
       const old = this.laid.get(at);
       if (old?.key === key) return false;

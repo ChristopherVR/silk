@@ -10,11 +10,11 @@ import { BOSSES } from './enemies/bosses.ts';
 import { MOBS, type MobDef } from './enemies/mobs.ts';
 import { dist } from './math.ts';
 import type { Puzzle } from './puzzles.ts';
-import { CURIOS, LINES, NAMES, RIDDLES } from './story.ts';
+import { CURIOS, LINES, NAMES, RIDDLES, type Line } from './story.ts';
 import type { BossKind, MobKind, ShotKind } from './types.ts';
 import type { Shape } from './shape.ts';
 import { SPILLS, TRAP_WARN, zipAt, type SpillKind, type Trap } from './terrain.ts';
-import { ZONES, addZone, confine, openMask, type Floor, type Loot, type Theme, type Zone } from './zone.ts';
+import { ZONES, addZone, confine, openMask, type Floor, type Loot, type Theme, type Zone, type ZonePlan } from './zone.ts';
 
 /**
  * Expansions and mods. A pack is one JSON file of places, bosses, regulars, charms, weapons and curios,
@@ -49,15 +49,15 @@ export interface Pack {
   sounds: Record<string, string>;
   /** Which sound is the recording of which line. */
   voices: Record<string, string>;
-  zones: Zone[];
+  zones: ZonePlan[];
   doors: Door[];
   shop: typeof SHOP;
-  words: { lines: Record<string, { who: string; text: string }>; curios: Record<string, { name: string; text: string }>; riddles: Record<string, string> };
+  words: { lines: Record<string, Line>; curios: Record<string, { name: string; text: string }>; riddles: Record<string, string> };
 }
 
-const THEMES: Theme[] = ['box', 'drawer', 'laundry', 'pantry', 'attic', 'machine', 'jar', 'floor', 'musicbox', 'sill'];
+const THEMES: Theme[] = ['box', 'drawer', 'laundry', 'pantry', 'attic', 'machine', 'jar', 'floor', 'musicbox', 'sill', 'quilt', 'globe', 'spice', 'reef', 'jungle', 'moon'];
 const SONGS = [...THEMES, 'mini', 'secret', 'baron', 'mangle', 'kettle', 'jack', 'stitcher', 'mothking', 'prima', 'vane'];
-const SHOTS: ShotKind[] = ['pin', 'needle', 'button', 'bubble', 'lid', 'ball', 'card', 'shot', 'dust', 'spark', 'bomb', 'note', 'feather', 'snow'];
+const SHOTS: ShotKind[] = ['pin', 'needle', 'button', 'bubble', 'lid', 'ball', 'card', 'shot', 'dust', 'spark', 'bomb', 'note', 'feather', 'snow', 'ice', 'seed', 'ink', 'star', 'egg', 'drop'];
 export const SCENERY = ['spool', 'button', 'cushion', 'soap', 'basket', 'tin', 'bottle', 'cup', 'blocks', 'drum', 'gear', 'spring', 'candle', 'hat',
   'stack', 'reel', 'pin', 'bead', 'linen', 'bigpeg', 'jamjar', 'cheese', 'saucepan', 'house', 'tower', 'tree', 'book', 'trunkcase', 'piston', 'bobbin', 'oildrum', 'matchbox', 'nail', 'mushroom', 'cocoon', 'wool',
   'crumb', 'post', 'chime', 'key', 'jewelbox', 'fir', 'snowball', 'chimney', 'frostpot'];
@@ -197,11 +197,12 @@ function readMove(r: Reader, o: Raw, at: string, mobs: string[]): Move {
 
 const MOD_KEYS: (keyof Mods)[] = [
   'hp', 'stamina', 'speed', 'regen', 'dodgeCost', 'iframes', 'parryTo', 'heal', 'flasks', 'specialCost', 'power', 'armor', 'poise', 'thread', 'revive', 'greed', 'luck',
-  'desperate', 'proud', 'leech', 'riposte',
+  'desperate', 'proud', 'leech', 'riposte', 'trail', 'thorns', 'echo', 'feast', 'slip', 'reply', 'juggle', 'wind', 'verve',
 ];
 /** Charms that would break the sums rather than bend them are turned down. */
 const MOD_RANGE: Partial<Record<keyof Mods, Range>> = {
   hp: [-60, 120], stamina: [-50, 100], iframes: [-6, 10], parryTo: [-5, 12], heal: [-30, 60], flasks: [-2, 3], specialCost: [-30, 50], armor: [-0.5, 0.4], desperate: [0, 1.5], proud: [0, 1], leech: [0, 6], riposte: [0, 120],
+  trail: [0, 30], thorns: [0, 40], echo: [0, 0.6], feast: [0, 0.15], slip: [0, 40],
 };
 
 function readLoot(r: Reader, v: unknown, at: string, has: { charms: string[]; weapons: string[] }): Loot {
@@ -289,7 +290,7 @@ export function readPack(raw: unknown): { pack: Pack; problems: string[] } {
     const at = `mobs.${k}`;
     taken(MOBS, k, at);
     taken(BOSSES, k, at);
-    const acts = r.pick(o, 'acts', at, (Object.keys(MOBS) as MobKind[]).filter((m) => !MOBS[m].acts));
+    const acts = r.pick(o, 'acts', at, (Object.keys(MOBS) as MobKind[]).filter((m) => !MOBS[m].acts && m !== 'dummy'));
     const like = MOBS[acts];
     const art = picture(o, at);
     mobs[k] = {
@@ -337,7 +338,7 @@ export function readPack(raw: unknown): { pack: Pack; problems: string[] } {
     }
   }
 
-  const zones: Zone[] = [];
+  const zones: ZonePlan[] = [];
   const used = new Set<string>();
   const allSpots = (key: 'chests' | 'lamps') => Object.values(ZONES).flatMap((z) => z[key].map((o) => o.id));
   const ids = { chest: new Set(allSpots('chests')), lamp: new Set(allSpots('lamps')), sets: new Set(Object.values(ZONES).flatMap((z) => z.switches.map((s) => s.sets))) };
@@ -360,7 +361,7 @@ export function readPack(raw: unknown): { pack: Pack; problems: string[] } {
       once(used, boss, `${a}.boss`);
       return { id: boss as BossKind, ...r.spot(v.at, `${a}.at`), r: r.num(v, 'radius', a, [280, 800]), ...need(v) };
     }, 8);
-    const z: Zone = {
+    const z: ZonePlan = {
       id: k, pack: id, name: r.text(o, 'name', at, 40), theme: r.pick(o, 'theme', at, THEMES),
       depth: [r.num(o, 'health', at, [0.5, 6], 1), r.num(o, 'damage', at, [0.5, 4], 1)],
       floor, arenas,
@@ -539,7 +540,8 @@ function flips(start: number[]): boolean {
 }
 
 /** Everything in a place has to be somewhere feet can get to. */
-function standsOnFloor(r: Reader, z: Zone, at: string): void {
+function standsOnFloor(r: Reader, plan: ZonePlan, at: string): void {
+  const z: Zone = { ...plan, captives: [] };
   const every = openMask(z, z.floor.flatMap((f) => f.needs ?? []));
   const things = { arenas: z.arenas, lamps: z.lamps, mobs: z.mobs.flatMap((m) => (m.walk ? [m, m.walk] : [m])), chests: z.chests, exits: z.exits, switches: z.switches, curios: z.curios!, puzzles: z.puzzles!.flatMap((p) => p.parts), springs: z.springs!.flatMap((s) => [s, { x: s.tx, y: s.ty }]),
     zips: z.zips!.flatMap((l) => [l, { x: l.tx, y: l.ty }].flatMap((o) => [o, zipAt(z, o.x, o.y) ?? o])) };

@@ -72,25 +72,20 @@ export function openSettings(host: HTMLElement): void {
 
 export function openControls(host: HTMLElement): void {
   const row = (tag: 'th' | 'td', cells: string[]) => el('tr', '', '', ...cells.map((c) => el(tag, '', c)));
-  if (HANDHELD) {
-    return void sheet(host, 'Controls', [
-      el('table', 'keys', '', row('th', ['', 'Touch', 'Gamepad']), ...Object.values(CONTROLS).map((c) => row('td', [c.does, c.touch, c.pad]))),
-      el('p', 'hint', 'Swings go for whatever is nearest. Turned sideways, there is more to see. A paired gamepad works too.'),
-    ]);
-  }
-  const table = el('table', 'keys', '', row('th', ['', 'Keyboard and mouse', 'Second keyboard', 'Gamepad']),
-    ...Object.values(CONTROLS).map((c) => row('td', [c.does, c.keys, c.keys2, c.pad])));
-  sheet(host, 'Controls', [table, el('p', 'hint', 'A second player joins with numpad Enter or a gamepad’s A button. Up to four can share a screen.')]);
+  const touch = document.body.classList.contains('touch');
+  const table = touch
+    ? el('table', 'keys', '', ...Object.values(CONTROLS).map((c) => row('td', [c.does, c.touch])))
+    : el('table', 'keys', '', row('th', ['', 'Keyboard and mouse', 'Second keyboard', 'Gamepad']),
+      ...Object.values(CONTROLS).map((c) => row('td', [c.does, c.keys, c.keys2, c.pad])));
+  sheet(host, 'Controls', [table, el('p', 'hint', touch ? 'Put your left thumb down anywhere on the left side to walk. Tap Thread to hold it, then tap Attack, Heavy or Special. Your blows find the nearest enemy.' : 'A second player joins with numpad Enter or a gamepad’s A button. Up to four can share a screen.')]);
 }
 
-/** A phone or a tablet: thumbs first. */
-export const HANDHELD = matchMedia('(pointer: coarse)').matches;
 /** The build published as a page of its own, with no server behind it. */
 export const SOLO = import.meta.env.MODE === 'artifact';
 
 export const CREDITS = [
   ['Voices', 'Computer voices made with Kokoro (Apache 2.0).'],
-  ['Music', 'Written in code for this game with Strudel, and played on the FluidR3 GM soundfont (MIT).'],
+  ['Music', 'Written in code for this game with Strudel. Played on VSCO 2 Community Edition by Versilian Studios (CC0), Salamander Grand Piano by Alexander Holm (CC BY 3.0), tonejs-instruments by Nicholaus Brosowsky (CC BY 3.0), and the MuseScore General and FluidR3 soundfonts (MIT).'],
   ['Lettering', 'Ranchers by Impallari Type and Limelight by Sorkin Type (Open Font Licence).'],
   ['Drawn with', 'PixiJS (MIT).'],
 ] as const;
@@ -134,8 +129,8 @@ export interface TitleActions {
   restart: (c: TitleChoice) => void;
 }
 
-/** The title card. Rebuilt each time it is shown, so it always tells the truth about the save. */
-export function buildTitle(menu: HTMLElement, story: Campaign, was: { hero: HeroId; name: string; code: string }, go: TitleActions): { note: (t: string) => void } {
+/** The title card. `solo` leaves out the online row, for a build with no server behind it. Rebuilt each time it is shown, so it always tells the truth about the save. */
+export function buildTitle(menu: HTMLElement, story: Campaign, was: { hero: HeroId; name: string; code: string; solo: boolean }, go: TitleActions): { note: (t: string) => void } {
   const choice: TitleChoice = { hero: was.hero, name: was.name, tier: story.difficulty };
   const nameBox = el('input');
   Object.assign(nameBox, { maxLength: 14, placeholder: 'Your name', value: was.name });

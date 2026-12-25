@@ -34,7 +34,7 @@ test('hostile saves are defused', () => {
   const bag = { weapons: { silver: 99, nope: 1, __proto__: 3 }, charms: ['hem', 'hem', 'x'], items: { pepper: 1e9 }, wax: -4, weapon: 'nope', worn: ['hem', 'wing', 'knot', 'spool'], item: 'bomb' };
   expect(cleanProfile({ hero: 'zip', bag }).bag).toEqual({ weapons: { snips: 0, silver: 5 }, charms: ['hem'], items: { pepper: 9 }, wax: 0, weapon: 'snips', worn: ['hem'], item: '' });
   expect(cleanCampaign({ flags: ['boss:baron', 'boss:baron', '<b>', 7, 'x'.repeat(500)], loop: Infinity, difficulty: 'toString', lamp: 'moon' }))
-    .toEqual({ flags: ['boss:baron'], loop: 0, difficulty: 'snug', lamp: 'box' });
+    .toEqual({ flags: ['boss:baron'], loop: 0, difficulty: 'snug', lamp: 'drawer' });
 });
 
 test('client prediction lands exactly where the server does', () => {

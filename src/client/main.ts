@@ -1,31 +1,32 @@
 import '@fontsource/limelight';
 import '@fontsource/ranchers';
 import './style.css';
-import { HEROES, HERO_IDS, PLAYER } from '../sim/data.ts';
-import { BOSSES } from '../sim/enemies/bosses.ts';
-import { CURIOS, LINES, NAMES, SCENES, sceneAt, talkFor } from '../sim/story.ts';
-import { Btn, DT, type BossKind, type HeroId } from '../sim/types.ts';
-import { SQUASH } from './art/ground.ts';
+import { HEROES, HERO_IDS } from '../sim/data.ts';
+import { puzzleFlag } from '../sim/puzzles.ts';
+import { CURIOS, LINES, NAMES, cuesBetween, sceneAt, talkFor } from '../sim/story.ts';
+import { Btn, DT, type HeroId } from '../sim/types.ts';
+import { zoneOf } from '../sim/world.ts';
+import { ZONES } from '../sim/zone.ts';
+import { autoAim } from './aim.ts';
 import { LIVELY } from './art/found.ts';
 import { drawProp } from './art/props.ts';
-import { audioState, playEvent, setTrack, startAudio, toggleMute } from './audio.ts';
+import { audioState, cue, muffle, setAir, setHeat, setTrack, startAudio, toggleMute } from './audio.ts';
 import { openBook } from './book.ts';
+import { Foley, playEvent } from './foley.ts';
 import { Hud } from './hud.ts';
 import { NEUTRAL, endInputTick, joiners, padNav, pads, read, setMenus, startInput, type Device, type Nav } from './input.ts';
-import { HANDHELD, SOLO, buildTitle, heroPicks, openControls, openSettings, sheet, type TitleChoice } from './menus.ts';
+import { SOLO, buildTitle, heroPicks, openControls, openSettings, sheet, type TitleChoice } from './menus.ts';
 import { loadPacks } from './packs.ts';
-import { Panels } from './panels.ts';
+import { Panels, type PanelKind } from './panels.ts';
 import { Renderer } from './renderer.ts';
+import { Score } from './score.ts';
 import { loadHero, loadStory, mergeStory, resetStory, saveHero, saveStory, slip } from './saves.ts';
 import { Session, type Local, type View } from './session.ts';
 import { onSettings, settings } from './settings.ts';
 import { Speech } from './speech.ts';
-import { puzzleFlag } from '../sim/puzzles.ts';
-import { spotNear, zoneOf } from '../sim/world.ts';
-import { mountTouch, tapTouch, updateTouch } from './touch.ts';
-import { ZONES } from '../sim/zone.ts';
-import { anyScreen, button, closeScreen, el, navigate, onScreens, openScreen } from './ui.ts';
 import { store } from './store.ts';
+import { TouchPad, thumbs } from './touch.ts';
+import { anyScreen, button, closeScreen, el, navigate, onScreens, openScreen } from './ui.ts';
 
 const stage = document.querySelector<HTMLElement>('#stage')!;
 const menu = document.querySelector<HTMLElement>('#menu')!;
@@ -36,8 +37,6 @@ const speech = new Speech();
 let session: Session | null = null;
 let lastView: View | null = null;
 let guest = false;
-/** Whether the last thing to touch the page was a finger. */
-let thumbs = HANDHELD;
 /** The one device a menu listens to, when it belongs to one player. */
 let owner: Device | null = null;
 let paused: (() => void) | null = null;
@@ -58,7 +57,7 @@ let hero: HeroId = HERO_IDS.find((h) => h === store.get('silk:hero')) ?? 'bobbin
 let title = { note: (_: string) => {} };
 function showTitle(why = ''): void {
   const code = new URLSearchParams(location.search).get('room')?.slice(0, 4).toUpperCase() ?? '';
-  title = buildTitle(menu, loadStory(), { hero, name: store.get('silk:name') ?? '', code }, {
+  title = buildTitle(menu, loadStory(), { hero, name: store.get('silk:name') ?? '', code, solo: SOLO }, {
     play: (c) => start({ online: false }, c),
     host: (c) => start({ online: true, code: '' }, c),
     join: (c, room) => start({ online: true, code: room }, c),
@@ -81,12 +80,15 @@ function start(mode: { online: false } | { online: true; code: string }, c: Titl
   guest = mode.online && mode.code !== '';
   // Whoever pressed Play with a pad plays with the pad.
   const pad = pads().find((p) => p.buttons.some((b) => b.pressed));
-  const device: Device = pad ? (`pad${pad.index}` as Device) : thumbs ? 'touch' : 'keys';
+  const device: Device = pad ? (`pad${pad.index}` as Device) : lastPointer === 'touch' ? 'touch' : 'keys';
+  document.body.classList.toggle('touch', device === 'touch');
+  if (device === 'touch') fillScreen();
   const me: Session = session = new Session(mode, [{ profile: loadHero(0, hero, c.name), device }], { ...loadStory(), difficulty: c.tier }, {
     onReady: (room) => {
       closeScreen(menu);
       if (device !== 'touch') sticky.add(device);
       hud.show(true);
+      if (device === 'touch' && innerHeight > innerWidth) hud.say('Turn your phone on its side for a wider view', 5000);
       if (!room) return;
       history.replaceState(null, '', `?room=${room}`);
       hud.say(`Room ${room}: share the code or this page's link`, 7000);
@@ -95,6 +97,12 @@ function start(mode: { online: false } | { online: true; code: string }, c: Titl
     onNotice: (msg) => hud.say(msg),
     onProgress: () => me === session && persist(),
   });
+}
+
+/** A phone's own bars take a third of a small screen. Not every browser allows this, and the game does not need it. */
+function fillScreen(): void {
+  const turn = screen.orientation as ScreenOrientation & { lock?: (to: string) => Promise<void> };
+  void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => turn.lock?.('landscape')).catch(() => {});
 }
 
 function leave(why = ''): void {
@@ -107,9 +115,11 @@ function leave(why = ''): void {
   lastView = null;
   owner = null;
   speech.cut('');
+  foley = new Foley();
   renderer.reset();
+  pad.update(null, 0);
   hud.show(false);
-  history.replaceState(null, '', location.pathname);
+  if (!SOLO) history.replaceState(null, '', location.pathname);
   showTitle(why);
 }
 
@@ -141,7 +151,26 @@ function pause(): void {
   ], 'Back to it', () => void (paused = null));
 }
 
-function openPanel(l: Local, kind: 'lamp' | 'kit' | 'shop' | 'smith'): void {
+/** A keeper has fallen: let everyone here choose a trimming, one after another. */
+function offerTrims(view: View): void {
+  if (!session || view.fight === 'active' || view.scene || view.wipe || anyScreen()) return;
+  for (const l of session.locals) {
+    const p = view.players.find((o) => o.id === l.pid);
+    const key = p?.offer.join() ?? '';
+    if (!key) shown.delete(l.pid!);
+    if (!p || !key || p.hp <= 0 || shown.get(l.pid!) === key) continue;
+    // Let the applause finish first.
+    if ((applause ||= performance.now() + 1600) > performance.now()) return;
+    applause = 0;
+    shown.set(l.pid!, key);
+    return openPanel(l, 'trim');
+  }
+}
+let applause = 0;
+/** The last offer each player here was shown, so putting it off does not bring it straight back. */
+const shown = new Map<number, string>();
+
+function openPanel(l: Local, kind: PanelKind): void {
   if (!session || anyScreen()) return;
   owner = l.device;
   panels.open(session, l, kind);
@@ -185,8 +214,10 @@ function converse(l: Local, npc: string, view: View): void {
 /** A closer look at something odd. */
 function examine(l: Local, id: string): void {
   const curio = CURIOS[id];
-  if (!session || !curio || anyScreen()) return;
-  const look = Object.values(ZONES).flatMap((z) => z.curios ?? []).find((c) => c.id === id)?.look ?? id;
+  const at = Object.values(ZONES).flatMap((z) => z.curios ?? []).find((c) => c.id === id);
+  // Some things are said out loud instead.
+  if (!session || !curio || at?.line || anyScreen()) return;
+  const look = at?.look ?? id;
   const art = el('canvas');
   art.width = art.height = 300;
   const c = art.getContext('2d')!;
@@ -272,49 +303,28 @@ function rummage(l: Local): void {
   else if (!lastView?.scene) openPanel(l, 'kit');
 }
 
+addEventListener('pagehide', persist);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  persist();
+  // Someone answered their phone.
+  if (session && !session.online) pause();
+});
+// Whoever is at the keys may put a thumb on the glass instead, or the other way about.
+let lastPointer = matchMedia('(pointer: coarse)').matches ? 'touch' : '';
+const byHand = () => document.body.classList.toggle('touch', lastPointer === 'touch');
+byHand();
 addEventListener('pointerdown', (e) => {
-  thumbs = e.pointerType === 'touch';
-  if (thumbs) session?.swapDevice('keys', 'touch');
+  lastPointer = e.pointerType;
+  if (lastPointer === 'touch') session?.swapDevice('keys', 'touch');
+  byHand();
+  startAudio();
 }, true);
 addEventListener('keydown', () => {
-  thumbs = false;
+  lastPointer = '';
   session?.swapDevice('touch', 'keys');
+  byHand();
 }, true);
-mountTouch(document.body, {
-  kit: () => {
-    const l = session?.locals.find((o) => o.device === 'touch');
-    if (l && !anyScreen()) rummage(l);
-  },
-  pause,
-});
-
-/**
- * A thumb cannot point, so swings go for whoever is nearest, then for a part of a puzzle or a loose
- * wall in reach. With nothing about, they go the way you are walking.
- */
-function aimFor(l: Local): { ax: number; ay: number } {
-  const [v, p] = [lastView, l.now];
-  if (!v || !p) return { ax: 0, ay: 0 };
-  const z = zoneOf(v);
-  const near = (all: { x: number; y: number }[], reach: number) => {
-    let best: { x: number; y: number } | null = null;
-    for (const o of all) {
-      const d = Math.hypot(o.x - p.x, o.y - p.y);
-      if (d >= reach) continue;
-      reach = d;
-      best = o;
-    }
-    return best;
-  };
-  const at = near(v.enemies.filter((e) => e.hp > 0 && e.z >= 0), v.fight === 'active' ? 900 : 380)
-    ?? near([...(z.puzzles ?? []).filter((q) => !v.flags.includes(puzzleFlag(q)) && !['step', 'path', 'lure'].includes(q.kind)).flatMap((q) => q.parts), ...z.switches.filter((s) => s.kind !== 'lever' && !v.flags.includes(s.sets))], 170);
-  if (!at) return { ax: 0, ay: 0 };
-  const d = Math.hypot(at.x - p.x, at.y - p.y) || 1;
-  return { ax: (at.x - p.x) / d, ay: (at.y - p.y) / d };
-}
-addEventListener('pagehide', persist);
-document.addEventListener('visibilitychange', () => void (document.hidden && persist()));
-addEventListener('pointerdown', startAudio, { once: true });
 // Phones only count a finished tap, and may stop the sound again whenever a call comes in.
 addEventListener('click', startAudio);
 addEventListener('keydown', startAudio, { once: true });
@@ -339,6 +349,13 @@ function handlePads(now: number): void {
   }
 }
 
+/** What else is worth a swing: parts of puzzles, wicks and loose walls. */
+function oddments(v: View): { x: number; y: number }[] {
+  const z = zoneOf(v);
+  return [...(z.puzzles ?? []).filter((q) => !v.flags.includes(puzzleFlag(q)) && !['step', 'path', 'lure'].includes(q.kind)).flatMap((q) => q.parts),
+    ...z.switches.filter((o) => o.kind !== 'lever' && !v.flags.includes(o.sets))];
+}
+
 function tick(s: Session): void {
   if (!anyScreen() && s.locals.length && s.locals.length === s.usedDevices.length && s.locals.length < 4 && !lastView?.scene) {
     const d = joiners(s.usedDevices)[0];
@@ -346,7 +363,8 @@ function tick(s: Session): void {
   }
   s.step((l) => {
     if (panels.owner === l.pid || (talk && owner === l.device) || (paused && !s.online)) return NEUTRAL;
-    const i = l.device === 'touch' ? { ...read(l.device, { x: 0, y: 0 }, SQUASH), ...aimFor(l) } : read(l.device, l.now ? renderer.toScreen(l.now.x, l.now.y) : { x: 0, y: 0 }, SQUASH);
+    const i = read(l.device, l.now ? renderer.toScreen(l.now.x, l.now.y) : { x: 0, y: 0 });
+    if (l.device === 'touch' && l.now && lastView) Object.assign(i, autoAim(l.now, lastView.enemies, i, oddments(lastView)));
     if (!sticky.has(l.device)) return i;
     if (!i.buttons) sticky.delete(l.device);
     return { ...i, buttons: 0 };
@@ -354,22 +372,23 @@ function tick(s: Session): void {
   endInputTick();
 }
 
-/** Which record suits this moment, and how fast to spin it. */
-function score(view: View): void {
-  if (view.scene) return setTrack(SCENES[view.scene.id]!.music);
-  if (view.wipe) return setTrack('');
-  const z = zoneOf(view);
-  if (view.fight !== 'active') return setTrack(z.song ?? z.theme);
-  const boss = view.enemies.find((e) => e.kind === view.arena);
-  const def = BOSSES[view.arena as BossKind];
-  setTrack(def.song ?? (def.secret ? 'secret' : def.mini ? 'mini' : view.arena), 1 + ((boss?.phase ?? 1) - 1) * 0.045);
+const score = new Score();
+let foley = new Foley();
+/** Set the sound desk for this moment. */
+function mix(view: View, mine: number[], dt: number): void {
+  const desk = score.read(view, dt);
+  setTrack(desk.track, desk.speed);
+  setHeat(desk.heat);
+  setAir(desk.air);
+  muffle(anyScreen() && !talk);
+  foley.watch(view, mine, dt);
 }
 
 function hear(view: View, s: Session): void {
   for (const e of view.events) {
     renderer.react(e, view);
     hud.react(e, s, view);
-    playEvent(e);
+    playEvent(e, view);
     if (e.e === 'fight') {
       speech.cut(`go${1 + (view.tick % 3)}`);
     } else if (e.e === 'victory') speech.cut('win1');
@@ -394,8 +413,10 @@ function frame(now: number): void {
   const s = session;
   if (!s) {
     setTrack('title');
+    setHeat(0);
+    setAir('title');
+    muffle(false);
     renderer.drawTitle(dt);
-    updateTouch(undefined, { show: false, near: false, pals: false, fighting: false });
     return;
   }
   // Alone in this tab, paused means paused. Online, the others are still playing.
@@ -410,38 +431,46 @@ function frame(now: number): void {
   const view = s.view(debt / DT);
   if (!view) return renderer.drawTitle(dt);
   lastView = view;
-  hear(view, s);
-  if (session !== s) return;
+  // Before anything new is said, or it would be cut off with the scene.
   if (!view.scene && narrating) speech.cut('');
   narrating = !!view.scene;
+  hear(view, s);
+  if (session !== s) return;
   if (view.scene) {
     const { line } = sceneAt(view.scene.id, view.scene.t);
     if (line !== speech.current) speech.cut(line);
+    if (view.scene.id !== reel.id || view.scene.t < reel.t) reel = { id: view.scene.id, t: -1 };
+    // After a stall, a second's worth of missed sounds all at once would only be noise.
+    if (view.scene.t - reel.t < 60) cuesBetween(reel.id, reel.t, view.scene.t).forEach(cue);
+    reel.t = view.scene.t;
   } else if (!frozen) speech.update(dt);
-  score(view);
+  mix(view, s.locals.map((l) => l.pid), frozen ? 0 : dt);
+  offerTrims(view);
   panels.update(view);
   renderer.draw(view, s.locals.map((l) => l.pid), s.online, frozen ? 0 : dt);
   hud.subtitle(talk ? '' : speech.current, !!view.scene);
   hud.update(view, s, anyScreen());
   const thumb = s.locals.find((l) => l.device === 'touch');
-  const me = thumb && view.players.find((p) => p.id === thumb.pid);
-  document.body.classList.toggle('touch', !!thumb);
-  updateTouch(me, {
-    show: !!thumb && !view.scene && !anyScreen(), near: !!me && (!!spotNear(view, me) || view.players.some((o) => o !== me && (o.state === 'down' || o.state === 'pinned') && Math.hypot(o.x - me.x, o.y - me.y) < PLAYER.revive.range)),
-    pals: view.players.length > 1, fighting: view.fight === 'active',
-  });
+  pad.update(thumb && !anyScreen() ? view : null, thumb?.pid ?? 0);
   skip.hidden = !view.scene || anyScreen();
-  if (view.scene) skip.textContent = `${thumb ? 'Skip' : `${s.locals[0]?.device === 'keys' ? 'Space' : 'A'}: skip`}${view.players.length > 1 ? `  (${view.scene.votes.length}/${view.players.length})` : ''}`;
+  if (view.scene) skip.textContent = `${thumb ? 'Skip' : s.locals[0]?.device === 'keys' ? 'Space: skip' : 'A: skip'}${view.players.length > 1 ? `  (${view.scene.votes.length}/${view.players.length})` : ''}`;
   if ((sinceSave += dt) > 5) {
     sinceSave = 0;
     persist();
   }
 }
-const skip = el('button', 'skip');
-skip.type = 'button';
-skip.tabIndex = -1;
-skip.onclick = () => tapTouch(Btn.Dodge);
+/** How far the sounds of the running scene have been played. */
+let reel = { id: '', t: -1 };
+const skip = el('div', 'skip');
 document.querySelector('#hud')!.append(skip);
+skip.onclick = () => void (thumbs.tapped |= Btn.Dodge);
+const pad = new TouchPad(document.body, {
+  pause,
+  kit: () => {
+    const l = session?.locals.find((o) => o.device === 'touch');
+    if (l && !anyScreen()) rummage(l);
+  },
+});
 
 startInput(stage);
 // A page of its own may not be allowed to build code as it runs, which Pixi otherwise does.

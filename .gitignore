@@ -6,3 +6,4 @@ shots/
 .worktrees/
 tools/.cache/
 tools/audio/score.json
+__pycache__/

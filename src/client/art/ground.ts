@@ -1,32 +1,39 @@
-import type { BossKind } from '../../sim/types.ts';
-import { BOSSES } from '../../sim/enemies/bosses.ts';
 import { TAU } from '../../sim/math.ts';
-import { boundsOf } from '../../sim/shape.ts';
+import { boundsOf, type Shape } from '../../sim/shape.ts';
 import type { Spill } from '../../sim/terrain.ts';
-import type { Shape } from '../../sim/shape.ts';
 import { floorsOf, type Arena, type Floor, type Zone } from '../../sim/zone.ts';
+import { ONTO_FLOOR, SQUASH, px, py, toFloor } from '../iso.ts';
+import { arenaPaint, stageOf } from './arenas.ts';
+import { disc, fill, ringOf, starAt } from './brush.ts';
 import { INK, line, pen, type Ctx } from './ink.ts';
-import { LOOKS, SKINS, disc, fill, ringOf, starAt, type Skin } from './skins.ts';
+import { lookOf } from './looks/index.ts';
+import type { Rnd, Skin } from './looks/look.ts';
+import { SKINS } from './looks/materials.ts';
+import { CORNER, rim, type Run } from './rim.ts';
+import { hem, raise } from './walls.ts';
 
-/** Floor squash that fakes the three-quarter camera. */
-export const SQUASH = 0.72;
-const MARGIN = 420;
+/** How far down the side of the floor can be seen. */
+const DEPTH = 170;
+/** How far a wall, a side or a rim can reach over the edge of the piece it stands in. */
+const REACH = 330;
 
-/** Part of the painting, in squashed floor space. */
+/** Part of the painting, on the page. */
 export interface Box { l: number; t: number; r: number; b: number }
-/** The whole painting. Far too big to paint at once: see tiles.ts. */
+const pageBox = (f: Shape): Box => {
+  const [x0, y0, x1, y1] = boundsOf(f);
+  // A disc is as wide on the page as on the floor; a room is as wide as its corners.
+  if (f.kind === 'circle' || f.kind === 'ring') return { l: px(f.x, f.y) - f.r, r: px(f.x, f.y) + f.r, t: py(f.x, f.y) - f.r * SQUASH, b: py(f.x, f.y) + f.r * SQUASH };
+  return { l: px(x0, y1), r: px(x1, y0), t: py(x0, y0), b: py(x1, y1) };
+};
+const meets = (a: Box, b: Box, m = 0) => a.l < b.r + m && a.r > b.l - m && a.t < b.b + m && a.b > b.t - m;
+/** The whole painting: the floor, its walls and its sides. Far too big to paint at once: see tiles.ts. */
 export function groundBox(z: Zone): Box {
-  const all = z.floor.map(boundsOf);
-  const edge = (i: 0 | 1 | 2 | 3) => all.map((o) => o[i]);
+  const all = z.floor.map(pageBox);
   return {
-    l: Math.min(...edge(0)) - MARGIN, r: Math.max(...edge(2)) + MARGIN,
-    t: Math.floor((Math.min(...edge(1)) - MARGIN) * SQUASH), b: Math.ceil((Math.max(...edge(3)) + MARGIN) * SQUASH),
+    l: Math.floor(Math.min(...all.map((o) => o.l))) - 50, r: Math.ceil(Math.max(...all.map((o) => o.r))) + 50,
+    t: Math.floor(Math.min(...all.map((o) => o.t))) - REACH, b: Math.ceil(Math.max(...all.map((o) => o.b))) + DEPTH + 40,
   };
 }
-
-type Rnd = () => number;
-
-export const voidColor = (z: Zone) => LOOKS[z.theme].void;
 
 /** Loose washes of colour so flats never look like flats. */
 function washes(c: Ctx, x: number, y: number, w: number, h: number, n: number, r: Rnd): void {
@@ -46,7 +53,7 @@ function washes(c: Ctx, x: number, y: number, w: number, h: number, n: number, r
 
 /** Add one floor shape, grown by `g`, to a path. */
 function shape(p: Path2D, f: Shape, g: number): void {
-  if (f.kind === 'rect') p.roundRect(f.x0 - g, f.y0 - g, f.x1 - f.x0 + g * 2, f.y1 - f.y0 + g * 2, 26 + g);
+  if (f.kind === 'rect') p.roundRect(f.x0 - g, f.y0 - g, f.x1 - f.x0 + g * 2, f.y1 - f.y0 + g * 2, CORNER + g);
   else if (f.kind === 'circle') {
     p.moveTo(f.x + f.r + g, f.y);
     p.arc(f.x, f.y, f.r + g, 0, TAU);
@@ -66,295 +73,6 @@ function shape(p: Path2D, f: Shape, g: number): void {
   }
 }
 
-const ROSE = ['#b9544a', '#cf7a5c', '#d99a5e'];
-/** What is embroidered, painted or bolted onto each arena. Origin at its middle. */
-const ARENAS: Record<BossKind, (c: Ctx, R: number, r: Rnd) => void> = {
-  baron: (c, R) => {
-    linen(c, R, '#ead9ae');
-    // A great rose, stitch by stitch.
-    [[10, 420, 150], [8, 270, 120], [6, 135, 90]].forEach(([n, q, size], ring) => {
-      for (let i = 0; i < n!; i++) {
-        const a = (i / n!) * TAU + q!;
-        for (const s of [size!, size! * 0.62]) stitched(c, Math.cos(a) * q!, Math.sin(a) * q!, s * 0.95, s * 0.62, a, ROSE[ring]!, 8);
-      }
-    });
-    for (let i = 0; i < 10; i++) {
-      const a = ((i + 0.5) / 10) * TAU + 0.8;
-      stitched(c, Math.cos(a) * 610, Math.sin(a) * 610, 84, 30, a, '#5d8068', 9);
-    }
-  },
-  mangle: (c, R, r) => {
-    disc(c, 0, 0, R, '#a9c0c4');
-    for (let q = R - 60; q > 120; q -= 74) ringOf(c, 0, 0, q, 7, 'rgba(60,90,104,.3)');
-    for (let i = 0; i < 24; i++) line(c, [[Math.cos((i / 24) * TAU) * (R - 30), Math.sin((i / 24) * TAU) * (R - 30)], [Math.cos((i / 24) * TAU) * (R - 100), Math.sin((i / 24) * TAU) * (R - 100)]], 9, 'rgba(60,90,104,.35)');
-    disc(c, 0, 0, 118, INK);
-    disc(c, 0, 0, 108, '#8d98a4');
-    for (let i = 0; i < 12; i++) disc(c, Math.cos((i / 12) * TAU) * 70, Math.sin((i / 12) * TAU) * 70, 13, INK);
-    disc(c, 0, 0, 18, INK);
-    for (let i = 0; i < 70; i++) {
-      const [a, d, q] = [r() * TAU, Math.sqrt(r()) * R, 8 + r() * 26];
-      ringOf(c, Math.cos(a) * d, Math.sin(a) * d, q, 4, 'rgba(255,255,255,.55)');
-    }
-  },
-  kettle: (c, R) => {
-    disc(c, 0, 0, R, '#4b4350');
-    for (const [q, color] of [[R - 40, '#6b6470'], [560, '#c25a34'], [440, '#5b5361'], [330, '#e0803a'], [210, '#5b5361'], [120, '#f2b04a']] as const) {
-      ringOf(c, 0, 0, q, 34, INK);
-      ringOf(c, 0, 0, q, 23, color);
-    }
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU;
-      line(c, [[Math.cos(a) * 70, Math.sin(a) * 70], [Math.cos(a) * (R - 30), Math.sin(a) * (R - 30)]], 26);
-      line(c, [[Math.cos(a) * 74, Math.sin(a) * 74], [Math.cos(a) * (R - 34), Math.sin(a) * (R - 34)]], 13, '#3b3340');
-    }
-  },
-  jack: (c, R) => {
-    disc(c, 0, 0, R, '#e9c179');
-    for (let i = 0; i < 16; i += 2) {
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.arc(0, 0, R, (i / 16) * TAU, ((i + 1) / 16) * TAU);
-      c.fillStyle = '#c8524a';
-      c.fill();
-    }
-    ringOf(c, 0, 0, R - 40, 48, '#5a3a86');
-    for (let i = 0; i < 28; i++) starAt(c, Math.cos((i / 28) * TAU) * (R - 40), Math.sin((i / 28) * TAU) * (R - 40), 17, '#f2c230');
-    disc(c, 0, 0, 236, INK);
-    disc(c, 0, 0, 226, '#5a3a86');
-    starAt(c, 0, 0, 210, '#f2c230');
-  },
-  stitcher: (c, R, r) => {
-    // The needle plate: brushed steel, seam guides, and a slot down the middle.
-    disc(c, 0, 0, R, '#a5a7b2');
-    c.globalAlpha = 0.16;
-    for (let i = 0; i < 260; i++) {
-      const y = (r() - 0.5) * 2 * R;
-      const x = (r() - 0.5) * 2 * R;
-      line(c, [[x, y], [x + 90 + r() * 200, y]], 3, r() < 0.5 ? '#ffffff' : '#3b3340');
-    }
-    c.globalAlpha = 1;
-    for (let k = -5; k <= 5; k++) {
-      if (!k) continue;
-      line(c, [[k * 120, -R], [k * 120, R]], 6, 'rgba(38,35,46,.55)');
-      c.font = '46px Ranchers, sans-serif';
-      c.textAlign = 'center';
-      c.fillStyle = 'rgba(38,35,46,.7)';
-      c.fillText(String(Math.abs(k)), k * 120 + 26, 0);
-    }
-    fill(c, INK, -46, -330, 92, 660);
-    fill(c, '#26232e', -34, -318, 68, 636);
-    for (let i = 0; i < 11; i++) line(c, [[-26, -290 + i * 58], [26, -270 + i * 58]], 11, '#8d8794');
-    stitched(c, 0, 0, R - 46, R - 46, 0, '#c8412f', 12);
-  },
-  mothking: (c, R, r) => {
-    // A rug that has been dined on.
-    disc(c, 0, 0, R, '#5b2f45');
-    ringOf(c, 0, 0, R - 34, 40, '#8a6a4e');
-    ringOf(c, 0, 0, R - 110, 14, '#c9a878', [40, 26]);
-    disc(c, 0, 0, 330, '#3a2440');
-    ringOf(c, 0, 0, 330, 16, '#c9a878');
-    disc(c, 0, 0, 232, '#d9cfae');
-    disc(c, 84, -46, 212, '#3a2440');
-    for (let i = 0; i < 12; i++) starAt(c, Math.cos((i / 12) * TAU) * 490, Math.sin((i / 12) * TAU) * 490, 30, '#c9a878');
-    for (let i = 0; i < 26; i++) {
-      const [a, d, q] = [r() * TAU, 170 + Math.sqrt(r()) * (R - 200), 12 + r() * 30];
-      disc(c, Math.cos(a) * d, Math.sin(a) * d, q + 6, 'rgba(29,20,16,.75)');
-      disc(c, Math.cos(a) * d, Math.sin(a) * d, q, '#120d16');
-    }
-  },
-  biglint: (c, R, r) => {
-    linen(c, R, '#a99a86');
-    for (let i = 0; i < 40; i++) {
-      const [a, d] = [r() * TAU, Math.sqrt(r()) * R * 0.95];
-      disc(c, Math.cos(a) * d, Math.sin(a) * d, 14 + r() * 26, 'rgba(176,166,180,.4)');
-    }
-    stitched(c, 0, 0, R * 0.7, R * 0.7, 0, '#7a6a72', 9);
-  },
-  snapper: (c, R) => {
-    disc(c, 0, 0, R, '#c08a4a');
-    for (let q = R - 24; q > 30; q -= 44) ringOf(c, 0, 0, q, 20, 'rgba(120,76,34,.5)', [34, 22]);
-  },
-  marshal: (c, R) => {
-    disc(c, 0, 0, R, '#d3a05a');
-    for (let i = -6; i <= 6; i++) line(c, [[-R, i * 62], [0, i * 62 + 22], [R, i * 62]], 5, 'rgba(110,60,20,.3)');
-    ringOf(c, 0, 0, R * 0.66, 20, 'rgba(200,65,47,.65)');
-    ringOf(c, 0, 0, R * 0.34, 20, 'rgba(200,65,47,.65)');
-    line(c, [[-R * 0.8, 0], [R * 0.8, 0]], 14, 'rgba(200,65,47,.5)');
-    line(c, [[0, -R * 0.8], [0, R * 0.8]], 14, 'rgba(200,65,47,.5)');
-  },
-  crackjaw: (c, R) => {
-    disc(c, 0, 0, R, '#3d5a86');
-    ringOf(c, 0, 0, R - 50, 26, '#c8412f');
-    ringOf(c, 0, 0, R - 90, 12, '#f2c230');
-    starAt(c, 0, 0, R * 0.5, '#f7e9c8');
-  },
-  measure: (c, R) => {
-    // Tape, wound in.
-    disc(c, 0, 0, R, '#7a3d32');
-    for (let q = R - 26; q > 40; q -= 52) {
-      ringOf(c, 0, 0, q, 38, INK);
-      ringOf(c, 0, 0, q, 31, '#ecd48c');
-      const n = Math.round(q / 5);
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * TAU;
-        const deep = i % 5 ? 10 : 20;
-        line(c, [[Math.cos(a) * (q + 15), Math.sin(a) * (q + 15)], [Math.cos(a) * (q + 15 - deep), Math.sin(a) * (q + 15 - deep)]], i % 5 ? 2 : 3.5, 'rgba(60,30,20,.6)');
-      }
-    }
-  },
-  oddsock: (c, R, r) => {
-    disc(c, 0, 0, R, '#54707e');
-    // Everybody else's socks, in pairs.
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * TAU;
-      const q = R * (i % 2 ? 0.78 : 0.5);
-      const color = ['#d8694a', '#e3a72f', '#7fae5a', '#b06a8a'][i % 4]!;
-      for (const k of [0, 1]) {
-        c.save();
-        c.translate(Math.cos(a) * q + k * 26, Math.sin(a) * q);
-        c.rotate(r() * 0.5 - 0.25);
-        line(c, [[0, -26], [0, 12], [20, 16]], 22, INK);
-        line(c, [[0, -26], [0, 12], [20, 16]], 15, color);
-        line(c, [[-6, -28], [6, -28]], 7, '#f4e7c5');
-        c.restore();
-      }
-    }
-    ringOf(c, 0, 0, R - 26, 9, 'rgba(244,231,197,.6)', [26, 16]);
-  },
-  crust: (c, R) => {
-    // Gingham, and a very large plate.
-    disc(c, 0, 0, R, '#f1e4c8');
-    for (let i = -R; i < R; i += 80) {
-      fill(c, 'rgba(200,65,47,.42)', i, -R, 40, R * 2);
-      fill(c, 'rgba(200,65,47,.42)', -R, i, R * 2, 40);
-    }
-    disc(c, 0, 0, R * 0.62, INK);
-    disc(c, 0, 0, R * 0.6, '#f7f1e2');
-    ringOf(c, 0, 0, R * 0.52, 8, '#5b7fc4');
-    ringOf(c, 0, 0, R * 0.38, 5, 'rgba(60,40,40,.25)');
-  },
-  roly: (c, R) => {
-    disc(c, 0, 0, R, '#7fae9a');
-    for (const [q, color] of [[R * 0.86, '#f2c230'], [R * 0.66, '#d8694a'], [R * 0.46, '#5b8fb0'], [R * 0.26, '#f4e7c5']] as const) {
-      disc(c, 0, 0, q, 'rgba(29,20,16,.7)');
-      disc(c, 0, 0, q - 6, color);
-    }
-    for (let i = 0; i < 10; i++) starAt(c, Math.cos((i / 10) * TAU) * R * 0.76, Math.sin((i / 10) * TAU) * R * 0.76, 18, '#f7e9c8');
-  },
-  prima: (c, R) => {
-    disc(c, 0, 0, R, '#7a2f4c');
-    // The lid's mirror, silvered, with the gilt coming off its edge.
-    disc(c, 0, 0, R - 34, '#d9a95a');
-    disc(c, 0, 0, R - 58, '#a9c3cc');
-    for (let i = 0; i < 5; i++) line(c, [[-R * 0.62 + i * 90, R * 0.5 - i * 40], [R * 0.1 + i * 90, -R * 0.62 + i * 26]], 26 - i * 3, 'rgba(255,255,255,.2)');
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * TAU;
-      stitched(c, Math.cos(a) * R * 0.66, Math.sin(a) * R * 0.66, 88, 38, a, 'rgba(122,47,76,.6)', 8);
-      disc(c, Math.cos(a) * (R - 46), Math.sin(a) * (R - 46), 15, INK);
-      disc(c, Math.cos(a) * (R - 46), Math.sin(a) * (R - 46), 10, '#fbf0d0');
-    }
-    // Where she has worn it through, going round.
-    for (const q of [150, 178, 300]) ringOf(c, 0, 0, q, 6, 'rgba(60,70,90,.35)', [70, 24]);
-    disc(c, 0, 0, 70, INK);
-    disc(c, 0, 0, 61, '#d9a95a');
-    disc(c, 0, 0, 20, INK);
-  },
-  vane: (c, R) => {
-    // Slates, and a compass rose in lead.
-    disc(c, 0, 0, R, '#6f8794');
-    c.save();
-    c.beginPath();
-    c.arc(0, 0, R, 0, TAU);
-    c.clip();
-    for (let y = -R, row = 0; y < R; y += 74, row++) for (let x = -R - (row % 2) * 55; x < R; x += 110) {
-      fill(c, ['#6f8794', '#677e8c', '#78909c'][Math.abs(Math.round(x / 110) + row * 2) % 3]!, x, y, 110, 74);
-      line(c, [[x, y], [x, y + 60], [x + 55, y + 74], [x + 110, y + 60]], 5, 'rgba(34,46,58,.5)');
-    }
-    c.restore();
-    ringOf(c, 0, 0, R * 0.62, 20, INK);
-    ringOf(c, 0, 0, R * 0.62, 11, '#e8bd4a');
-    for (let i = 0; i < 8; i++) {
-      const long = i % 2 === 0;
-      c.save();
-      c.rotate((i / 8) * TAU);
-      const [q, w] = [R * (long ? 0.8 : 0.48), long ? 66 : 44];
-      for (const s of [-1, 1]) {
-        c.beginPath();
-        c.moveTo(0, -q);
-        c.lineTo(s * w, -w);
-        c.lineTo(0, 0);
-        c.closePath();
-        c.fillStyle = s < 0 ? '#f4e7c5' : i === 0 ? '#c8412f' : '#3b4a5a';
-        c.fill();
-        c.lineWidth = 6;
-        c.strokeStyle = INK;
-        c.stroke();
-      }
-      c.restore();
-    }
-  },
-  metronome: (c, R) => {
-    disc(c, 0, 0, R, '#5b2f3a');
-    // A stave bent into a ring, with the beats marked on it.
-    for (let i = 0; i < 5; i++) ringOf(c, 0, 0, R * 0.84 - i * 22, 4, '#f4e7c5');
-    for (let i = 0; i < 16; i++) {
-      const [a, q] = [(i / 16) * TAU, R * 0.84 - ((i * 7) % 5) * 22];
-      const [x, y] = [Math.cos(a) * q, Math.sin(a) * q];
-      disc(c, x, y, 13, i % 4 ? '#f4e7c5' : '#e8bd4a');
-      line(c, [[x + 10, y], [x + 10, y - 48]], 5, i % 4 ? '#f4e7c5' : '#e8bd4a');
-    }
-    for (const a of [-0.55, 0, 0.55]) line(c, [[0, 60], [Math.sin(a) * 170, 60 - Math.cos(a) * 170]], 10, 'rgba(244,231,197,.35)');
-    disc(c, 0, 60, 16, '#e8bd4a');
-  },
-  cactus: (c, R, r) => {
-    // A saucer, some sand, and a rake that somebody took trouble over.
-    disc(c, 0, 0, R, '#c2623d');
-    ringOf(c, 0, 0, R - 26, 12, '#e08a5e');
-    disc(c, 0, 0, R - 48, '#e8cf98');
-    for (let q = R - 74; q > 60; q -= 30) ringOf(c, 0, 0, q, 5, 'rgba(150,110,60,.32)');
-    for (let i = 0; i < 16; i++) {
-      const [a, d, q] = [r() * TAU, (0.3 + r() * 0.5) * R, 9 + r() * 15];
-      disc(c, Math.cos(a) * d, Math.sin(a) * d, q + 4, INK);
-      disc(c, Math.cos(a) * d, Math.sin(a) * d, q, ['#a9b4b8', '#c9b9a4', '#8d98a4'][i % 3]!);
-    }
-  },
-  unpicker: (c, R, r) => {
-    linen(c, R, '#4a4456');
-    // Seams, every one of them undone.
-    for (let i = 0; i < 9; i++) {
-      const a = r() * TAU;
-      c.save();
-      c.rotate(a);
-      const y = (r() - 0.5) * R * 1.3;
-      const color = ['#d8432f', '#3f7fc4', '#e8b03a', '#4f9a4a'][i % 4]!;
-      for (let x = -R; x < R; x += 44) line(c, [[x, y], [x + 16, y + (r() - 0.5) * 34], [x + 26, y + (r() - 0.5) * 22]], 5, color);
-      line(c, [[-R, y + 9], [R, y + 9]], 3, 'rgba(0,0,0,.35)');
-      c.restore();
-    }
-  },
-};
-function linen(c: Ctx, R: number, color: string): void {
-  disc(c, 0, 0, R, color);
-  c.lineWidth = 1.5;
-  c.strokeStyle = 'rgba(120,84,50,.13)';
-  for (let i = -R; i < R; i += 9) {
-    c.beginPath();
-    c.moveTo(i, -R);
-    c.lineTo(i, R);
-    c.moveTo(-R, i);
-    c.lineTo(R, i);
-    c.stroke();
-  }
-}
-function stitched(c: Ctx, x: number, y: number, rx: number, ry: number, a: number, color: string, w: number): void {
-  c.beginPath();
-  c.ellipse(x, y, rx, ry, a, 0, TAU);
-  c.setLineDash([22, 9]);
-  c.lineWidth = w;
-  c.strokeStyle = color;
-  c.stroke();
-  c.setLineDash([]);
-}
 function paintArena(c: Ctx, a: Arena, trim: string, r: Rnd): void {
   c.save();
   c.translate(a.x, a.y);
@@ -365,7 +83,11 @@ function paintArena(c: Ctx, a: Arena, trim: string, r: Rnd): void {
   c.beginPath();
   c.arc(0, 0, a.r, 0, TAU);
   c.clip();
-  (ARENAS[a.id] ?? ARENAS[BOSSES[a.id].looks ?? 'baron'])(c, a.r, r);
+  c.save();
+  // Turned back to face the camera, so pictures and lettering are the right way up.
+  c.rotate(-Math.PI / 4);
+  arenaPaint(a.id)(c, a.r, r);
+  c.restore();
   washes(c, -a.r, -a.r, a.r * 2, a.r * 2, 40, r);
   const edge = c.createRadialGradient(0, 0, a.r * 0.72, 0, 0, a.r);
   edge.addColorStop(0, 'rgba(50,20,30,0)');
@@ -380,35 +102,6 @@ const diceAt = (x: number, y: number, salt: number) => pen((((x + 900) * 7919 + 
 /** Every cell of a grid that something in the box could reach into. */
 function* cells(l: number, t: number, r: number, b: number, n: number, reach: number): Generator<[number, number]> {
   for (let y = Math.floor((t - reach) / n); y * n < b + reach; y++) for (let x = Math.floor((l - reach) / n); x * n < r + reach; x++) yield [x, y];
-}
-
-/** Now and then, something on the floor bigger than a tile: open ground needs things to steer by. */
-function mark(c: Ctx, r: Rnd, trim: string): void {
-  const kind = Math.floor(r() * 5);
-  const q = 90 + r() * 150;
-  c.rotate((r() - 0.5) * 1.2);
-  if (kind === 0) for (const k of [1, 0.72, 0.42]) stitched(c, 0, 0, q * k, q * k, 0, 'rgba(255,240,205,.3)', 7);
-  else if (kind === 1) {
-    // A patch, let in by somebody in a hurry.
-    fill(c, r() < 0.5 ? 'rgba(255,236,190,.16)' : 'rgba(40,16,30,.16)', -q, -q * 0.7, q * 2, q * 1.4);
-    c.setLineDash([24, 14]);
-    c.lineWidth = 6;
-    c.strokeStyle = trim;
-    c.globalAlpha = 0.55;
-    c.strokeRect(-q + 12, -q * 0.7 + 12, q * 2 - 24, q * 1.4 - 24);
-    c.setLineDash([]);
-  } else if (kind === 2) {
-    // Loose thread, going nowhere.
-    const pts: [number, number][] = [];
-    for (let i = 0; i < 9; i++) pts.push([-q * 1.4 + i * q * 0.35, (r() - 0.5) * q]);
-    line(c, pts, 9, 'rgba(29,20,16,.4)');
-    line(c, pts, 5, ['#d8432f', '#e8b03a', '#3f7fc4', '#f4e7c5'][Math.floor(r() * 4)]!);
-  } else if (kind === 3) {
-    // A stain that never came out.
-    disc(c, 0, 0, q * 0.8, 'rgba(60,24,20,.13)');
-    ringOf(c, 0, 0, q * 0.8, 9, 'rgba(60,24,20,.2)');
-    disc(c, q * 0.7, q * 0.4, q * 0.22, 'rgba(60,24,20,.15)');
-  } else for (let i = 0; i < 6; i++) stitched(c, Math.cos((i / 6) * TAU) * q * 0.5, Math.sin((i / 6) * TAU) * q * 0.5, q * 0.42, q * 0.2, (i / 6) * TAU, 'rgba(255,240,205,.32)', 6);
 }
 
 /** Where the ferries go, drawn on the water; and where the trains go, laid over everything. */
@@ -459,35 +152,6 @@ function drawRoutes(c: Ctx, zone: Zone, rails: boolean): void {
       c.stroke();
       c.restore();
     }
-  }
-}
-
-/** The town's streets, between the houses that places.ts puts up. */
-function drawStreets(c: Ctx): void {
-  const streets: [number, number, number, number][] = [[-3800, 2300, 3800, 2300], [-3800, 900, 3800, 900], [-1400, -900, -1400, 4700], [1400, -900, 1400, 4700]];
-  for (const [w, color] of [[300, '#e9dfc2'], [256, '#6a6a78']] as const) for (const [x0, y0, x1, y1] of streets) line(c, [[x0, y0], [x1, y1]], w, color);
-  for (const [x0, y0, x1, y1] of streets) {
-    c.setLineDash([60, 50]);
-    c.beginPath();
-    c.moveTo(x0, y0);
-    c.lineTo(x1, y1);
-    c.lineWidth = 11;
-    c.lineCap = 'butt';
-    c.strokeStyle = '#f7e9c0';
-    c.stroke();
-    c.setLineDash([]);
-  }
-  // Zebra crossings, and a round pond in the square.
-  for (const x of [-1400, 1400]) for (const y of [900, 2300]) for (const [dx, dy, up] of [[-210, 0, 0], [210, 0, 0], [0, -210, 1], [0, 210, 1]] as const) {
-    for (let i = -2; i < 3; i++) if (up) fill(c, '#f7f1e2', x + i * 46 - 13, y + dy - 34, 26, 68);
-    else fill(c, '#f7f1e2', x + dx - 34, y + i * 46 - 13, 68, 26);
-  }
-  disc(c, 0, 1600, 270, '#e9dfc2');
-  disc(c, 0, 1600, 240, '#f3ead0');
-  for (const [x, y, q] of [[2500, 2900, 230]] as const) {
-    disc(c, x, y, q + 16, '#4f8f54');
-    disc(c, x, y, q, '#5fb0d0');
-    ringOf(c, x - 30, y - 20, q * 0.6, 7, 'rgba(255,255,255,.5)');
   }
 }
 
@@ -556,20 +220,100 @@ function drawPlateOf(c: Ctx, t: NonNullable<Zone['traps']>[number]): void {
   c.restore();
 }
 
-/** Paint whatever part of a zone's floor shows in `box`, in squashed floor space. Neighbouring pieces match. */
+/** The dark a long way under the floor: a square that repeats. `near` is the clearer, closer layer. */
+export const DEEP = 1024;
+export function drawDeep(c: Ctx, zone: Zone, near: boolean): void {
+  const look = lookOf(zone);
+  const r = pen(near ? 91 : 17);
+  /** Draw something near an edge again on the far side, so the seams never show. */
+  const wrapped = (x: number, y: number, k: number, seed: number, draw: (r: Rnd) => void) => {
+    for (const dx of [-DEEP, 0, DEEP]) {
+      for (const dy of [-DEEP, 0, DEEP]) {
+        c.save();
+        c.translate(x + dx, y + dy);
+        c.scale(k, k * SQUASH);
+        draw(pen(seed));
+        c.restore();
+      }
+    }
+  };
+  if (!near) {
+    fill(c, look.void, 0, 0, DEEP, DEEP);
+    if (look.under) {
+      // Its own squares, made to fit an even number of times.
+      const { tile, paint } = look.under;
+      const many = Math.max(2, Math.round(DEEP / tile / 2) * 2);
+      for (let iy = 0; iy < many; iy++) for (let ix = 0; ix < many; ix++) {
+        c.save();
+        c.translate((ix * DEEP) / many, (iy * DEEP) / many);
+        c.beginPath();
+        c.rect(0, 0, DEEP / many + 0.5, DEEP / many + 0.5);
+        c.clip();
+        c.scale(DEEP / many / tile, DEEP / many / tile);
+        paint(c, tile, pen(ix * 7919 + iy * 104_729 + 3), ix, iy);
+        c.restore();
+      }
+    } else for (let i = 0; i < 9; i++) {
+      const q = 170 + r() * 190;
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, q);
+      const color = (look.deep ?? look.drape)[i % 2]!;
+      g.addColorStop(0, color);
+      g.addColorStop(1, `${color}00`);
+      wrapped(r() * DEEP, r() * DEEP, 1, 1, () => {
+        c.fillStyle = g;
+        c.fillRect(-q, -q, q * 2, q * 2);
+      });
+    }
+  }
+  for (let i = 0; i < (near ? 9 : look.under ? 0 : 14); i++) wrapped(r() * DEEP, r() * DEEP, near ? 1.9 : 1.1, i + 40, (q) => look.beyond(c, q));
+}
+
+/** The edges of the floor as they stand with these doors open. Worked out once: big places have a lot of edge. */
+export interface Edges { floors: Floor[]; runs: (Run & { box: Box })[] }
+const worked = new Map<string, Edges>();
+export function edges(zone: Zone, open: number): Edges {
+  const key = `${zone.id}:${open}`;
+  const old = worked.get(key);
+  if (old) return old;
+  const look = lookOf(zone);
+  const floors = floorsOf(zone, open);
+  const runs = rim(floors, 20, (i) => {
+    const f = floors[i]!;
+    return look.wall ? look.height(f, zone, ringIn(zone, f)) : 0;
+  }).map((run) => {
+    const [xs, ys] = [run.pts.map((p) => p.x), run.pts.map((p) => p.y)];
+    return { ...run, box: { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) } };
+  });
+  // Far things first: a side can hang in front of the room below it, never over its floor.
+  runs.sort((a, b) => a.pts[0]!.y - b.pts[0]!.y);
+  if (worked.size > 3) worked.clear();
+  worked.set(key, { floors, runs });
+  return { floors, runs };
+}
+const ringIn = (zone: Zone, f: Floor) => (f.kind === 'circle' ? zone.arenas.find((a) => a.x === f.x && a.y === f.y) : undefined);
+
+/** Paint whatever part of a zone shows in `box`, as the camera sees it. Outside the floor stays clear. Neighbouring pieces match. */
 export function drawGround(c: Ctx, zone: Zone, open: number, box: Box = groundBox(zone)): void {
-  const look = LOOKS[zone.theme];
+  const look = lookOf(zone);
   const salt = zone.id.length * 37 + 42;
-  const [l, t, right, b] = [box.l, box.t / SQUASH, box.r, box.b / SQUASH];
-  const [w, h] = [right - l, b - t];
-  const shows = ([x0, y0, x1, y1]: [number, number, number, number], m = 80) => x1 > l - m && x0 < right + m && y1 > t - m && y0 < b + m;
-  c.save();
-  c.scale(1, SQUASH);
+  const all = edges(zone, open);
+  const runs = all.runs.filter((q) => meets(q.box, box, REACH));
+  // Paths first, so that they run up to a room and not across it.
+  const floors = all.floors.filter((f) => meets(pageBox(f), box, 120)).sort((a, b) => Number(b.kind === 'lane') - Number(a.kind === 'lane'));
+  const corners = [toFloor(box.l, box.t), toFloor(box.r, box.t), toFloor(box.l, box.b), toFloor(box.r, box.b)];
+  const [l, right] = [Math.min(...corners.map((p) => p[0])), Math.max(...corners.map((p) => p[0]))];
+  const [t, b] = [Math.min(...corners.map((p) => p[1])), Math.max(...corners.map((p) => p[1]))];
+  /** Is this bit of floor, `m` across, anywhere in the piece? */
+  const shows = (x: number, y: number, m: number) => {
+    const [sx, sy] = [px(x, y), py(x, y)];
+    return sx > box.l - m && sx < box.r + m && sy > box.t - m && sy < box.b + m;
+  };
+  const inView = (q: [number, number, number, number], m = 80) => q[2] > l - m && q[0] < right + m && q[3] > t - m && q[1] < b + m;
   /** One material, over whatever is clipped. */
   const lay = (skin: Skin, near: (x: number, y: number, n: number) => boolean) => {
     const n = skin.tile;
     for (const [ix, iy] of cells(l, t, right, b, n, 0)) {
-      if (!near(ix * n, iy * n, n)) continue;
+      if (!shows((ix + 0.5) * n, (iy + 0.5) * n, n * 0.75) || !near(ix * n, iy * n, n)) continue;
       c.save();
       c.translate(ix * n, iy * n);
       c.beginPath();
@@ -581,57 +325,58 @@ export function drawGround(c: Ctx, zone: Zone, open: number, box: Box = groundBo
       c.restore();
     }
   };
-  if (look.under) lay(look.under, () => true);
-  else fill(c, look.void, l, t, w, h);
-  if (look.drape) {
-    const whole = groundBox(zone);
-    c.globalAlpha = 0.16;
-    for (let i = Math.floor((t - 260) / 130); i * 130 < b + 60; i++) {
-      const r = diceAt(0, i, salt);
-      const [y, across] = [i * 130, whole.r - whole.l];
-      line(c, [[whole.l, y + r() * 40], [whole.l + across * r(), y + 60 + r() * 120], [whole.r, y + r() * 40]], 16 + r() * 34, look.drape[Math.floor(r() * 2)]!);
-    }
-    c.globalAlpha = 1;
-  }
-  for (const [x, y] of cells(l, t, right, b, 360, 180)) {
-    const r = diceAt(x, y, salt + 1);
-    c.save();
-    c.translate((x + r()) * 360, (y + r()) * 360);
-    look.beyond(c, r);
-    c.restore();
-  }
-  if (zone.rides) drawRoutes(c, zone, false);
-
-  // Paths first, so that they run up to a room and not across it.
-  const floors = floorsOf(zone, open).filter((f) => shows(boundsOf(f), 200)).sort((a, b) => Number(b.kind === 'lane') - Number(a.kind === 'lane'));
-  if (!floors.length) return c.restore();
-  const grown = (g: number, all: Shape[] = floors) => {
+  const grown = (g: number, of: Shape[] = floors) => {
     const p = new Path2D();
-    for (const f of all) shape(p, f, g);
+    for (const f of of) shape(p, f, g);
     return p;
   };
-  // Thickness first: the floor is a slab with a side you can see.
-  const [thick, side] = look.side ?? [28, INK];
-  if (thick) {
+  /** Draw on the floor itself, sunk this far down the page. */
+  const onFloor = (draw: () => void, down = 0) => {
     c.save();
-    c.translate(0, thick + 18);
-    c.fillStyle = 'rgba(0,0,0,.35)';
-    c.fill(grown(24));
-    c.fillStyle = side;
-    for (let k = thick; k > 0; k -= 14) {
-      c.translate(0, k === thick ? -18 : -14);
-      c.fill(grown(18));
-    }
+    c.translate(0, down);
+    c.transform(...ONTO_FLOOR);
+    draw();
     c.restore();
-  }
+  };
+
+  if (look.under && look.afloat) onFloor(() => {
+    lay(look.under!, () => true);
+    for (const [x, y] of cells(l, t, right, b, 420, 180)) {
+      const r = diceAt(x, y, salt + 1);
+      const [ax, ay] = [(x + r()) * 420, (y + r()) * 420];
+      if (!shows(ax, ay, 200)) continue;
+      c.save();
+      c.translate(ax, ay);
+      look.beyond(c, r);
+      c.restore();
+    }
+  });
+  if (zone.rides) onFloor(() => drawRoutes(c, zone, false));
+  if (!floors.length && !runs.length) return;
+
+  if (look.side) {
+    // The floor is a slab with a side you can see.
+    const [thick, side] = look.side;
+    onFloor(() => {
+      c.fillStyle = 'rgba(0,0,0,.3)';
+      c.fill(grown(24));
+    }, thick + 16);
+    for (let k = thick; k > 0; k -= 10) onFloor(() => {
+      c.fillStyle = side;
+      c.fill(grown(18));
+    }, k);
+  } else if (!look.afloat) for (const run of runs) if (!run.wall) hem(c, run, look.drape, DEPTH, box);
+
+  c.save();
+  c.transform(...ONTO_FLOOR);
   for (const [g, color] of look.rims ?? [[20, INK], [14, look.trim], [5, INK]] as [number, string][]) {
     c.fillStyle = color;
     c.fill(grown(g));
   }
   c.save();
   c.clip(grown(0));
-  const touches = (all: Shape[]) => {
-    const boxes = all.map(boundsOf);
+  const touches = (of: Shape[]) => {
+    const boxes = of.map(boundsOf);
     return (x: number, y: number, n: number) => boxes.some((o) => o[2] > x && o[0] < x + n && o[3] > y && o[1] < y + n);
   };
   // Whatever comes later in the list lies on top, with a hem.
@@ -648,18 +393,19 @@ export function drawGround(c: Ctx, zone: Zone, open: number, box: Box = groundBo
     lay(SKINS[name.slice(2)] ?? look.skin, touches(of));
     c.restore();
   }
-  for (const q of zone.spills ?? []) if (shows(boundsOf(q.at))) drawSpill(c, q, lay, touches);
-  if (zone.theme === 'attic') drawStreets(c);
-  for (const q of zone.traps ?? []) if (shows([q.x - q.r, q.y - q.r, q.x + q.r, q.y + q.r])) drawPlateOf(c, q);
+  for (const q of zone.spills ?? []) if (inView(boundsOf(q.at))) drawSpill(c, q, lay, touches);
+  look.dress(c, zone);
+  for (const q of zone.traps ?? []) if (inView([q.x - q.r, q.y - q.r, q.x + q.r, q.y + q.r])) drawPlateOf(c, q);
   for (const [x, y] of cells(l, t, right, b, 640, 340)) {
     const r = diceAt(x, y, salt + 2);
-    if (r() > 0.6 || zone.theme === 'attic') continue;
+    if (r() > 0.6) continue;
+    const [ax, ay] = [(x + r()) * 640, (y + r()) * 640];
+    if (!shows(ax, ay, 340)) continue;
     c.save();
-    c.translate((x + r()) * 640, (y + r()) * 640);
-    if (look.mark) {
-      c.rotate((r() - 0.5) * 1.2);
-      look.mark(c, r, 90 + r() * 110);
-    } else mark(c, r, look.trim);
+    c.translate(ax, ay);
+    // Facing the camera, more or less.
+    c.rotate(-Math.PI / 4 + (r() - 0.5) * 1.2);
+    look.mark(c, r, 90 + r() * 110);
     c.restore();
   }
   // Where everybody walks: the pile worn flat, and the odd dropped stitch to follow.
@@ -667,15 +413,15 @@ export function drawGround(c: Ctx, zone: Zone, open: number, box: Box = groundBo
   for (const trail of zone.trails ?? []) {
     const path = new Path2D();
     trail.forEach(([x, y], i) => {
-      const [px, py] = trail[i - 1] ?? [x, y];
+      const [x0, y0] = trail[i - 1] ?? [x, y];
       // A little out of true, as paths are.
-      if (i) path.quadraticCurveTo((px + x) / 2 + (y - py) * 0.035, (py + y) / 2 - (x - px) * 0.035, x, y);
+      if (i) path.quadraticCurveTo((x0 + x) / 2 + (y - y0) * 0.035, (y0 + y) / 2 - (x - x0) * 0.035, x, y);
       else path.moveTo(x, y);
     });
-    const [worn, stitch] = look.worn ?? ['rgba(255,238,200,.14)', 'rgba(255,244,214,.5)'];
-    for (const [wide, color] of [[150, worn], [96, worn]] as const) {
+    const [worn, stitch] = look.worn;
+    for (const wide of [150, 96]) {
       c.lineWidth = wide;
-      c.strokeStyle = color;
+      c.strokeStyle = worn;
       c.stroke(path);
     }
     c.setLineDash([34, 62]);
@@ -684,9 +430,9 @@ export function drawGround(c: Ctx, zone: Zone, open: number, box: Box = groundBo
     c.stroke(path);
     c.setLineDash([]);
   }
-  for (const [x, y] of cells(l, t, right, b, 400, 250)) washes(c, x * 400, y * 400, 400, 400, 5, diceAt(x, y, salt + 3));
+  for (const [x, y] of cells(l, t, right, b, 400, 250)) if (shows((x + 0.5) * 400, (y + 0.5) * 400, 540)) washes(c, x * 400, y * 400, 400, 400, 5, diceAt(x, y, salt + 3));
   for (const q of zone.lamps) {
-    if (!shows([q.x, q.y, q.x, q.y], 340)) continue;
+    if (!shows(q.x, q.y, 340)) continue;
     const glow = c.createRadialGradient(q.x, q.y, 10, q.x, q.y, 330);
     glow.addColorStop(0, 'rgba(255,232,150,.6)');
     glow.addColorStop(1, 'rgba(255,220,130,0)');
@@ -694,8 +440,8 @@ export function drawGround(c: Ctx, zone: Zone, open: number, box: Box = groundBo
     c.fillRect(q.x - 330, q.y - 330, 660, 660);
   }
   c.restore();
-  // An arena nobody has found the way to yet is just more dark.
-  const arenas = zone.arenas.filter((a) => floors.some((f) => f.kind === 'circle' && f.x === a.x && f.y === a.y));
+  // Nobody gets to see a room behind a wall until the wall is down.
+  const arenas = zone.arenas.filter((a) => floors.some((f) => ringIn(zone, f) === a));
   for (const a of arenas) {
     paintArena(c, a, look.trim, pen(Math.abs(Math.round(a.x * 31 + a.y)) + salt));
     // Lay the path back over the rim, so that it reads as a doorway.
@@ -704,7 +450,9 @@ export function drawGround(c: Ctx, zone: Zone, open: number, box: Box = groundBo
       const [cx, cy] = f.kind === 'rect' ? [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2] : [(f.x + f.x2) / 2, (f.y + f.y2) / 2];
       const ends = f.kind === 'lane' ? [[f.x, f.y], [f.x2, f.y2]] : f.y1 - f.y0 > f.x1 - f.x0 ? [[cx, f.y0], [cx, f.y1]] : [[f.x0, cy], [f.x1, cy]];
       const wide = f.kind === 'lane' ? f.r : Math.min(f.x1 - f.x0, f.y1 - f.y0) / 2;
-      if (Math.min(...ends.map(([x, y]) => Math.hypot(x! - a.x, y! - a.y))) > a.r + 60) continue;
+      const [ex, ey] = ends.reduce((p, q) => (Math.hypot(q[0]! - a.x, q[1]! - a.y) < Math.hypot(p[0]! - a.x, p[1]! - a.y) ? q : p)) as [number, number];
+      const d = Math.hypot(ex - a.x, ey - a.y);
+      if (d > a.r + 60 || d < a.r - 330) continue;
       c.save();
       c.translate(a.x, a.y);
       c.rotate(Math.atan2(cy - a.y, cx - a.x));
@@ -718,6 +466,27 @@ export function drawGround(c: Ctx, zone: Zone, open: number, box: Box = groundBo
   }
   if (zone.rides) drawRoutes(c, zone, true);
   c.restore();
+
+  const walls = runs.filter((q) => q.wall && q.pts.some((p) => p.h > 0));
+  if (!walls.length || !look.wall) return;
+  // The floor darkens where it meets a wall.
+  c.save();
+  const onPage = new Path2D();
+  onPage.addPath(grown(4), new DOMMatrix([...ONTO_FLOOR]));
+  c.clip(onPage);
+  c.lineCap = c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(40,12,36,.055)';
+  const feet = new Path2D();
+  for (const run of walls) run.pts.forEach((p, i) => (i ? feet.lineTo(p.x, p.y) : feet.moveTo(p.x, p.y)));
+  for (const width of [170, 145, 120, 96, 74, 54, 36, 20]) {
+    c.lineWidth = width;
+    c.stroke(feet);
+  }
+  c.restore();
+  for (const run of walls) {
+    const arena = ringIn(zone, all.floors[run.floor]!);
+    raise(c, run, (arena && stageOf(arena.id)) ?? look.wall, look.trim, run.floor + 1, box);
+  }
 }
 
 /** A turning floor, seen from straight above: the renderer squashes and spins it. Origin at its middle. */
