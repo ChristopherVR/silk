@@ -70,7 +70,7 @@ export const STRAY_RINGS: Record<StrayKind, Ring> = {
   // One stripe short of a rug.
   oddsock: (c, R) => {
     const colors = ['#d8432f', '#f4e7c5', '#2f7f7a', '#f4e7c5'];
-    for (let q = R, i = 0; q > 0; q -= 46, i++) {
+    for (let q = R, i = 0; q > 10; q -= 46, i++) {
       disc(c, 0, 0, q, colors[i % 4]!);
       ringOf(c, 0, 0, q - 7, 4, 'rgba(70,30,30,.28)', [12, 9]);
     }

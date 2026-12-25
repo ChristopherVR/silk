@@ -9,7 +9,7 @@ import { TAU, clamp, lerp } from '../sim/math.ts';
 import { SCENES, cardTicks, sceneAt, type Card } from '../sim/story.ts';
 import type { BossKind, GameEvent, Hazard, MobKind, Player, Rite } from '../sim/types.ts';
 import { arenaOf, captivesOf, isGuarded, npcsOf, struggleNeeded, tautThreads, zoneOf } from '../sim/world.ts';
-import type { Zone } from '../sim/zone.ts';
+import { isFloored, type Zone } from '../sim/zone.ts';
 import { isStanding } from '../sim/player.ts';
 import { BOSS_FRAMES, LOOPS, drawBoss, type BossAnim } from './art/boss.ts';
 import { RIGS } from './art/bodies.ts';
@@ -461,6 +461,8 @@ export class Renderer {
       this.prop(`exit${i}`, e.art ?? 'exit', open ? 1 + loop(tick, 7, 6) : 0, e.x, e.y - 14, 70);
     });
     z.chests.forEach((c, i) => {
+      // Not hung in the air where a bridge is going to be.
+      if (!isFloored(z, c.x, c.y, view.flags)) return;
       this.prop(`chest${i}`, 'chest', has(`chest:${c.id}`) ? 1 : isGuarded(view.enemies, c) ? 2 : 0, c.x, c.y, 54);
     });
     z.switches.forEach((s, i) => {

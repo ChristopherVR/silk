@@ -75,6 +75,26 @@ Each zone is a lamp, a way round past the regulars and a mini-boss, a lever that
 
 Regulars: Lint Bunnies pounce, Clothes Moths flit about and puff dust from a distance, Peg Crabs are guarded in front and slow to turn, Tin Soldiers take aim and back away, Sock Eels travel under the floor and burst up, Hot Kernels blow up on you and on each other, and Loose Cogs ricochet until they run down.
 
+## Strays
+
+Fourteen bosses nobody has to fight: things that wandered off when the Seamstress left. None of them holds a thread, a friend or a door. Each asleep in a ring of its own until somebody steps in, and each leaves something worth having. They come back in the next telling.
+
+| Stray | Where | How they fight | Leaves |
+| --- | --- | --- | --- |
+| Granny Quarter-Past | a clock face by the Middle Patch | the hands of the clock sweep the floor | Quarter Chime |
+| The Black Ball | a billiard table below Baize Hill | rolls, and comes back off the cushions | Cue Chalk |
+| The Odd Sock | south of Washday Green | lunges, and cannot be folded | wax, and an errand |
+| Lady Blancmange | past Crumb Corner | wobbles, and so does the floor | Glacé Cherry |
+| The Thing Under the Bed | behind the Moonlit Patch | three phases, each darker | Night Light |
+| Madame Perhaps | by Keepsake Cove | cards and stars, thrown where you will be | Good Fortune |
+| Goose | past Thimble Rock, by boat | it is a goose | Goose Quill (snips) |
+| Major Downpour | outside the Doorstep | wind and rain | The Major's Umbrella (hook) |
+| Long Measure, Old Soak, The Big Cheese, Dapple | behind a cracked wall in the Drawer, the Washing Line, the Pantry and the Attic | | a charm each |
+
+Kit > Strays keeps count, with a hint for each one still at large, and the map marks their rings. Two are Easter eggs and are not listed until they are beaten: a Perfectly Ordinary Bunny behind a crack in the Button Jar, and the Practice Dummy in the Sewing Box, who will put up with fifty blows in one visit. Other things answer if looked at closely: a telescope, a doormat, a sampler, and the Odd Sock's other half, down the back of the Drawer once he has been beaten.
+
+They are built in `sim/strays.ts` and `sim/enemies/strays.ts`, and drawn in `art/strays.ts` and `art/rings.ts`.
+
 ## The Steamer Trunk
 
 The roguelike half of the game. Once the Baron is beaten, the trunk in the Sewing Box comes unstrapped. It is full of souvenirs from the Seamstress's travels, and each one is a place. A **voyage** visits three of the five, laid out afresh every time.

@@ -341,6 +341,10 @@ export const lampAt = (id: string) => LAMPS.find((l) => l.id === id) ?? LAMPS[0]
 /** Whether an arena is somewhere you can go yet: some are behind a crack in the wall. */
 export const isOpen = (z: Zone, a: Arena, flags: readonly string[]) => z.floor.every((f) => f.kind === 'rect' || f.x !== a.x || f.y !== a.y || !f.needs || flags.includes(f.needs));
 
+/** Whether there is any floor here yet. */
+export const isFloored = (z: Zone, x: number, y: number, flags: readonly string[]) => z.floor.some((f) => (!f.needs || flags.includes(f.needs))
+  && (f.kind === 'rect' ? x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1 : dist(x, y, f.x, f.y) <= f.r));
+
 export const openMask = (z: Zone, flags: string[]) =>
   z.floor.reduce((m, f, i) => (!f.needs || flags.includes(f.needs) ? m | (1 << i) : m), 0);
 

@@ -2,7 +2,7 @@
  * Plays the real game in headless Chrome and saves screenshots to ./shots.
  * Needs the dev build running (pnpm dev:up). Exits non-zero on any page error.
  *   pnpm shots                    everything
- *   pnpm shots zones bosses       only some: menus scenes world zones bosses voyages journey moments pads online
+ *   pnpm shots zones bosses       only some: menus scenes world zones bosses strays voyages journey moments pads online
  *   pnpm shots bosses:jack        one boss, more pictures
  */
 import { mkdirSync } from 'node:fs';
@@ -11,6 +11,7 @@ import { chromium, type Page } from 'playwright-core';
 import pkg from '../package.json' with { type: 'json' };
 import { BOSSES } from '../src/sim/enemies/bosses.ts';
 import type { Campaign } from '../src/sim/types.ts';
+import { PATIENCE, STRAY_AT, STRAY_KINDS } from '../src/sim/strays.ts';
 import { PLACES, PLACE_IDS } from '../src/sim/voyage.ts';
 import { ALLY_IDS } from '../src/sim/allies.ts';
 import { LAMPS, ZONES, zoneById } from '../src/sim/zone.ts';
@@ -223,7 +224,7 @@ async function zones(only: string[]): Promise<void> {
 }
 
 async function bosses(only: string[]): Promise<void> {
-  const ids = (Object.keys(BOSSES) as (keyof typeof BOSSES)[]).filter((id) => HOME[id] && (!only.length || only.includes(id)));
+  const ids = (Object.keys(BOSSES) as (keyof typeof BOSSES)[]).filter((id) => HOME[id] && !(id in STRAY_AT) && (!only.length || only.includes(id)));
   for (const id of ids) {
     const arena = Object.values(ZONES).flatMap((z) => z.arenas).find((r) => r.id === id)!;
     const a = await open(story(HOME[id]!));
@@ -254,6 +255,75 @@ async function bosses(only: string[]): Promise<void> {
       console.log(`frame ms: median ${gaps[45]!.toFixed(1)}, 95th ${gaps[85]!.toFixed(1)}, worst ${gaps[89]!.toFixed(1)}`);
     }
     await a.close();
+  }
+}
+
+/** Bosses nobody has to fight, the things that say something when looked at, and where the Kit keeps count. */
+async function strays(only: string[]): Promise<void> {
+  const cracks = [...Object.values(ZONES).flatMap((z) => z.switches.map((s) => s.sets)), 'egg:dummy', 'out'];
+  for (const id of STRAY_KINDS.filter((k) => !only.length || only.includes(k))) {
+    const z = ZONES[STRAY_AT[id].zone]!;
+    const ring = z.arenas.find((r) => r.id === id)!;
+    const a = await open(story(z.lamps[0]!.id, cracks));
+    await begin(a);
+    await cheat(a, `const p = w.players[0]; p.x = ${ring.x} - 60; p.y = ${ring.y} + ${ring.r} * 0.55; p.mods.hp = p.hp = 3000;`);
+    await a.waitForFunction(() => (window as any).silk.view().fight === 'active');
+    for (let i = 0; i < 4; i++) {
+      await a.waitForTimeout(i ? 1300 : 2400);
+      if (i === 2) await cheat(a, `const e = w.enemies.find((o) => o.kind === '${id}'); e.hp = e.maxHp * 0.3;`);
+      await shot(a, `stray-${id}-${i}`);
+    }
+    console.log(id, JSON.stringify(await state(a)), JSON.stringify(await a.evaluate(() => (window as any).silk.audio())));
+    await cheat(a, `w.enemies.find((o) => o.kind === '${id}').hp = 0;`);
+    await a.waitForFunction((id) => (window as any).silk.view().flags.includes(`boss:${id}`), id);
+    await a.waitForTimeout(900);
+    await shot(a, `stray-${id}-won`);
+    await a.close();
+  }
+  if (!only.length || only.includes('secrets')) {
+    // Hit the dummy until it has had enough.
+    const dummy = ZONES.box!.mobs.find((m) => m.kind === 'dummy')!;
+    const a = await open(story('box'));
+    await begin(a);
+    await cheat(a, `Object.assign(w.players[0], { x: ${dummy.x} - 70, y: ${dummy.y} }); w.enemies.find((e) => e.kind === 'dummy').mem.fed = ${PATIENCE[1] - 2};`);
+    for (let i = 0; i < 30 && !(await a.evaluate(() => (window as any).silk.view().flags.includes('egg:dummy'))); i++) {
+      const at = await a.evaluate(() => { const v = (window as any).silk.view(); const [p, d] = [v.players[0], v.enemies.find((e: any) => e.kind === 'dummy')]; return [d.x - p.x, d.y - p.y]; });
+      await a.mouse.move(800 + (at[0]! - at[1]!) * 2, 450 + at[0]! + at[1]!);
+      await a.mouse.down();
+      await a.waitForTimeout(90);
+      await a.mouse.up();
+      await a.waitForTimeout(260);
+    }
+    await a.waitForFunction(() => (window as any).silk.view().flags.includes('egg:dummy'));
+    await a.waitForTimeout(500);
+    await shot(a, 'secret-dummy');
+    await a.close();
+    for (const [z, c] of Object.values(ZONES).flatMap((z) => (z.curios ?? []).map((c) => [z, c] as const))) {
+      const b = await open(story(z.lamps[0]!.id, ['out', 'boss:oddsock']));
+      await begin(b);
+      await cheat(b, `Object.assign(w.players[0], { x: ${c.x} - 50, y: ${c.y} + 50, iframes: 9999 });`);
+      await b.waitForTimeout(1500);
+      await shot(b, `secret-${c.id}-0`);
+      await hold(b, 'e', 90);
+      await b.waitForFunction((id) => (window as any).silk.view().flags.includes(`found:${id}`), c.id);
+      await b.waitForTimeout(500);
+      await shot(b, `secret-${c.id}-1`);
+      await b.close();
+    }
+    const c = await open(story('qmiddle', ['out', 'found:sock', ...['cuckoo', 'oddsock', 'goose', 'enough', 'eight'].map((k) => `boss:${k}`)]));
+    await begin(c);
+    const pair = ZONES.quilt!.npcs.find((n) => n.id === 'pair')!;
+    await cheat(c, `Object.assign(w.players[0], { x: ${pair.x}, y: ${pair.y} + 90 });`);
+    await c.waitForTimeout(1500);
+    await shot(c, 'secret-pair');
+    await c.keyboard.press('Tab');
+    await press(c, 'Friends');
+    await c.waitForTimeout(600);
+    await shot(c, 'secret-map');
+    await press(c, 'Strays');
+    await c.waitForTimeout(400);
+    await shot(c, 'secret-strays');
+    await c.close();
   }
 }
 
@@ -488,7 +558,7 @@ async function online(): Promise<void> {
   if (h.players.length !== 2 || Math.abs(h.players[1].x - g.players[1].x) > 3) errors.push('host and guest disagree about where the guest is');
 }
 
-const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, world, zones, bosses, voyages, journey, moments, pads, online };
+const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, world, zones, bosses, strays, voyages, journey, moments, pads, online };
 const picked = wants.length ? wants : Object.keys(all);
 const jobs = picked.map((w) => {
   const [name, ids] = w.split(':');
