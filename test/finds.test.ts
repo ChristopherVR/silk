@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { LIVELY, FOUND } from '../src/client/art/found.ts';
-import { BOSSES } from '../src/sim/enemies/bosses.ts';
+import { BOSSES } from '../src/sim/enemies/bosses/index.ts';
 import { Echo, Whack, puzzleFlag, type Puzzle } from '../src/sim/puzzles.ts';
 import { scrapbook } from '../src/sim/scrapbook.ts';
 import { CURIOS, RIDDLES } from '../src/sim/story.ts';

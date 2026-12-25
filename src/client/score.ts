@@ -1,4 +1,4 @@
-import { BOSSES } from '../sim/enemies/bosses.ts';
+import { BOSSES } from '../sim/enemies/bosses/index.ts';
 import { SCENES, sceneAt } from '../sim/story.ts';
 import type { BossKind } from '../sim/types.ts';
 import { placeAt } from '../sim/voyage.ts';

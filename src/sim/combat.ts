@@ -1,7 +1,9 @@
 import { DIFFICULTY, PLAYER, SCALE, WEAPONS, movesetOf, swingOf, verveBonus, wound } from './data.ts';
+import { MOBS, isBoss } from './enemies/cast.ts';
+import type { Mob } from './enemies/mobs/mob.ts';
 import { angleDiff, clamp, dist, inArc, normalize } from './math.ts';
 import { isInvulnerable, isParrying, isStanding, setState, zipLeg } from './player.ts';
-import type { Enemy, GameEvent, Hazard, Hit, Player, Projectile, ShotKind, World } from './types.ts';
+import type { Enemy, GameEvent, Hazard, Hit, MobKind, Player, Projectile, ShotKind, World } from './types.ts';
 
 export const emit = (w: World, e: GameEvent) => void w.events.push(e);
 
@@ -19,11 +21,6 @@ export const setEnemy = (e: Enemy, state: Enemy['state'], move = e.move) => {
   e.move = move;
   e.t = 0;
 };
-
-/** Filled in by bosses.ts and by packs, which would otherwise import each other in a circle. */
-const BIG = new Set<string>();
-export const markBoss = (id: string) => void BIG.add(id);
-export const isBoss = (e: { kind: string }) => BIG.has(e.kind);
 
 export const isTargetable = (e: Enemy) =>
   e.state !== 'dead' && !(isBoss(e) && (e.state === 'sleep' || e.state === 'wake' || e.state === 'roar')) && (e.z < 40 || e.state === 'stagger') && e.z >= 0;
@@ -48,12 +45,9 @@ const might = (p: Player) =>
 export function damageEnemy(w: World, e: Enemy, damage: number, poise: number, by: Player | null): void {
   const crit = e.state === 'stagger' && isBoss(e);
   const dealt = Math.max(1, Math.round(damage * (crit ? 1.5 : 1)));
-  // The practice dummy takes whatever you give it.
-  e.hp = Math.max(e.kind === 'dummy' ? 1 : 0, e.hp - dealt);
-  if (e.kind === 'dummy') {
-    if (by) e.mem.fed++;
-    if (e.state === 'sleep') e.t = 0;
-  }
+  const mob = MOBS[e.kind as MobKind] as Mob | undefined;
+  e.hp = Math.max(mob?.undying ? 1 : 0, e.hp - dealt);
+  mob?.onHit(e, by);
   if (by) {
     e.mem.threat[by.id] = (e.mem.threat[by.id] ?? 0) + dealt;
     by.meter = Math.min(100, by.meter + dealt * 0.09 * (WEAPONS[by.weapon].perk === 'charge' ? 2 : 1) * verveBonus(by, PLAYER.verve.meter));
@@ -74,11 +68,8 @@ export function damagePoise(w: World, e: Enemy, poise: number): void {
   emit(w, { e: 'break', x: e.x, y: e.y });
 }
 
-/** A clothes-peg's jaws stop anything from the front unless it is off balance. */
 function blocks(e: Enemy, fromX: number, fromY: number): boolean {
-  if (e.kind !== 'peg' || e.state === 'stagger' || e.state === 'recover' || e.state === 'active') return false;
-  const [nx, ny] = normalize(fromX - e.x, fromY - e.y);
-  return nx * e.dx + ny * e.dy > 0.35;
+  return !isBoss(e) && MOBS[e.kind as MobKind].blocks(e, ...normalize(fromX - e.x, fromY - e.y));
 }
 
 /** One weapon hit, with block, charms and weapon perks applied. */

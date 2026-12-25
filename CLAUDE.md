@@ -22,7 +22,10 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 | Path | Role |
 | --- | --- |
 | `src/sim` | The game. Pure TypeScript, 60 Hz fixed step. No DOM, Node, clock or `Math.random` (use `random(world)`). |
-| `src/sim/places.ts` | The maps, drawn up with `chart.ts` (spots, ways, camps, scattered scenery). `zone.ts` has the types and the rules of standing on a floor. |
+| `src/sim/places` | The maps: one class per place, built on `Place` in `place.ts` and drawn up with `chart.ts` (spots, ways, camps, scattered scenery). `zone.ts` has the types and the rules of standing on a floor. |
+| `src/sim/souvenirs` | The places in the trunk: one class each, built on `Souvenir`, weather and all. `voyage.ts` deals their maps. |
+| `src/sim/enemies/bosses` | One class per boss, built on `Keeper`, `MiniBoss`, `SecretBoss`, `Stray` or `Egg` in `boss.ts`. `moves.ts` is the kit they are made from and `fight.ts` runs every fight. |
+| `src/sim/enemies/mobs` | One class per regular, built on `Mob` in `mob.ts`, or on the regular it takes after. `cast.ts`, a level up, is where everybody can be looked up. |
 | `src/sim/terrain.ts` | What makes one place unlike another underfoot: boats and trains, ice and honey, petals, presses, ribbons. All by the tick. |
 | `src/sim/packs.ts` | Expansions and mods: checks a JSON file and adds it to the game's tables. |
 | `mods` | The packs the server loads. `mods/README.md` documents the format. |
@@ -43,7 +46,7 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 - The server decides everything. Couch play is the same `Room` running inside the tab; do not add an offline-only path.
 - `stepPlayer` may only touch the player it is given, because the client runs the same function to predict. Anything affecting others goes in `world.ts` or `combat.ts`.
 - Menu choices are an `Act`, checked again in `applyAct`. Never trust the client's idea of what it can afford.
-- Tuning numbers live in `src/sim/data.ts`, `items.ts` and `arts.ts` (finishers, launchers and other moves); boss moves in `enemies/bosses.ts`. Units are ticks and world units.
+- Tuning numbers live in `src/sim/data.ts`, `items.ts` and `arts.ts` (finishers, launchers and other moves); each boss's and regular's in its own file under `enemies`. Units are ticks and world units.
 - Anything from a socket goes through the cleaners in `src/net/protocol.ts`. Player names reach the DOM through `textContent` only.
 - Save through `store.ts`, never `localStorage`: a hosted page may be refused it. Load files from `import.meta.env.BASE_URL`.
 - Bump `PROTOCOL` when message shapes or sim behaviour change.
@@ -60,16 +63,22 @@ The sim is flat and square-on; only the client turns it. On screen north (-y) ru
 
 ## Adding things
 
-- **Boss**: an entry in `BOSSES` built from the move kit in `enemies/boss.ts`, an arena in `places.ts` (or a place in `voyage.ts`), a rig in `art/bodies.ts`, `<id>_intro/_phase2/_win/_end` lines in `story.ts`, a song with a hot layer (`HOT` in `score.ts`), a `boss_<id>` sound in `tools/audio/effects.py`. Poses are shared, so a new move usually needs no new drawing. Pink attacks are always parryable.
-- **Stray** (a boss nobody has to fight): `StrayKind` in `types.ts`, the fight in `enemies/strays.ts`, an arena far off the trail in `places.ts`, a rig in `art/strays.ts`, a floor in `art/arenas.ts`, then lines and sounds as for any boss. Nothing on screen may give one away before it is beaten.
-- **Enemy**: `MOBS` in `enemies/mobs.ts`, a drawing in `art/mobs.ts`, camps in `places.ts` or `voyage.ts`, a `mob_<id>` sound in `tools/audio/effects.py`.
-- **Friend to free**: `ALLIES` in `sim/allies.ts` (who keeps them, what they do), a home in `LODGINGS`, them and their `home_<id>` in `art/allies.ts`, `<id>_free`, `<id>1`, `<id>2` in `story.ts` and a voice in `voices.py`. Being free is the flag `ally:<id>`.
-- **Zone**: `places.ts`, a `Look` of its own in `art/looks/` (floors, light, air, walls, what is beyond the edge), a song with a hot layer, an ambience in `effects.py`, and a room size in `score.ts`. Big and open, one trail to the boss, every mini-boss hidden far off it, and a trick of its own, with a mix of floors and regulars that no other zone has: `docs/design.md` has the rules and `test/zones.test.ts` enforces them. Look at it with `pnpm sheet map:<id>`.
-- **Island**: `ISLES` and the `quilt` zone in `places.ts`. The map paints itself.
-- **Place in the trunk**: `PLACES` in `voyage.ts` (boss, mini-boss, regulars, two props), its weather in `weather.ts`, everything drawn in `art/souvenirs`, then the same sounds as a zone under the place's id. Its maps are dealt by `chart(id)` from the zone id alone, `<places so far>~<seed>`, so nothing about them may depend on anything else.
+Content is built from classes, one to a file, and the base class says what each has to have. Keep it so:
+
+- What is special about one place, boss or regular belongs in its class. If the rules need to know something new, add a field or a method to the base class with a harmless default and override it. Do not test for an id in `world.ts` or `combat.ts`.
+- Something that is nearly the same as another extends it and says only what differs.
+- To put it in the game, add it to the list in the `index.ts` beside it. Packs are plain data and go into the same tables, so nothing outside may count on a boss being a class.
+
+- **Boss**: a class in `enemies/bosses/keepers` (or `minis`, `secrets`) built from the kit in `moves.ts`, its id in `BossKind`, an arena in its place (or a souvenir's `boss` or `mini`), a rig in `art/bodies.ts`, `<id>_intro/_phase2/_win/_end` lines in `story.ts`, a song with a hot layer (`HOT` in `score.ts`), a `boss_<id>` sound in `tools/audio/effects.py`. Poses are shared, so a new move usually needs no new drawing. Pink attacks are always parryable.
+- **Stray** (a boss nobody has to fight): `StrayKind` in `types.ts`, a `Stray` in `enemies/bosses/strays`, an arena far off the trail in its place (`STRAYS_AT` in `places/quilt.ts` for the Patchwork), a rig in `art/strays.ts`, a floor in `art/arenas.ts`, then lines and sounds as for any boss. Nothing on screen may give one away before it is beaten.
+- **Enemy**: a class in `enemies/mobs`, its id in `MobKind`, a drawing in `art/mobs.ts`, camps in a place or a souvenir's `mobs`, a `mob_<id>` sound in `tools/audio/effects.py`.
+- **Friend to free**: `ALLIES` in `sim/allies.ts` (who keeps them, what they do), a home in `LODGINGS` in `places/quilt.ts`, them and their `home_<id>` in `art/allies.ts`, `<id>_free`, `<id>1`, `<id>2` in `story.ts` and a voice in `voices.py`. Being free is the flag `ally:<id>`.
+- **Zone**: a `Place` in `places`, a `Look` of its own in `art/looks/` (floors, light, air, walls, what is beyond the edge), a song with a hot layer, an ambience in `effects.py`, and a room size in `score.ts`. Big and open, one trail to the boss, every mini-boss hidden far off it, and a trick of its own, with a mix of floors and regulars that no other zone has: `docs/design.md` has the rules and `test/zones.test.ts` enforces them. Look at it with `pnpm sheet map:<id>`.
+- **Island**: `ISLES` and the floor in `places/quilt.ts`. The map paints itself.
+- **Place in the trunk**: a `Souvenir` in `souvenirs` (boss, mini-boss, regulars, two props, `weather`), everything drawn in `art/souvenirs`, then the same sounds as a zone under the place's id. Its maps are dealt by `chart(id)` from the zone id alone, `<places so far>~<seed>`, so nothing about them may depend on anything else.
 - **Trimming**: `TRIMS` in `items.ts`, and an icon in `TRIM_ICON` in `panels.ts`.
-- **Secret**: a `puzzles` entry in `places.ts` (kinds in `puzzles.ts`), a floor and arena that `needs` its flag, a line in `RIDDLES`. `test/finds.test.ts` solves each one alone.
-- **Curio**: `curios` in `places.ts`, words in `CURIOS`, a drawing in `art/found.ts`. A nod to another game may borrow the joke, never the name, design or catchphrase.
+- **Secret**: a `puzzles` entry in its place (kinds in `puzzles.ts`), a floor and arena that `needs` its flag, a line in `RIDDLES`. `test/finds.test.ts` solves each one alone.
+- **Curio**: `curios` in its place, words in `CURIOS`, a drawing in `art/found.ts`. A nod to another game may borrow the joke, never the name, design or catchphrase.
 - **Words**: `story.ts` only, with a direction for each sentence (`how`), then re-run `tools/audio/voices.py`. Scenes are timed by the recordings.
 - **Scene**: shots in `SCENES` (camera `from`/`to`, how it opens, weather, sound cues), plates in `art/cards.ts` painted as sheets at different depths, put on screen by `stage.ts`.
 - **Hand-drawn art**: `registerCel(key, …)` in `art/cels.ts` replaces a code-drawn frame with a texture.

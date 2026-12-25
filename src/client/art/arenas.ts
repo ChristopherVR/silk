@@ -1,5 +1,5 @@
 import type { BossKind } from '../../sim/types.ts';
-import { BOSSES } from '../../sim/enemies/bosses.ts';
+import { BOSSES } from '../../sim/enemies/bosses/index.ts';
 import { TAU } from '../../sim/math.ts';
 import { disc, fill, ringOf, starAt } from './brush.ts';
 import { INK, line, type Ctx } from './ink.ts';

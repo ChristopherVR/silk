@@ -143,11 +143,11 @@ Fourteen bosses nobody has to fight: things that wandered off when the Seamstres
 | Madame Perhaps | by Keepsake Cove | cards and stars, thrown where you will be | Good Fortune |
 | Goose | past Thimble Rock, by boat | it is a goose | Goose Quill (snips) |
 | Major Downpour | outside the Doorstep | wind and rain | The Major's Umbrella (hook) |
-| Long Measure, Old Soak, The Big Cheese, Dapple | behind a cracked wall in the Drawer, the Washing Line, the Pantry and the Attic | | a charm each |
+| Long Measure, Old Soak, The Big Cheese, Dapple | hidden Under the Floorboards, off the Washing Line, in the Pantry and in the Attic | | a charm each |
 
-Kit > Strays keeps count, with a hint for each one still at large, and the map marks their rings. Two are Easter eggs and are not listed until they are beaten: a Perfectly Ordinary Bunny behind a crack in the Button Jar, and the Practice Dummy in the Sewing Box, who will put up with fifty blows in one visit. Other things answer if looked at closely: a telescope, a doormat, a sampler, and the Odd Sock's other half, down the back of the Drawer once he has been beaten.
+Nothing gives one away beforehand: the map marks a ring only once its owner is beaten, and the scrapbook has a riddle for the rest. Two are Easter eggs and are not listed until they are beaten: a Perfectly Ordinary Bunny behind a crack in the Button Jar, and the Practice Dummy in the Sewing Box, who will put up with fifty blows in one visit. Other things answer if looked at closely: a telescope, a doormat, a sampler, and the Odd Sock's other half, down the back of the Drawer once he has been beaten.
 
-They are built in `sim/strays.ts` and `sim/enemies/strays.ts`, and drawn in `art/strays.ts` and `art/rings.ts`.
+Each is a class in `sim/enemies/bosses/strays`, and they are drawn in `art/strays.ts` and `art/rings.ts`.
 
 ## The Steamer Trunk
 

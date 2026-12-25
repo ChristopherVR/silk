@@ -1,5 +1,5 @@
-import { BOSSES } from '../sim/enemies/bosses.ts';
-import { MOBS } from '../sim/enemies/mobs.ts';
+import { BOSSES } from '../sim/enemies/bosses/index.ts';
+import { MOBS } from '../sim/enemies/mobs/index.ts';
 import { WEAPONS, type WeaponId } from '../sim/items.ts';
 import type { BossKind, GameEvent, MobKind } from '../sim/types.ts';
 import { ears, fx, has, sting, type Fx } from './audio.ts';

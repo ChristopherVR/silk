@@ -1,18 +1,19 @@
 import { ALLIES, ALLY_IDS, favours, type AllyId } from './allies.ts';
-import { addHazard, damageEnemy, emit, enemyPower, hitPlayer, isBoss, isTargetable, random, resolveSwing, setEnemy, shoot, stepPending, stepProjectile } from './combat.ts';
+import { addHazard, damageEnemy, emit, enemyPower, hitPlayer, isTargetable, random, resolveSwing, setEnemy, shoot, stepPending, stepProjectile } from './combat.ts';
+import { isBoss } from './enemies/cast.ts';
 import {
   CHARM_SLOTS, DIFFICULTY, ITEM_IDS, MAX_ITEM, MAX_STAT, MAX_WEAPON, PLAYER, SCALE, SHOP, TRIM_IDS, TRIM_MAX, WEAPONS, derive, levelCost, swingOf, waxCost, waxFee,
 } from './data.ts';
-import { onSummon, pinDamage, snareBoss, stepBoss, stepRite } from './enemies/boss.ts';
-import { BOSSES } from './enemies/bosses.ts';
-import { WEATHER } from './weather.ts';
-import { MOBS, stepMob } from './enemies/mobs.ts';
+import { pinDamage, snareBoss, stepBoss, stepRite } from './enemies/bosses/fight.ts';
+import { onSummon } from './enemies/bosses/moves.ts';
+import { BOSSES } from './enemies/bosses/index.ts';
+import { MOBS } from './enemies/mobs/index.ts';
 import { dist, inArc, segmentDistance } from './math.ts';
 import { feedPuzzles, freshPuzzles, hitPuzzles, puzzleFlag, stepPuzzles, type Puzzle } from './puzzles.ts';
 import { createPlayer, idlePlayer, isInvulnerable, isStanding, setState, stepPlayer, type PlayerEnv } from './player.ts';
 import { LINES, sceneTicks } from './story.ts';
 import { TRAP_WARN, rideAt, trapDue } from './terrain.ts';
-import { STOP_DEPTH, isPassing, isVoyage, setSail, stopOf } from './voyage.ts';
+import { PLACES, STOP_DEPTH, isPassing, isVoyage, setSail, stopOf, type Place } from './voyage.ts';
 import {
   Btn, DT, MAX_PLAYERS, type Act, type BossKind, type Campaign, type Enemy, type EnemyKind, type MobKind, type Player, type PlayerInput, type Profile, type World,
 } from './types.ts';
@@ -24,12 +25,6 @@ const WIPE_TICKS = 260;
 
 /** How many blows the practice dummy will put up with in one visit: a warning, then the last straw. */
 export const PATIENCE = [20, 50] as const;
-/** Story bosses, the thread each guards and the scene that follows. */
-const SPOILS: Partial<Record<BossKind, { flag: string; scene: string }>> = {
-  baron: { flag: 'thread:red', scene: 'red' }, mangle: { flag: 'thread:blue', scene: 'blue' }, kettle: { flag: 'thread:gold', scene: 'gold' },
-  jack: { flag: 'thread:green', scene: 'green' }, mothking: { flag: 'thread:silver', scene: 'silver' }, stitcher: { flag: 'ended', scene: 'ending' },
-};
-
 export const zoneOf = (w: { zone: string }): Zone => zoneById(w.zone)!;
 export const arenaOf = (w: { zone: string; arena: string }) => zoneOf(w).arenas.find((a) => a.id === w.arena) ?? null;
 export const struggleNeeded = (standing: number) => (standing > 1 ? PLAYER.struggle.party : PLAYER.struggle.solo);
@@ -356,8 +351,7 @@ export function give(w: World, p: Player, loot: Loot): void {
   refresh(w, p);
 }
 
-const BIG_BOSSES: BossKind[] = ['baron', 'mangle', 'kettle', 'jack', 'stitcher', 'mothking'];
-export const bossesBeaten = (flags: string[]) => BIG_BOSSES.filter((b) => flags.includes(`boss:${b}`)).length;
+export const bossesBeaten = (flags: string[]) => Object.keys(BOSSES).filter((b) => BOSSES[b as BossKind].spoils && flags.includes(`boss:${b}`)).length;
 
 /** Menu choices. Everything is checked again here because the request came from a client. */
 export function applyAct(w: World, p: Player, act: Act): boolean {
@@ -743,15 +737,15 @@ function reap(w: World): void {
     if (isVoyage(w.zone)) offerTrims(w);
     emit(w, { e: 'victory', boss: kind });
     if (LINES[`${kind}_end`]) emit(w, { e: 'line', id: `${kind}_end` });
-    // Nobody has to find Big Lint to get out of the drawer: the Baron's word will do.
-    if ((kind === 'biglint' || kind === 'baron') && !has(w, 'out')) {
-      setFlag(w, 'out');
-      if (kind === 'biglint') emit(w, { e: 'line', id: 'wake3' });
+    const { opens, spoils } = BOSSES[kind];
+    if (opens && !has(w, opens.flag)) {
+      setFlag(w, opens.flag);
+      if (opens.line) emit(w, { e: 'line', id: opens.line });
     }
-    const spoils = SPOILS[kind];
     if (spoils) {
-      setFlag(w, spoils.flag);
-      w.next = { id: kind === 'stitcher' && has(w, 'thread:silver') ? 'truth' : spoils.scene, in: 330 };
+      const { flag, scene } = spoils(w.flags);
+      setFlag(w, flag);
+      w.next = { id: scene, in: 330 };
     }
   }
   w.enemies = w.enemies.filter((e) => e.state !== 'dead' || isBoss(e) || e.t < 1);
@@ -838,14 +832,14 @@ export function stepWorld(w: World, inputs: Map<number, PlayerInput[]>): void {
   w.wind = w.fight === 'active' ? { x: 0, y: 0 } : gustAt(z, w.tick);
   if (w.fight !== 'active' && !w.wipe) {
     stepTraps(w, z);
-    WEATHER[z.theme]?.(w);
+    PLACES[z.theme as Place]?.weather(w);
   }
   stepThreads(w);
   const arena = arenaOf(w);
   for (const e of [...w.enemies]) {
     if (e.hp <= 0) e.t++;
     else if (!isBoss(e)) {
-      if (w.fight !== 'active' || e.mem.minion) stepMob(w, e, z);
+      if (w.fight !== 'active' || e.mem.minion) MOBS[e.kind as MobKind].step(w, e, z);
     }
     else if (arena && e.kind === w.arena) stepBoss(w, e, BOSSES[e.kind as BossKind], arena);
   }

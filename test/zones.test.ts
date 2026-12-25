@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { PLAYER } from '../src/sim/data.ts';
-import { BOSSES } from '../src/sim/enemies/bosses.ts';
+import { BOSSES } from '../src/sim/enemies/bosses/index.ts';
 import { dist, segmentDistance } from '../src/sim/math.ts';
 import { puzzleFlag } from '../src/sim/puzzles.ts';
 import { rideAt, zipAt } from '../src/sim/terrain.ts';

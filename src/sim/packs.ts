@@ -1,13 +1,12 @@
-import { markBoss } from './combat.ts';
 import {
   CHARMS, CHARM_IDS, ITEM_IDS, MOVESETS, PERKS, SCALES, SHOP, WEAPONS, WEAPON_IDS,
   type CharmDef, type CharmId, type Mods, type WeaponDef, type WeaponId,
 } from './items.ts';
-import {
-  blasts, burst, charge, fan, gale, grab, hose, leap, rings, rite, seams, spiral, stitches, summon, sweep, thrust, whirl, type BossDef, type Move,
-} from './enemies/boss.ts';
-import { BOSSES } from './enemies/bosses.ts';
-import { MOBS, type MobDef } from './enemies/mobs.ts';
+import type { BossDef } from './enemies/bosses/boss.ts';
+import { blasts, burst, charge, fan, gale, grab, hose, leap, rings, rite, seams, spiral, stitches, summon, sweep, thrust, whirl, type Move } from './enemies/bosses/moves.ts';
+import { BOSSES } from './enemies/bosses/index.ts';
+import { MOBS } from './enemies/mobs/index.ts';
+import type { Mob } from './enemies/mobs/mob.ts';
 import { dist } from './math.ts';
 import type { Puzzle } from './puzzles.ts';
 import { CURIOS, LINES, NAMES, RIDDLES, type Line } from './story.ts';
@@ -43,7 +42,7 @@ export interface Pack {
   charms: Record<string, CharmDef>;
   weapons: Record<string, WeaponDef>;
   bosses: Record<string, BossDef>;
-  mobs: Record<string, MobDef>;
+  mobs: Record<string, Mob>;
   /** Data URIs by name. The game looks a picture up as `<pack>/<name>`: see client/art/pictures.ts. */
   pictures: Record<string, string>;
   sounds: Record<string, string>;
@@ -61,7 +60,7 @@ const SHOTS: ShotKind[] = ['pin', 'needle', 'button', 'bubble', 'lid', 'ball', '
 export const SCENERY = ['spool', 'button', 'cushion', 'soap', 'basket', 'tin', 'bottle', 'cup', 'blocks', 'drum', 'gear', 'spring', 'candle', 'hat',
   'stack', 'reel', 'pin', 'bead', 'linen', 'bigpeg', 'jamjar', 'cheese', 'saucepan', 'house', 'tower', 'tree', 'book', 'trunkcase', 'piston', 'bobbin', 'oildrum', 'matchbox', 'nail', 'mushroom', 'cocoon', 'wool',
   'crumb', 'post', 'chime', 'key', 'jewelbox', 'fir', 'snowball', 'chimney', 'frostpot'];
-/** What a floor can be made of. The drawings are SKINS in client/art/skins.ts. */
+/** What a floor can be made of. The drawings are SKINS in client/art/looks/materials.ts. */
 export const STUFFS = ['felt', 'buttons', 'tape', 'ribbon', 'cork', 'beads', 'thread', 'velvet', 'stripes', 'gingham', 'floral', 'towel', 'knit', 'dots', 'duckboard', 'paper', 'lace', 'bread', 'comb', 'hob', 'grill', 'ruler', 'town',
   'board', 'patchwork', 'books', 'parlour', 'hill', 'steel', 'hazard', 'grate', 'oily', 'rubber', 'damp', 'web', 'wool', 'nest', 'dust', 'string', 'beam', 'satin', 'enamel', 'brass', 'snow', 'slate', 'ice'];
 /** What each kind of puzzle part looks like. */
@@ -290,16 +289,16 @@ export function readPack(raw: unknown): { pack: Pack; problems: string[] } {
     const at = `mobs.${k}`;
     taken(MOBS, k, at);
     taken(BOSSES, k, at);
-    const acts = r.pick(o, 'acts', at, (Object.keys(MOBS) as MobKind[]).filter((m) => !MOBS[m].acts && m !== 'dummy'));
+    const acts = r.pick(o, 'acts', at, (Object.keys(MOBS) as MobKind[]).filter((m) => MOBS[m].acts === m && m !== 'dummy'));
     const like = MOBS[acts];
     const art = picture(o, at);
-    mobs[k] = {
-      ...like, name: r.text(o, 'name', at, 28), acts,
+    mobs[k] = like.like({
+      id: k as MobKind, name: r.text(o, 'name', at, 28), acts,
       hp: r.num(o, 'hp', at, [5, 600], like.hp), poise: r.num(o, 'poise', at, [5, 200], like.poise), speed: r.num(o, 'speed', at, [40, 420], like.speed), damage: r.num(o, 'damage', at, [1, 60], like.damage),
       sight: r.num(o, 'sight', at, [100, 900], like.sight), windup: r.num(o, 'windup', at, [14, 120], like.windup), recover: r.num(o, 'recover', at, [1, 200], like.recover), buttons: r.num(o, 'buttons', at, [0, 80], like.buttons),
       looks: r.pick(o, 'looks', at, Object.keys(MOBS) as MobKind[], acts), hue: r.num(o, 'hue', at, [0, 360], 0), ...(art ? { art } : {}),
       ...(o.throws === undefined ? {} : { throws: r.pick(o, 'throws', at, SHOTS) }),
-    };
+    });
   }
   const allMobs = [...Object.keys(MOBS), ...Object.keys(mobs)] as MobKind[];
 
@@ -561,10 +560,7 @@ export function installPack(pack: Pack, from: PackInfo['from']): void {
   WEAPON_IDS.push(...(Object.keys(pack.weapons) as WeaponId[]));
   Object.assign(MOBS, pack.mobs);
   Object.assign(BOSSES, pack.bosses);
-  for (const [id, b] of Object.entries(pack.bosses)) {
-    markBoss(id);
-    NAMES[id] = b.name;
-  }
+  for (const [id, b] of Object.entries(pack.bosses)) NAMES[id] = b.name;
   pack.zones.forEach(addZone);
   for (const d of pack.doors) ZONES[d.in]!.exits.push(d.exit);
   SHOP.push(...pack.shop);

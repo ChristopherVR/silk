@@ -1,5 +1,5 @@
 import type { BossKind } from '../../sim/types.ts';
-import { BOSSES } from '../../sim/enemies/bosses.ts';
+import { BOSSES } from '../../sim/enemies/bosses/index.ts';
 import type { Look } from './boss.ts';
 import { drawPicture, hasPicture } from './pictures.ts';
 import { INK, blob, blobPath, gouache, grin, hose, line, pen, pieEye, round, star, type Ctx, type Pt } from './ink.ts';

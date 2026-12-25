@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { cleanProfile } from '../src/net/protocol.ts';
-import { BOSSES } from '../src/sim/enemies/bosses.ts';
+import { BOSSES } from '../src/sim/enemies/bosses/index.ts';
 import { Btn, type BossKind } from '../src/sim/types.ts';
 import { addPlayer, campaignOf, createWorld, newCampaign, zoneOf } from '../src/sim/world.ts';
 import { LINES, SCENES, cardTicks, cuesBetween, sceneAt, sceneTicks, talkFor } from '../src/sim/story.ts';

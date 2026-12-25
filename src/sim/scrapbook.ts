@@ -1,4 +1,4 @@
-import { BOSSES } from './enemies/bosses.ts';
+import { BOSSES } from './enemies/bosses/index.ts';
 import { puzzleFlag, type Puzzle } from './puzzles.ts';
 import { CURIOS, RIDDLES } from './story.ts';
 import type { BossKind } from './types.ts';

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { cleanProfile } from '../src/net/protocol.ts';
 import { hitPlayer, setEnemy } from '../src/sim/combat.ts';
 import { DIFFICULTY, HERO_IDS, PLAYER, WEAPON_IDS, WEAPONS, derive, levelCost, newBag, waxFee } from '../src/sim/data.ts';
-import { BOSSES } from '../src/sim/enemies/bosses.ts';
+import { BOSSES } from '../src/sim/enemies/bosses/index.ts';
 import { SCENES, sceneAt, sceneTicks, talkFor, LINES } from '../src/sim/story.ts';
 import { Btn, type BossKind, type Player, type World } from '../src/sim/types.ts';
 import { addPlayer, applyAct, arenaOf, campaignOf, createWorld, give, newCampaign, spotNear, stepWorld, zoneOf } from '../src/sim/world.ts';

@@ -1,6 +1,6 @@
 import { ALLIES } from '../sim/allies.ts';
 import { ARTS, CHARMS, GRANDS, HEROES, ITEMS, PLAYER, RANKS, WEAPONS, rankOf, type ArtId, type CharmId, type ItemId, type WeaponId } from '../sim/data.ts';
-import { BOSSES } from '../sim/enemies/bosses.ts';
+import { BOSSES } from '../sim/enemies/bosses/index.ts';
 import { CURIOS, LINES, NAMES } from '../sim/story.ts';
 import type { BossKind, GameEvent, Player } from '../sim/types.ts';
 import { captivesOf, spotNear, zoneOf } from '../sim/world.ts';

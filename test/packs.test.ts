@@ -5,7 +5,7 @@ import { loadHero, loadStory, packsOn, saveHero, saveStory, switchPack } from '.
 import { cleanCampaign, cleanProfile, parseClientMsg } from '../src/net/protocol.ts';
 import { Btn, type BossKind } from '../src/sim/types.ts';
 import { bringIn, loadMods } from '../src/server/mods.ts';
-import { BOSSES } from '../src/sim/enemies/bosses.ts';
+import { BOSSES } from '../src/sim/enemies/bosses/index.ts';
 import { PACKS, readPack } from '../src/sim/packs.ts';
 import { scrapbook } from '../src/sim/scrapbook.ts';
 import { applyAct, newCampaign, zoneOf } from '../src/sim/world.ts';

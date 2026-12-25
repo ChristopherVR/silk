@@ -26,7 +26,7 @@ export class AtticLook extends Look {
   override mark(): void {}
 }
 
-/** The town's streets, between the houses that places.ts puts up. */
+/** The town's streets, between the houses that sim/places/attic.ts puts up. */
 function drawStreets(c: Ctx): void {
   const streets: [number, number, number, number][] = [[-3800, 2300, 3800, 2300], [-3800, 900, 3800, 900], [-1400, -900, -1400, 4700], [1400, -900, 1400, 4700]];
   for (const [w, color] of [[300, '#e9dfc2'], [256, '#6a6a78']] as const) for (const [x0, y0, x1, y1] of streets) line(c, [[x0, y0], [x1, y1]], w, color);

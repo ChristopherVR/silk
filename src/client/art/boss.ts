@@ -1,5 +1,5 @@
-import type { PoseId } from '../../sim/enemies/boss.ts';
-import { BOSSES } from '../../sim/enemies/bosses.ts';
+import type { PoseId } from '../../sim/enemies/bosses/moves.ts';
+import { BOSSES } from '../../sim/enemies/bosses/index.ts';
 import type { BossKind } from '../../sim/types.ts';
 import { rigOf } from './bodies.ts';
 import { INK, PINK, blob, glove, hose, line, pen, round, shoe, star, type Ctx, type EyeMood, type Pt } from './ink.ts';

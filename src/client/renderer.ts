@@ -3,8 +3,8 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { EnemyView } from '../net/protocol.ts';
 import { PLAYER, WEAPONS, rankOf, specialTicks, swingOf } from '../sim/data.ts';
-import { BOSSES } from '../sim/enemies/bosses.ts';
-import { MOBS } from '../sim/enemies/mobs.ts';
+import { BOSSES } from '../sim/enemies/bosses/index.ts';
+import { MOBS } from '../sim/enemies/mobs/index.ts';
 import { TAU, clamp, lerp } from '../sim/math.ts';
 import { SCENES, cardTicks, sceneAt, type Card } from '../sim/story.ts';
 import type { BossKind, GameEvent, Hazard, MobKind, Player, Rite } from '../sim/types.ts';
@@ -563,7 +563,7 @@ export class Renderer implements Easel {
     this.shadow(e.x, e.y, (boss ? 100 * rigOf(e.kind as BossKind).size : 30) * (1 - e.z / 700), boss && e.z > 0 ? 0.5 : 0.24);
     if (!boss) {
       // A pack's regular may behave like one of ours.
-      const acts = MOBS[e.kind as MobKind].acts ?? e.kind;
+      const { acts } = MOBS[e.kind as MobKind];
       if (e.state === 'windup' && acts === 'soldier') this.slice(e.x, e.y, Math.atan2(e.dy, e.dx), 420, 0.03, RED, 0.25, 0.2);
       if (e.state === 'windup' && acts === 'waddle') this.slice(e.x, e.y, Math.atan2(e.dy, e.dx), 330, 0.07, RED, 0.25, 0.2);
       if (e.state === 'active' && acts === 'twinkle') this.ring(e.tx, e.ty, 58).fill({ color: RED, alpha: 0.2 }).stroke({ color: INK, width: 4, alpha: 0.6 });

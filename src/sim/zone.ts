@@ -1,7 +1,7 @@
 import { captivesIn, type AllyId, type Captive } from './allies.ts';
 import { clamp, dist } from './math.ts';
 import type { CharmId, ItemId, WeaponId } from './items.ts';
-import { PLACES } from './places.ts';
+import { PLACES } from './places/index.ts';
 import type { Puzzle } from './puzzles.ts';
 import { nearestInside, type Shape } from './shape.ts';
 import { blinkLeft, rideAt, type Blink, type Ride, type Spill, type Trap, type Zip } from './terrain.ts';
@@ -128,7 +128,7 @@ export function addZone(plan: ZonePlan): void {
   ZONES[z.id] = z;
   LAMPS.push(...z.lamps.map((l) => ({ ...l, zone: z.id })));
 }
-PLACES.forEach(addZone);
+PLACES.forEach((p) => addZone(p.plan()));
 
 const charted = new Map<string, Zone>();
 /** Any zone by id: the house, or a stop on a voyage, which is laid out the first time it is asked for. */

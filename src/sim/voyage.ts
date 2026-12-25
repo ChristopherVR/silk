@@ -1,6 +1,7 @@
 import { captivesIn } from './allies.ts';
 import { dist } from './math.ts';
-import type { BossKind, MobKind } from './types.ts';
+import { PLACES } from './souvenirs/index.ts';
+import type { Place } from './souvenirs/souvenir.ts';
 import type { Floor, Loot, Theme, Zone } from './zone.ts';
 
 /**
@@ -10,25 +11,7 @@ import type { Floor, Loot, Theme, Zone } from './zone.ts';
  * A stop's whole map is worked out from its zone id, `<places so far>~<seed>`, for example
  * `gm~k3x9`: server and clients draw the same map without ever sending it.
  */
-export type Place = 'globe' | 'spice' | 'reef' | 'jungle' | 'moon';
-
-export interface PlaceDef {
-  name: string;
-  letter: string;
-  boss: BossKind;
-  mini: BossKind;
-  /** Regulars, commonest first. */
-  mobs: MobKind[];
-  /** Standing scenery. */
-  props: [string, string];
-}
-export const PLACES: Record<Place, PlaceDef> = {
-  globe: { name: 'The Snow Globe', letter: 'g', boss: 'tusk', mini: 'slump', mobs: ['waddle', 'soldier', 'lint'], props: ['fir', 'icicles'] },
-  spice: { name: 'The Spice Desert', letter: 's', boss: 'cayenne', mini: 'humps', mobs: ['scarab', 'popper', 'sock'], props: ['jar', 'cactus'] },
-  reef: { name: 'The Fish Tank', letter: 'r', boss: 'octavo', mini: 'pinch', mobs: ['puffer', 'peg', 'sock'], props: ['coral', 'castle'] },
-  jungle: { name: 'The Glasshouse', letter: 'j', boss: 'flora', mini: 'stag', mobs: ['sprout', 'moth', 'peg'], props: ['pot', 'mushroom'] },
-  moon: { name: 'The Paper Moon', letter: 'm', boss: 'lune', mini: 'comet', mobs: ['twinkle', 'moth', 'cog'], props: ['cloud', 'papertree'] },
-};
+export { PLACES, type Place };
 export const PLACE_IDS = Object.keys(PLACES) as Place[];
 export const STOPS = 3;
 

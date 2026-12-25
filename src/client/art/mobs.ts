@@ -1,4 +1,4 @@
-import { MOBS } from '../../sim/enemies/mobs.ts';
+import { MOBS } from '../../sim/enemies/mobs/index.ts';
 import type { MobKind } from '../../sim/types.ts';
 import { drawPicture, hasPicture } from './pictures.ts';
 import { INK, blob, blobPath, glove, gouache, grin, hose, line, pen, pieEye, round, shoe, star, type Ctx, type EyeMood, type Pt } from './ink.ts';

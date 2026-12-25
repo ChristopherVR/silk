@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { BossKind, Difficulty, HeroId } from '../src/sim/types.ts';
-import { BOSSES } from '../src/sim/enemies/bosses.ts';
+import { BOSSES } from '../src/sim/enemies/bosses/index.ts';
 import { HELPED, MET_AT, bot, duel, run } from './helpers.ts';
 
 const RUNS = 14;

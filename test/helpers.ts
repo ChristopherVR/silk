@@ -2,7 +2,7 @@ import type { AllyId } from '../src/sim/allies.ts';
 import { cleanProfile } from '../src/net/protocol.ts';
 import { random, setEnemy } from '../src/sim/combat.ts';
 import { HEROES, STATS, newBag } from '../src/sim/data.ts';
-import { BOSSES } from '../src/sim/enemies/bosses.ts';
+import { BOSSES } from '../src/sim/enemies/bosses/index.ts';
 import { angleDiff, dist, normalize, segmentDistance } from '../src/sim/math.ts';
 import { Btn, type BossKind, type Campaign, type Enemy, type HeroId, type Player, type PlayerInput, type World } from '../src/sim/types.ts';
 import { addPlayer, arenaOf, createWorld, embark, newCampaign, stepWorld, zoneOf } from '../src/sim/world.ts';

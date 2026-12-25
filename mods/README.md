@@ -53,8 +53,8 @@ In this folder, name files beside the pack. Anywhere else they have to be inside
 
 `looks` borrows the picture of a charm in the game. `mod` can hold:
 
-- multipliers, where 1 changes nothing: `speed`, `regen`, `dodgeCost`, `power`, `poise`, `thread`, `revive`, `greed`, `luck`
-- amounts to add: `hp`, `stamina`, `iframes`, `parryTo`, `heal`, `flasks`, `specialCost`, `armor`, `desperate`, `proud`, `leech`, `riposte`
+- multipliers, where 1 changes nothing: `speed`, `regen`, `dodgeCost`, `power`, `poise`, `thread`, `revive`, `greed`, `luck`, `reply`, `juggle`, `wind`, `verve`
+- amounts to add: `hp`, `stamina`, `iframes`, `parryTo`, `heal`, `flasks`, `specialCost`, `armor`, `desperate`, `proud`, `leech`, `riposte`, `trail`, `thorns`, `echo`, `feast`, `slip`
 
 `src/sim/items.ts` says what each one does.
 
@@ -127,13 +127,13 @@ Any move also takes `windup` and `recover` (60 ticks is a second), `min` and `ma
 "mobs": { "bowler": { "name": "Runaway Bowler", "acts": "cog", "picture": "bowler", "hp": 40, "damage": 13 } }
 ```
 
-`acts` borrows a regular's habits: `lint`, `moth`, `peg`, `soldier`, `sock`, `popper`, `cog`, `mouse`, `bee`. `throws` changes what a `soldier` shoots to any `shot`. Without a `picture`, `looks` and `hue` choose its body. `hp`, `poise`, `speed`, `damage`, `sight`, `windup`, `recover` and `buttons` start out the same as the one it copies. Yours can go in `mobs`, `summon` and `lure`.
+`acts` borrows a regular's habits: `lint`, `moth`, `peg`, `soldier`, `sock`, `popper`, `cog`, `waddle`, `scarab`, `puffer`, `sprout`, `twinkle`. `throws` changes what a `soldier` shoots to any `shot`. Without a `picture`, `looks` and `hue` choose its body. `hp`, `poise`, `speed`, `damage`, `sight`, `windup`, `recover` and `buttons` start out the same as the one it copies. Yours can go in `mobs`, `summon` and `lure`.
 
 ### zones
 
 Up is negative y. A player is about 60 across and walks about 285 a second, and arenas are 360 to 780 in radius. The game's own places are some 10,000 from end to end, with open ground 800 to 1500 in radius and paths 250 to 450 wide. Nothing can be more than 12,000 from the middle.
 
-- `name`, and `theme`: the floor, colours and music of a place in the game (`box`, `drawer`, `laundry`, `pantry`, `attic`, `machine`, `jar`, `floor`, `musicbox`, `sill`). `song` changes only the music, to one of the game's or your own
+- `name`, and `theme`: the floor, colours and music of a place in the game (`box`, `drawer`, `laundry`, `pantry`, `attic`, `machine`, `jar`, `floor`, `musicbox`, `sill`, `quilt`, `globe`, `spice`, `reef`, `jungle`, `moon`). `song` changes only the music, to one of the game's or your own
 - `health` and `damage`: how tough the regulars are, where 1 is the first zone
 - `floor`: `{ "rect": [left, top, right, bottom] }`, `{ "disc": [x, y, radius] }` or `{ "lane": [x, y, to x, to y, half its width] }`, up to 90, overlapping where you can walk through. `needs` (on up to 30) keeps one shut until a lever, a cracked wall or a puzzle opens it: `lever:id`, `crack:id`, `puzzle:id`
   - `{ "ring": [x, y, outer radius, inner radius] }` is a band to walk round. `"skin"` makes one floor of something else: `STUFFS` in `src/sim/packs.ts` lists them
