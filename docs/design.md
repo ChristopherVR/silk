@@ -17,6 +17,8 @@ Everyone who keeps a thread is still doing the last thing she asked of them. The
 
 The prologue, three shots for each thread, and both endings are filmed storybook plates: painted sheets of glass at different depths with a camera moving past them, in widescreen, with sounds on cue. The Machine speaks for itself in the prologue, before and after. Auntie Specs says something new at each step.
 
+Every new story opens with the prologue, and it can be skipped. Leave halfway and it plays from the top next time. It ends on a lamp at the back of the Haberdashery Drawer, and play begins beside that lamp: no hub first. Big Lint has the drawer's only way out stuffed shut, and Auntie Specs shouts directions through a keyhole until you find her in the Sewing Box. A new telling, after an ending, begins at home among friends.
+
 ## Everybody she knew
 
 At the start the heroes and Auntie Specs are the only ones free. The Machine sewed up everybody else who helped the Seamstress, and each boss and mini-boss of the house, and each place in the trunk, keeps one of them: a cocoon at the side of the ring. Beat the keeper, cut them loose, and they go home to the Patchwork and do something for the whole party from then on.
@@ -61,7 +63,7 @@ The Sewing Box has a practice dummy that cannot be beaten, and Kit has a Moves p
 | --- | --- | --- | --- |
 | The Sewing Box | hub: Specs, the trunk, the Machine's door | | |
 | The Patchwork | the islands: every other door, and everybody's home | | |
-| Haberdashery Drawer | Baron Pincushion, red thread | Big Lint | from the start |
+| Haberdashery Drawer | Baron Pincushion, red thread | Big Lint | the story starts here; Big Lint opens the way out |
 | Washing Line | Madame Mangle, blue | Snapper | after the Baron |
 | Pantry | Chef Kettleblack, gold | Mousetrap Marshal | after the Baron |
 | Attic | Jolly Jack, green | Sergeant Crackjaw | blue and gold |

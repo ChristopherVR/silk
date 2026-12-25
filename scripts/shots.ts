@@ -290,38 +290,48 @@ async function journey(): Promise<void> {
   await a.waitForFunction(() => !(window as any).silk.view().scene);
   await a.waitForTimeout(1200);
   await shot(a, 'journey-0-arrive');
-  // Up and left to Auntie Specs, hear her out, then out past the lid.
-  await walk(a, -170, -5);
-  await hold(a, 'e', 60);
-  await a.waitForSelector('.talk');
-  await a.waitForTimeout(500);
-  await shot(a, 'journey-1-specs');
-  for (let i = 0; i < 3; i++) await a.keyboard.press('e');
-  await a.waitForSelector('.talk', { state: 'detached' });
-  await a.waitForTimeout(200);
-  await walk(a, -170, 230);
-  await walk(a, -590, 80);
-  await enter(a, 'quilt');
-  await a.waitForTimeout(1000);
-  await shot(a, 'journey-1-patchwork');
-  // Along the ribbon to Baize Hill, and into the drawer.
-  await walk(a, -250, 300);
-  await walk(a, -1150, 300);
-  await walk(a, -1520, 110);
-  await enter(a, 'drawer');
-  await a.waitForTimeout(900);
+  // The lamp we woke beside, then north into the lint.
   await hold(a, 'e', 60);
   await a.waitForSelector('.panel');
   await a.keyboard.press('Escape');
   await a.waitForTimeout(150);
-  // North into the lint.
   await hold(a, 'w', 1200);
   await a.mouse.move(800, 200);
   for (let i = 0; i < 4; i++) {
     await a.mouse.click(800, 200);
     await a.waitForTimeout(260);
   }
-  await shot(a, 'journey-2-fight');
+  await shot(a, 'journey-1-fight');
+  // Big Lint has the only way out stuffed shut.
+  await cheat(a, `Object.assign(w.players[0], { x: -1000, y: 1150, iframes: 9999 });`);
+  await a.waitForFunction(() => (window as any).silk.view().fight === 'active');
+  await cheat(a, `w.enemies.find((e) => e.kind === 'biglint').hp = 0;`);
+  await a.waitForFunction(() => (window as any).silk.view().flags.includes('out'));
+  await cheat(a, `Object.assign(w.players[0], { x: -545, y: 1330 });`);
+  await enter(a, 'quilt');
+  await a.waitForTimeout(1000);
+  await shot(a, 'journey-1-patchwork');
+  // Along the ribbon from Baize Hill, into the sewing box, and hear Auntie Specs out.
+  await walk(a, -1150, 300);
+  await walk(a, -250, 300);
+  await walk(a, 60, -385);
+  await enter(a, 'box');
+  await walk(a, -170, -5);
+  await hold(a, 'e', 60);
+  await a.waitForSelector('.talk');
+  await a.waitForTimeout(500);
+  await shot(a, 'journey-2-specs');
+  for (let i = 0; i < 3; i++) await a.keyboard.press('e');
+  await a.waitForSelector('.talk', { state: 'detached' });
+  await a.waitForTimeout(200);
+  // And back for the Baron.
+  await walk(a, -170, 230);
+  await walk(a, -590, 80);
+  await enter(a, 'quilt');
+  await walk(a, -250, 300);
+  await walk(a, -1150, 300);
+  await walk(a, -1520, 110);
+  await enter(a, 'drawer');
   await cheat(a, `Object.assign(w.players[0], { x: 0, y: -250, iframes: 9999 });`);
   await a.waitForFunction(() => (window as any).silk.view().fight === 'active');
   await a.waitForTimeout(2600);

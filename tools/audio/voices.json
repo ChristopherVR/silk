@@ -44,8 +44,8 @@
   "ticks": 330
  },
  "intro11": {
-  "stamp": "f24ac4c2cb480d21",
-  "ticks": 489
+  "stamp": "be6b0e90b3194164",
+  "ticks": 544
  },
  "intro12": {
   "stamp": "aa6ec24a721fb7dd",
@@ -163,13 +163,25 @@
   "stamp": "d623b3d4499e77fa",
   "ticks": 173
  },
+ "wake1": {
+  "stamp": "8eb598caf6942684",
+  "ticks": 594
+ },
+ "wake2": {
+  "stamp": "59c43f52277d508c",
+  "ticks": 572
+ },
+ "wake3": {
+  "stamp": "2d55d7d48caf499a",
+  "ticks": 591
+ },
  "specs1": {
-  "stamp": "5787d43757e17218",
-  "ticks": 707
+  "stamp": "d7b01617314b865c",
+  "ticks": 755
  },
  "specs10": {
-  "stamp": "42004bd37069a990",
-  "ticks": 710
+  "stamp": "e26b3111633fabf0",
+  "ticks": 627
  },
  "specs2": {
   "stamp": "8ad6dfcda86ba97c",
@@ -216,8 +228,8 @@
   "ticks": 572
  },
  "quilt1": {
-  "stamp": "22ecaf37247dfa37",
-  "ticks": 573
+  "stamp": "17ed582239307418",
+  "ticks": 569
  },
  "iron_free": {
   "stamp": "dcb1be4228729c14",

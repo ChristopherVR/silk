@@ -92,6 +92,8 @@ const ISLES: Isle[] = [
 ];
 export const isleAt = (z: Zone, x: number, y: number): Isle | undefined => z.isles?.find((i) => dist(i.x, i.y, x, y) < i.r + 40);
 
+/** Where a new story begins: the back of a drawer with only one way out. */
+export const START = 'drawer';
 export const THREADS = ['thread:red', 'thread:blue', 'thread:gold', 'thread:green'];
 
 const list: Omit<Zone, 'captives'>[] = [
@@ -174,7 +176,7 @@ const list: Omit<Zone, 'captives'>[] = [
       { id: 'drawer1', x: 1090, y: 960, loot: { charm: 'spare', item: 'pepper', n: 2 } },
       { id: 'drawer2', x: -1270, y: 110, loot: { wax: 1, buttons: 80 } },
     ],
-    exits: [home(-560, 1330, 'qbaize')], npcs: [],
+    exits: [{ x: -560, y: 1330, to: 'quilt', lamp: 'qbaize', label: 'Out to the Patchwork', needs: ['out'], locked: 'Stuffed solid with lint. Something in here keeps stuffing it.' }], npcs: [],
   },
   {
     id: 'laundry', name: 'The Washing Line', theme: 'laundry',
