@@ -92,6 +92,21 @@ CAST = {
     'pinch': cast({'am_puck': 0.6, 'bm_fable': 0.4}, 1.12, 5.5, 1.22, 1.5, 'box', 0.28),
     'stag': cast({'bm_daniel': 0.5, 'bm_lewis': 0.5}, 0.96, -1, 0.9, 1.35, 'kettle', 0.26),
     'comet': cast({'af_sky': 0.6, 'af_heart': 0.4}, 1.12, 5, 1.2, 1.5, 'cavern', 0.16),
+    'cuckoo': cast({'bf_emma': 0.5, 'bf_alice': 0.5}, 1.04, 3.5, 1.08, 1.6, 'box', 0.18),
+    'eight': cast({'am_michael': 0.6, 'am_onyx': 0.4}, 0.95, -3, 0.88, 1.1, 'hall', 0.12),
+    'oddsock': cast({'am_puck': 0.5, 'bm_george': 0.5}, 0.97, 1, 1.06, 1.45, 'parlour', 0.12),
+    'rightsock': cast({'bf_lily': 0.6, 'af_bella': 0.4}, 1.05, 1.5, 1.08, 1.45, 'parlour', 0.1),
+    'wobble': cast({'bf_isabella': 0.7, 'af_aoede': 0.3}, 0.94, 2.5, 0.9, 1.7, 'hall', 0.12),
+    'underbed': cast({'am_onyx': 0.7, 'am_adam': 0.3}, 0.84, -5, 0.8, 0.9, 'cavern', 0.2, ['dust']),
+    'fortune': cast({'af_nova': 0.4, 'bf_emma': 0.6}, 0.92, -1.5, 0.95, 1.6, 'box', 0.2),
+    'goose': cast({'am_fenrir': 0.5, 'am_puck': 0.5}, 0.9, 4, 1.12, 1.6, 'hall', 0.14, ['horn']),
+    'brolly': cast({'bm_daniel': 0.5, 'am_santa': 0.5}, 1.05, -1.5, 0.9, 1.4, 'hall', 0.14, ['grit']),
+    'tape': cast({'bm_fable': 0.7, 'bm_lewis': 0.3}, 1.12, 1.5, 1.1, 1.5, 'kettle', 0.16),
+    'soak': cast({'am_santa': 0.4, 'bm_lewis': 0.6}, 0.88, -2.5, 0.88, 1.1, 'kettle', 0.24),
+    'cheese': cast({'am_adam': 0.5, 'am_eric': 0.5}, 0.95, -2.5, 0.88, 1.2, 'parlour', 0.12, ['grit']),
+    'dapple': cast({'am_liam': 0.5, 'bf_alice': 0.5}, 1.04, 0.5, 0.92, 1.45, 'hall', 0.16),
+    'bunny': cast({'af_sky': 0.7, 'af_heart': 0.3}, 0.96, 6, 1.26, 1.5, 'parlour', 0.08),
+    'enough': cast({'am_eric': 0.6, 'bm_fable': 0.4}, 1.04, -0.5, 0.96, 1.4, 'parlour', 0.1),
 }
 ANNOUNCED = {'go1', 'go2', 'go3', 'win1', 'lose1'}
 # seconds of tail, seconds before the first reflection, brightness of the tail in Hz

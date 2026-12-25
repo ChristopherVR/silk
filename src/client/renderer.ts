@@ -8,7 +8,7 @@ import { MOBS } from '../sim/enemies/mobs.ts';
 import { TAU, clamp, lerp } from '../sim/math.ts';
 import { SCENES, cardTicks, sceneAt, type Card } from '../sim/story.ts';
 import type { BossKind, GameEvent, Hazard, MobKind, Player, Rite } from '../sim/types.ts';
-import { arenaOf, captivesOf, npcsOf, struggleNeeded, tautThreads, zoneOf } from '../sim/world.ts';
+import { arenaOf, captivesOf, isGuarded, npcsOf, struggleNeeded, tautThreads, zoneOf } from '../sim/world.ts';
 import type { Zone } from '../sim/zone.ts';
 import { isStanding } from '../sim/player.ts';
 import { BOSS_FRAMES, LOOPS, drawBoss, type BossAnim } from './art/boss.ts';
@@ -461,13 +461,14 @@ export class Renderer {
       this.prop(`exit${i}`, e.art ?? 'exit', open ? 1 + loop(tick, 7, 6) : 0, e.x, e.y - 14, 70);
     });
     z.chests.forEach((c, i) => {
-      const guarded = c.guard && view.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - c.x, e.y - c.y) < 1100);
-      this.prop(`chest${i}`, 'chest', has(`chest:${c.id}`) ? 1 : guarded ? 2 : 0, c.x, c.y, 54);
+      this.prop(`chest${i}`, 'chest', has(`chest:${c.id}`) ? 1 : isGuarded(view.enemies, c) ? 2 : 0, c.x, c.y, 54);
     });
     z.switches.forEach((s, i) => {
       if (s.kind === 'lever') this.prop(`lever${i}`, 'lever', has(s.sets) ? 1 : 0, s.x, s.y, 40);
       else if (!has(s.sets)) this.prop(`crack${i}`, 'crack', 0, s.x, s.y + 30, 0);
     });
+    // Whoever is looked for goes home once found. Things stay where they are.
+    for (const o of z.curios ?? []) if ((!o.needs || has(o.needs)) && !(o.needs && has(`found:${o.id}`))) this.prop(`curio${o.id}`, o.art, loop(tick, 7, 8), o.x, o.y, 44);
     for (const c of captivesOf(view)) this.prop(`captive${c.id}`, 'cocoon', loop(tick, 6, 8), c.x, c.y, 46);
     for (const f of this.loose) {
       f.t += dt;

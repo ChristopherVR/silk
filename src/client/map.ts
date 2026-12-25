@@ -1,4 +1,5 @@
 import { ALLIES, ALLY_IDS } from '../sim/allies.ts';
+import { drawBoss } from './art/boss.ts';
 import { ZONES, openMask } from '../sim/zone.ts';
 import { drawGround, groundBox } from './art/ground.ts';
 import { INK, blob, line, pen, round } from './art/ink.ts';
@@ -63,6 +64,19 @@ export function drawMap(flags: readonly string[], you?: { x: number; y: number }
   for (const id of ALLY_IDS) {
     const at = quilt.npcs.find((n) => n.id === id);
     if (at && has(`ally:${id}`)) stand(id, 5, at.x, at.y, 0.4);
+  }
+  // Strays: a question until they are beaten, and a likeness afterwards.
+  for (const a of quilt.arenas) {
+    const [x, y] = spot(a.x, a.y);
+    if (!has(`boss:${a.id}`)) {
+      text('?', x, y + 18, 58, '#ffd36a');
+      continue;
+    }
+    c.save();
+    c.translate(x, y + 26);
+    c.scale(0.27, 0.27);
+    drawBoss(c, a.id, 'stagger', 0, 1, false);
+    c.restore();
   }
   for (const i of quilt.isles ?? []) {
     const [x, y] = spot(i.x + i.r * 0.72, i.y + i.r * 0.72);

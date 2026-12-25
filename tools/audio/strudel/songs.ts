@@ -449,6 +449,30 @@ const songs: Record<string, () => Song> = {
       [...base(a), p('clarinet', at, 0.64, 0.1)], [...base(a), p('mute', at, 0.6, 0.1), p('trombone', at, 0.45, -0.2, -1)], [...base(b), p('xylo', bt, 0.6, 0.2), p('clarinet', bt, 0.4, -0.15)], [...base(a), p('honky', solo(a, 23, 8, 70, 91), 0.6, 0.1)], [...base(b), p('trumpet', bt, 0.52, 0.1), p('trombone', oompah(b, 4, 48), 0.45, -0.2)],
     ], heat: hot([a, a, b, a, b], { kit: 'chase', low: 'bari', stab: 'brass', rhythm: 'x [~ x] ~ ~', run: 'piccolo' }) };
   },
+  // Strays out in the open: a caravan going much too fast.
+  roam: () => {
+    const a = chart('Gm | Gm | D7 | D7 | Cm | Gm | A7 D7 | Gm');
+    const at = tune('g4 bb4 d5 g5 _ f#5 g5 _ | bb5 _ a5 g5 d5 _ bb4 _ | a4 c5 eb5 f#5 _ eb5 d5 _ | c5 _ a4 f#4 d4 _ ~ ~ | c5 eb5 g5 c6 _ b5 c6 _ | bb5 _ g5 d5 bb4 _ g4 _ | c#5 e5 g5 e5 f#5 d5 c5 a4 | g4 _ ~ g5 g4 _ ~ ~');
+    const b = chart('Eb | Bb | Cm | Gm | Eb | Bb | A7 | D7');
+    const bt = tune('g5 _ _ _ bb5 _ g5 _ | f5 _ _ _ d5 _ bb4 _ | eb5 _ _ d5 c5 _ eb5 _ | d5 _ _ _ bb4 _ g4 _ | g5 _ eb5 g5 bb5 _ c6 _ | d6 _ bb5 _ f5 _ d5 _ | c#5 e5 g5 bb5 a5 g5 e5 c#5 | d5 f#5 a5 c6 d6 _ ~ ~');
+    const base = (ch: Chord[][]) => [...pompe(ch, 0.55), brushes(ch.length, 0.45)];
+    return { bpm: 214, beats: 4, swing: 0.6, wet: 0.3, sections: [
+      [...base(a), p('violin', at, 0.66, 0.1)], [...base(a), p('clarinet', at, 0.6, 0.15)], [...base(b), p('violin', bt, 0.62, -0.1), p('accordion', pad(b, 60), 0.34, 0.3)],
+      [...base(a), p('steel', solo(a, 41, 8, 64, 88), 0.62, -0.1)], [...base(b), p('accordion', bt, 0.56, 0.15), p('tuba', oompah(b, 4, 36), 0.45, 0, 0, 0.6)], [...base(a), p('violin', at, 0.64, 0.1), p('clarinet', solo(a, 53, 8, 70, 90), 0.42, -0.25)],
+    ], heat: hot([a, a, b, a, b, a], { kit: 'chase', low: 'cello', stab: 'brass', rhythm: 'x ~ [~ x] x', run: 'flute' }) };
+  },
+  // Strays nobody could take seriously, until about halfway through: a galop with its shoes on the wrong feet.
+  daft: () => {
+    const a = chart('F | F | C7 | C7 | C7 | C7 | F | F');
+    const at = tune('c5 c5 f5 _ a5 _ f5 _ | c5 c5 f5 _ a5 _ ~ ~ | c5 c5 e5 _ g5 _ e5 _ | c5 c5 e5 _ bb5 _ ~ ~ | bb5 a5 g5 f5 e5 d5 c5 bb4 | g4 bb4 c5 e5 g5 _ e5 _ | f5 a5 c6 a5 f5 e5 d5 c5 | f5 _ ~ c5 f5 _ ~ ~');
+    const b = chart('Dm | A7 | Dm | Dm | G7 | G7 | C7 | C7');
+    const bt = tune('d5 _ ~ d5 f5 _ a5 _ | g5 _ e5 _ c#5 _ a4 _ | d5 e5 f5 g5 a5 _ f5 _ | d6 _ a5 _ f5 _ d5 _ | b4 _ ~ b4 d5 _ g5 _ | f5 _ d5 _ b4 _ g4 _ | c5 d5 e5 f5 g5 a5 bb5 b5 | c6 _ ~ ~ [c5 c5] _ ~ ~');
+    const base = (ch: Chord[][]) => [p('tuba', oompah(ch, 4, 36), 0.7, 0, 0, 0.55), p('banjo', comp(ch, '~ x ~ x', 62), 0.42, -0.3, 0, 0.35), p('honky', comp(ch, '~ x ~ x', 60), 0.42, 0.25, 0, 0.35), p('drums', loop(ch.length, '[bd,wood] sd bd sd', '[bd,wood] sd bd [sd wood]'), 0.46, 0.1)];
+    return { bpm: 236, beats: 4, swing: 0.5, wet: 0.25, sections: [
+      [...base(a), p('bassoon', at, 0.68, 0.1, -1)], [...base(a), p('xylo', at, 0.56, 0.2), p('bassoon', at, 0.45, -0.15, -1)], [...base(b), p('trombone', bt, 0.56, -0.1, -1), p('piccolo', arp(b, 8, 82), 0.26, 0.35)],
+      [...base(a), p('calliope', at, 0.5, 0.1), p('trombone', oompah(a, 4, 46), 0.4, -0.2)], [...base(b), p('clarinet', bt, 0.58, 0.1)], [...base(a), p('trumpet', at, 0.54, 0.1), p('xylo', solo(a, 61, 8, 72, 91), 0.4, -0.25)],
+    ], heat: hot([a, a, b, a, b, a], { kit: 'march', low: 'bari', stab: 'brass', rhythm: '~ x ~ [x x]', run: 'piccolo' }) };
+  },
 
   // ---- stings
   // A big boss steps out: drum roll, and the whole band on the wrong chord.

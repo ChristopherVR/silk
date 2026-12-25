@@ -4,11 +4,12 @@ import { drawBoss, BOSS_FRAMES, type BossAnim } from '../src/client/art/boss.ts'
 import { drawPlate } from '../src/client/art/cards.ts';
 import { drawGround, groundBox } from '../src/client/art/ground.ts';
 import { HERO_FRAMES, drawHero, type HeroAnim } from '../src/client/art/hero.ts';
+import { drawIcon } from '../src/client/art/icons.ts';
 import type { Ctx } from '../src/client/art/ink.ts';
 import { MOB_FRAMES, drawMob, type MobAnim } from '../src/client/art/mobs.ts';
 import { drawProp, drawShot } from '../src/client/art/props.ts';
 import { ALLIES, ALLY_IDS } from '../src/sim/allies.ts';
-import { HEROES, HERO_IDS, WEAPON_IDS } from '../src/sim/data.ts';
+import { CHARMS, HEROES, HERO_IDS, WEAPON_IDS, type CharmId } from '../src/sim/data.ts';
 import { BOSSES } from '../src/sim/enemies/bosses.ts';
 import { MOBS } from '../src/sim/enemies/mobs.ts';
 import { SCENES } from '../src/sim/story.ts';
@@ -56,9 +57,10 @@ if (show === 'moves') grid((['rise', 'spin', 'cast'] as HeroAnim[]).flatMap((a) 
 if (show === 'weapons') grid(WEAPON_IDS.map((w, i) => ({ name: w, draw: (c) => drawHero(c, HERO_IDS[i % 4]!, i % 4, 'attack0', 3, false, w) })), 266, 220, 90, 190, 1.1);
 if (show === 'allies') grid([...ALLY_IDS, 'cocoon', 'wellies', 'boat', 'frontdoor'].flatMap((k) => [...[0, 5].map((i) => ({ name: `${k} ${i}`, draw: (c: Ctx) => drawProp(c, k, k === 'frontdoor' ? 0 : i) })), ...(k in ALLIES ? [0, 1].map((i) => ({ name: `home ${k} ${i}`, draw: (c: Ctx) => drawProp(c, `home_${k}`, i) })) : [])]), 200, 200, 95, 180, 0.8);
 if (show === 'props') {
-  grid(['spool', 'button', 'cushion', 'soap', 'basket', 'tin', 'bottle', 'cup', 'blocks', 'drum', 'gear', 'spring', 'candle', 'lamp', 'unlit', 'grave', 'lever', 'chest', 'crack', 'exit', 'specs', 'iron', 'penny', 'trunk', ...Object.values(PLACES).flatMap((p) => p.props)].flatMap((k) => (['lever', 'chest', 'exit', 'trunk'].includes(k) ? [0, 1] : [0]).map((i) => ({ name: `${k} ${i}`, draw: (c: Ctx) => drawProp(c, k, i) }))), 200, 200, 100, 180, 0.95);
-  grid((['pin', 'needle', 'button', 'bubble', 'lid', 'ball', 'card', 'shot', 'dust', 'spark', 'bomb', 'ice', 'seed', 'ink', 'star'] as ShotKind[]).map((k) => ({ name: k, draw: (c) => drawShot(c, k, false, 1) })), 200, 110, 100, 60, 1);
+  grid(['spool', 'button', 'cushion', 'soap', 'basket', 'tin', 'bottle', 'cup', 'blocks', 'drum', 'gear', 'spring', 'candle', 'lamp', 'unlit', 'grave', 'lever', 'chest', 'crack', 'exit', 'specs', 'iron', 'penny', 'trunk', 'rightsock', 'pair', 'telescope', 'mat', 'sampler', ...Object.values(PLACES).flatMap((p) => p.props)].flatMap((k) => (['lever', 'chest', 'exit', 'trunk'].includes(k) ? [0, 1] : [0]).map((i) => ({ name: `${k} ${i}`, draw: (c: Ctx) => drawProp(c, k, i) }))), 200, 200, 100, 180, 0.95);
+  grid((['pin', 'needle', 'button', 'bubble', 'lid', 'ball', 'card', 'shot', 'dust', 'spark', 'bomb', 'ice', 'seed', 'ink', 'star', 'egg', 'drop'] as ShotKind[]).map((k) => ({ name: k, draw: (c) => drawShot(c, k, false, 1) })), 200, 110, 100, 60, 1);
 }
+if (show === 'charms') grid((Object.keys(CHARMS) as CharmId[]).map((k) => ({ name: k, draw: (c) => drawIcon(c, k) })), 133, 133, 66, 76, 1.2);
 if (show === 'ground') {
   const z = zoneById(arg ?? 'box')!;
   const b = groundBox(z);

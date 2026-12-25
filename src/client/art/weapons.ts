@@ -4,7 +4,7 @@ import { INK, blob, blobPath, gouache, line, round, star, type Ctx } from './ink
 /** Main colour of each weapon. Everything else about its look comes from its family. */
 const TINT: Record<WeaponId, string> = {
   darning: '#dfe6e4', thorn: '#7fae5a', icicle: '#bfe6f5', mallet: '', poker: '#e8602c', snips: '#dfe6e4', pinking: '#f0a0b8',
-  crochet: '#c9b8e8', crank: '#e0b64c', sling: '#a8713d', popgun: '#c8412f', silver: '#ffffff',
+  crochet: '#c9b8e8', crank: '#e0b64c', sling: '#a8713d', popgun: '#c8412f', silver: '#ffffff', quill: '#fbfdff', brolly: '#2f4769',
 };
 
 const steel = (c: Ctx, path: () => void, fill: string) => {
@@ -50,6 +50,20 @@ const DRAW: Record<WeaponType, (c: Ctx, tint: string, color: string, r: () => nu
     c.restore();
   },
   snips: (c, tint, color, _r, id) => {
+    if (id === 'quill') {
+      // Two feathers off the same goose.
+      for (const s of [-1, 1]) {
+        c.save();
+        c.rotate(s * 0.13);
+        gouache(c, () => blobPath(c, [[4, 0], [24, s * 17], [62, s * 20], [96, s * 3], [70, s * -3], [24, s * -4]]), tint, { line: 4.5, dx: 0, dy: -4 });
+        line(c, [[-22, 0], [84, s * 4]], 3.5, '#aebac2');
+        for (const x of [34, 52]) line(c, [[x, s * 6], [x - 8, s * 16]], 3);
+        line(c, [[-26, 0], [2, 0]], 8);
+        line(c, [[-26, 0], [2, 0]], 3.5, color);
+        c.restore();
+      }
+      return;
+    }
     for (const s of [-1, 1]) {
       steel(c, () => {
         c.beginPath();
@@ -71,6 +85,22 @@ const DRAW: Record<WeaponType, (c: Ctx, tint: string, color: string, r: () => nu
     }
   },
   hook: (c, tint, color, _r, id) => {
+    if (id === 'brolly') {
+      line(c, [[-44, 0], [132, 0]], 11);
+      line(c, [[-44, 0], [132, 0]], 5, '#c8ccd0');
+      gouache(c, () => blobPath(c, [[14, -6], [50, -17], [98, -10], [120, 0], [98, 10], [50, 17], [14, 6]]), tint, { line: 5, dx: 0, dy: -5 });
+      line(c, [[24, 0], [110, 0]], 2.5);
+      line(c, [[40, -13], [44, 13]], 5, color);
+      for (const [w, k] of [[13, INK], [6, '#8a5a34']] as const) {
+        c.beginPath();
+        c.arc(-44, 14, 14, -Math.PI / 2, Math.PI * 0.6, true);
+        c.lineWidth = w;
+        c.lineCap = 'round';
+        c.strokeStyle = k;
+        c.stroke();
+      }
+      return;
+    }
     line(c, [[-44, 0], [116, 0]], 12);
     line(c, [[-44, 0], [116, 0]], 5.5, tint);
     for (const [w, k] of [[13, INK], [6, tint]] as const) {

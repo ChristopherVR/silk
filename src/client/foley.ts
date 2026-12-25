@@ -13,6 +13,7 @@ const FLOORS: Partial<Record<string, Fx>> = {
 /** What you hear as well as the blow when you hit something that is not stuffed. */
 const MADE_OF: Partial<Record<string, Fx>> = {
   soldier: 'clank', cog: 'clank', marshal: 'clank', kettle: 'clank', stitcher: 'clank', mangle: 'clank', baron: 'pins', peg: 'step_wood', snapper: 'step_wood', crackjaw: 'step_wood',
+  cuckoo: 'step_wood', eight: 'step_wood', wobble: 'step_snow', soak: 'step_snow', fortune: 'step_wood', brolly: 'step_paper', tape: 'clank', dapple: 'step_wood', enough: 'step_wood',
   popper: 'pop', waddle: 'clank', stag: 'clank', scarab: 'step_wood', puffer: 'pins', sprout: 'step_tile', twinkle: 'step_paper', slump: 'step_snow', humps: 'step_glass', pinch: 'step_glass', octavo: 'step_glass', lune: 'step_paper',
 };
 /** Heavy things swing low. */
@@ -50,6 +51,7 @@ export function playEvent(e: GameEvent, view: View): void {
       if (e.what === 'weapon' || e.what === 'charm') sting('found');
       return fx('loot');
     case 'talk': return fx('page');
+    case 'curio': return sting('found', 2);
     case 'rescue':
       fx('snap', { at });
       return sting('found', 3);

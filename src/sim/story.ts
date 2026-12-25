@@ -50,7 +50,7 @@ export const LINES: Record<string, Line> = {
   intro9: L('narrator', 'It sewed the curtains to the windows. It sewed the windows to the walls. It sewed until there was nothing left in that house that opened.', 'plain .3, low .3, low slow'),
   intro13: L('narrator', 'And everyone who had ever helped her, it sewed up too. Gently. One by one. So that they’d keep.', 'low .6, soft .4, soft .5, whisper slow'),
   intro10: L('stitcher', 'There. Now nobody else can leave.', 'soft slow .7, whisper slow', 'The Machine'),
-  intro11: L('narrator', 'But it never thought to look in the sewing box. And down there, in the dark, one small lamp is still lit.', 'warm .6, soft slow'),
+  intro11: L('narrator', 'But it never thought to look at the back of the haberdashery drawer. And down there, in the dark, one small lamp is still lit.', 'warm .6, soft slow'),
   intro12: L('narrator', 'And somebody has just sat up.', 'sly'),
   // --- threads: each of them was only doing the last thing she asked
   red1: L('narrator', 'Under all that stuffing, the Baron was only ever somewhere to keep pins.', 'warm slow'),
@@ -82,9 +82,12 @@ export const LINES: Record<string, Line> = {
   true4: L('narrator', 'The wheel slows. The needle rises. And for the first time since winter, the house is quiet enough to hear a key in the door.', 'low .5, low .6, soft slow'),
   true5: L('narrator', 'New spectacles. Same old hat. She looks at the curtains, and the windows, and the great untidy heap of all of you.', 'warm .35, warm .5, sly slow'),
   true6: L('seamstress', 'Well now, and who’s been looking after my house?', 'warm'),
-  // --- Auntie Specs
-  specs1: L('specs', 'Oh, you’re up! Good. You’re the only ones it missed. Everybody else who ever helped her is sewn up somewhere in this house, with something large sat on top of them.', 'bright .2, warm .4, low .4, sly'),
-  specs10: L('specs', 'Go out past the lid, and find the drawer on Baize Hill. Baron Pincushion has the first of the four threads that hold the door, and he has Penny Purse. I’d like both of them back, please.', 'plain .3, low .4, warm'),
+  // --- Auntie Specs, who can only be heard until you find her
+  wake1: L('specs', 'Oh, you’re up! Thank goodness. It’s only me, dear. Auntie Specs. I’m in the sewing box, shouting through the keyhole.', 'bright .2, warm .4, warm .2, plain .4, sly'),
+  wake2: L('specs', 'Something’s been stuffing that drawer with lint, and there’s no way out until it stops. Follow the fluff, dears. And mind your elbows.', 'low .4, warm .3, sly'),
+  wake3: L('specs', 'That’s the way out clear! Come and find me, in the middle of the quilt. Or if you’re feeling brave, the Baron’s up at the far end, and he’s got Penny Purse.', 'bright .3, warm .4, sly'),
+  specs1: L('specs', 'There you are! Let me look at you. You’re the only ones it missed. Everybody else who ever helped her is sewn up somewhere in this house, with something large sat on top of them.', 'bright .2, warm .4, low .4, sly'),
+  specs10: L('specs', 'Baron Pincushion, up at the end of that drawer, has the first of the four threads that hold the door. He has Penny Purse, too. I’d like both of them back, please.', 'plain .3, low .4, warm'),
   specs2: L('specs', 'If it’s pink, parry it. If it isn’t pink, be somewhere else. That’s all anyone knows about fighting, dear. The rest is showing off.', 'plain .3, sly .4, warm .3, sly'),
   specs3: L('specs', 'Red! Oh, I’d forgotten red. That’s opened up the Washing Line and the Pantry. Start with whichever frightens you least. I find that’s how most things get done.', 'bright .3, soft .5, plain .3, plain .3, warm'),
   specs4: L('specs', 'Two colours. Two! I can very nearly see the wallpaper. Go on, dear. Fetch me the other one, before I start hoping.', 'plain .2, bright .3, warm .3, plain .2, soft'),
@@ -97,7 +100,7 @@ export const LINES: Record<string, Line> = {
   trunk2: L('specs', 'It never packs itself the same way twice. Sew on whatever you find in there, but don’t get attached. Trimmings never survive the journey home. You will, though, dear. Hold on to your thread.', 'sly .4, warm .3, low .5, soft .3, warm'),
   specs11: L('specs', 'That’s everyone. I’ve counted twice. I’d have counted three times, dear, only my lenses have gone all steamy.', 'soft .5, warm .4, breaking'),
   // --- the Patchwork, and everybody who was sewn up
-  quilt1: L('narrator', 'Past the lid lay the quilt she never finished. Every patch of it was a place. And in every place, somebody was missing.', 'warm .5, soft .5, low slow'),
+  quilt1: L('narrator', 'Outside lay the quilt she never finished. Every patch of it was a place. And in every place, somebody was missing.', 'warm .5, soft .5, low slow'),
   iron_free: L('iron', 'Lint. In my ears. In my steam. Right. Who wants something sharpened?', 'low .4, low .3, loud .5, plain .2, sly'),
   penny_free: L('penny', 'Darling! Pins everywhere, and not one of them for sale. Come and find me on the Patchwork. I’m opening a stall!', 'bright .2, low .3, warm .2, bright'),
   lather_free: L('lather', 'Well, I’ve been held under before, love, but never by a clothes peg! Come round to the Green, and I’ll see you right.', 'loud .3, warm'),
@@ -409,5 +412,8 @@ export const TALK: { npc: string; when: (has: (flag: string) => boolean, loop: n
   { npc: 'penny', when: () => true, lines: ['penny1'] },
   { npc: 'penny', when: (h) => h('boss:baron'), lines: ['penny2', 'penny3'] },
 ];
-export const talkFor = (npc: string, flags: string[], loop: number) =>
-  TALK.findLast((t) => t.npc === npc && t.when((f) => flags.includes(f), loop))?.lines ?? [];
+export function talkFor(npc: string, flags: string[], loop: number): string[] {
+  const lines = TALK.findLast((t) => t.npc === npc && t.when((f) => flags.includes(f), loop))?.lines ?? [];
+  // However late you find her, Auntie Specs says hello first.
+  return npc === 'specs' && !flags.includes('home') && !lines.includes('specs1') ? ['specs1', ...lines] : lines;
+}

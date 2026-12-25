@@ -642,12 +642,22 @@ const PLATES: Record<CardArt, Sheet[]> = {
   ],
   lamp: [
     { depth: 0.4, draw: (c) => {
-      // The inside of the box: quilted satin, and the crack of the lid.
-      sky(c, '#1c1220', '#3b2030');
-      for (let x = -260; x < 1860; x += 150) for (let y = -150; y < 760; y += 150) {
-        gouache(c, () => blobPath(c, [[x, y + 75], [x + 75, y], [x + 150, y + 75], [x + 75, y + 150]]), '#5a2a3a', { line: 0, shade: 0.35, dx: -10, dy: -12 });
-        blob(c, round(x, y + 75, 9, 9, pen(2)), '#a8804a', { line: 4 });
+      // The back of the drawer: rough boards, cards of buttons, and the crack it was never quite shut to.
+      sky(c, '#2a1a14', '#6a4028');
+      for (let y = 90; y < 780; y += 138) {
+        gouache(c, rect(c, -260, y, 2120, 132, 6), y % 276 === 90 ? '#7a4c2c' : '#6e4327', { line: 7, shade: 0.35, dx: 0, dy: -14 });
+        for (let k = 0; k < 5; k++) line(c, [[-180 + k * 430 + (y % 7) * 30, y + 44 + (k % 3) * 22], [40 + k * 430 + (y % 7) * 30, y + 50 + (k % 3) * 22]], 4, '#4a2a18');
       }
+      gouache(c, rect(c, -260, 34, 2120, 26, 4), '#ffdf9a', { line: 8 });
+      for (const [x, y, col, tilt] of [[250, 200, '#d8432f', -0.07], [610, 170, '#3f7fc4', 0.04], [1240, 190, '#e8b03a', 0.08]] as const) at(c, x, y, 1, () => {
+        c.rotate(tilt);
+        gouache(c, rect(c, -92, 0, 184, 236, 10), '#efe0bd', { line: 8, shade: 0.3 });
+        for (let k = 0; k < 6; k++) {
+          const [bx, by] = [k % 2 ? 42 : -42, 48 + Math.floor(k / 2) * 70];
+          blob(c, round(bx, by, 26, 26, pen(k + 2)), col, { line: 6 });
+          for (const d of [-7, 7]) blob(c, round(bx + d, by, 4, 4, pen(1)), INK, { line: 0 });
+        }
+      });
     } },
     { depth: 0.8, draw: (c) => {
       soft(c, 3, (q) => {

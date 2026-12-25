@@ -7,10 +7,14 @@ import type { View } from './session.ts';
 /** Songs with a hot layer: <id>.heat.opus, the same length, faded in over the top when things get lively. */
 export const HOT = new Set([
   'drawer', 'laundry', 'pantry', 'attic', 'machine', 'jar', 'floor', 'quilt', 'globe', 'spice', 'reef', 'jungle', 'moon',
-  'baron', 'mangle', 'kettle', 'jack', 'stitcher', 'mothking', 'tusk', 'cayenne', 'octavo', 'flora', 'lune', 'mini', 'scrap',
+  'baron', 'mangle', 'kettle', 'jack', 'stitcher', 'mothking', 'tusk', 'cayenne', 'octavo', 'flora', 'lune', 'mini', 'scrap', 'roam', 'daft',
 ]);
-/** Mini-bosses share two records. Anyone not named here gets `mini`. */
-const MINI: Partial<Record<string, string>> = { marshal: 'scrap', crackjaw: 'scrap', pinch: 'scrap', stag: 'scrap', comet: 'scrap' };
+/** Mini-bosses share four records. Anyone not named here gets `mini`. */
+const MINI: Partial<Record<string, string>> = {
+  marshal: 'scrap', crackjaw: 'scrap', pinch: 'scrap', stag: 'scrap', comet: 'scrap',
+  cuckoo: 'roam', fortune: 'roam', underbed: 'roam', brolly: 'roam', dapple: 'roam', soak: 'scrap', cheese: 'scrap', eight: 'scrap',
+  wobble: 'daft', oddsock: 'daft', goose: 'daft', bunny: 'daft', enough: 'daft',
+};
 /** Which record a storybook plate wants. A scene can overrule this with a `music:` cue. */
 const PLATES: Partial<Record<string, string>> = {
   machine: 'dread', shroud: 'dread', needle: 'dread', letter: 'letter', silver: 'letter', king: 'letter', quiet: 'letter', lamp: 'hope', spool: 'hope', door: 'hope',

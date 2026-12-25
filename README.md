@@ -2,7 +2,7 @@
 
 A co-op action RPG in needle and thread: 1930s cartoon looks, soulslike bosses, one to four players on one couch, online, or both.
 
-The Seamstress went out one winter evening, and nobody told her Machine to stop. It is sewing the house shut. Four things from the bottom of the sewing box set out to unpick it.
+The Seamstress went out one winter evening, and nobody told her Machine to stop. It is sewing the house shut. Four things from the back of a drawer set out to unpick it.
 
 Needs Node 24+ and pnpm.
 

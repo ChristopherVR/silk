@@ -66,7 +66,7 @@ function plate(p: Player, mine: boolean): Plate {
 
 /** Shown once each, when they first matter. */
 const TIPS: { id: string; when: (v: View, p: Player) => boolean; says: (d: Device) => string }[] = [
-  { id: 'move', when: (v) => v.zone === 'box', says: (d) => `${keyFor(d, 'move')}: move.   ${keyFor(d, 'interact')}: talk, rest, open doors.` },
+  { id: 'move', when: () => true, says: (d) => `${keyFor(d, 'move')}: move.   ${keyFor(d, 'interact')}: talk, rest, open doors.` },
   { id: 'hit', when: (v, p) => v.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 420), says: (d) => d === 'touch' ? 'Your blows turn to the nearest enemy. Roll goes through anything.' : `${keyFor(d, 'attack')}: attack.   ${keyFor(d, 'heavy')}: heavy.   ${keyFor(d, 'dodge')}: roll through anything.` },
   { id: 'parry', when: (v) => v.projectiles.some((b) => b.pink) || v.enemies.some((e) => e.state === 'windup' && BOSSES[e.kind as BossKind]?.moves[e.move]?.tell?.pink), says: (d) => `Pink can be parried with ${keyFor(d, 'parry')}. It fills your special.` },
   { id: 'heal', when: (_v, p) => p.hp > 0 && p.hp < p.mods.hp * 0.55 && p.flasks > 0, says: (d) => `${keyFor(d, 'heal')}: drink oil to mend. Find a quiet moment first.` },
@@ -311,6 +311,7 @@ export class Hud {
     switch (at?.what) {
       case 'captive': return at.ready ? `Press ${key} to cut them loose` : 'Somebody is sewn up in here. Beat whoever is keeping them';
       case 'chest': return at.ready ? `Press ${key} to open` : 'Locked while its guards are standing';
+      case 'curio': return `Press ${key} to look closer`;
       case 'lever': return `Press ${key} to pull the lever`;
       case 'npc': return `Press ${key} to talk to ${NAMES[at.id as 'specs']}`;
       case 'exit': return at.locked ?? `Press ${key} for ${at.label[0]!.toLowerCase()}${at.label.slice(1)}`;

@@ -44,8 +44,8 @@
   "ticks": 330
  },
  "intro11": {
-  "stamp": "f24ac4c2cb480d21",
-  "ticks": 489
+  "stamp": "be6b0e90b3194164",
+  "ticks": 544
  },
  "intro12": {
   "stamp": "aa6ec24a721fb7dd",
@@ -163,13 +163,25 @@
   "stamp": "d623b3d4499e77fa",
   "ticks": 173
  },
+ "wake1": {
+  "stamp": "8eb598caf6942684",
+  "ticks": 594
+ },
+ "wake2": {
+  "stamp": "59c43f52277d508c",
+  "ticks": 572
+ },
+ "wake3": {
+  "stamp": "2d55d7d48caf499a",
+  "ticks": 591
+ },
  "specs1": {
-  "stamp": "5787d43757e17218",
-  "ticks": 707
+  "stamp": "d7b01617314b865c",
+  "ticks": 755
  },
  "specs10": {
-  "stamp": "42004bd37069a990",
-  "ticks": 710
+  "stamp": "e26b3111633fabf0",
+  "ticks": 627
  },
  "specs2": {
   "stamp": "8ad6dfcda86ba97c",
@@ -216,8 +228,8 @@
   "ticks": 572
  },
  "quilt1": {
-  "stamp": "22ecaf37247dfa37",
-  "ticks": 573
+  "stamp": "17ed582239307418",
+  "ticks": 569
  },
  "iron_free": {
   "stamp": "dcb1be4228729c14",
@@ -618,6 +630,198 @@
  "comet_intro": {
   "stamp": "67fce8840619407a",
   "ticks": 349
+ },
+ "cuckoo_intro": {
+  "stamp": "01a3121c8e2782eb",
+  "ticks": 444
+ },
+ "cuckoo_phase2": {
+  "stamp": "1e82515eb3c0e73d",
+  "ticks": 131
+ },
+ "cuckoo_end": {
+  "stamp": "6057a826edc1902a",
+  "ticks": 218
+ },
+ "eight_intro": {
+  "stamp": "18ba58da5af9d0e0",
+  "ticks": 384
+ },
+ "eight_phase2": {
+  "stamp": "c14b4122b8bf4ed8",
+  "ticks": 221
+ },
+ "eight_end": {
+  "stamp": "cab39f2d3fcb1875",
+  "ticks": 233
+ },
+ "oddsock_intro": {
+  "stamp": "df2fe465e2a89563",
+  "ticks": 536
+ },
+ "oddsock_phase2": {
+  "stamp": "34dc54eaa2207550",
+  "ticks": 160
+ },
+ "oddsock_end": {
+  "stamp": "1b20589383bed35f",
+  "ticks": 492
+ },
+ "wobble_intro": {
+  "stamp": "ecad3e61ea59c4e6",
+  "ticks": 471
+ },
+ "wobble_phase2": {
+  "stamp": "0a319e74c1fc60f1",
+  "ticks": 190
+ },
+ "wobble_end": {
+  "stamp": "7463b4d256666adc",
+  "ticks": 228
+ },
+ "underbed_intro": {
+  "stamp": "2984f39ac8446227",
+  "ticks": 673
+ },
+ "underbed_phase2": {
+  "stamp": "0372a3ffc0984035",
+  "ticks": 137
+ },
+ "underbed_phase3": {
+  "stamp": "d5f5c4310f2ba0b1",
+  "ticks": 274
+ },
+ "underbed_end": {
+  "stamp": "fa8f0a53eab6677c",
+  "ticks": 339
+ },
+ "fortune_intro": {
+  "stamp": "3793a850fa06540a",
+  "ticks": 590
+ },
+ "fortune_phase2": {
+  "stamp": "deaf879fe502c2a3",
+  "ticks": 221
+ },
+ "fortune_end": {
+  "stamp": "ec9bed8f7f10de13",
+  "ticks": 380
+ },
+ "goose_intro": {
+  "stamp": "75907c1ac8a0f7bf",
+  "ticks": 68
+ },
+ "goose_phase2": {
+  "stamp": "82256da2af3d284d",
+  "ticks": 156
+ },
+ "goose_end": {
+  "stamp": "34ae955c519edc2d",
+  "ticks": 69
+ },
+ "brolly_intro": {
+  "stamp": "53706a7429670328",
+  "ticks": 503
+ },
+ "brolly_phase2": {
+  "stamp": "df1da9c7758ab6ee",
+  "ticks": 175
+ },
+ "brolly_end": {
+  "stamp": "c4fe706261fabaf7",
+  "ticks": 449
+ },
+ "tape_intro": {
+  "stamp": "45c3519f60f7c5ca",
+  "ticks": 417
+ },
+ "tape_end": {
+  "stamp": "c16041a7bb054c07",
+  "ticks": 250
+ },
+ "soak_intro": {
+  "stamp": "dd6e7b5ecb259f1b",
+  "ticks": 602
+ },
+ "soak_end": {
+  "stamp": "10293e8d388a59e6",
+  "ticks": 366
+ },
+ "cheese_intro": {
+  "stamp": "ae20e83f51ae73e5",
+  "ticks": 388
+ },
+ "cheese_end": {
+  "stamp": "4c2ee80a66d33693",
+  "ticks": 170
+ },
+ "dapple_intro": {
+  "stamp": "a24fb04f0ea60bfd",
+  "ticks": 385
+ },
+ "dapple_phase2": {
+  "stamp": "f8a46c5ad0a73f65",
+  "ticks": 179
+ },
+ "dapple_end": {
+  "stamp": "486537ece28a8cd4",
+  "ticks": 295
+ },
+ "bunny_intro": {
+  "stamp": "c1dea422c341e956",
+  "ticks": 270
+ },
+ "bunny_phase2": {
+  "stamp": "647eed27266df246",
+  "ticks": 48
+ },
+ "bunny_end": {
+  "stamp": "17f2b21ea67c7629",
+  "ticks": 263
+ },
+ "enough_warns": {
+  "stamp": "33dcd0b87dc1ea20",
+  "ticks": 287
+ },
+ "enough_storms": {
+  "stamp": "bdd0cda125bf6677",
+  "ticks": 338
+ },
+ "enough_intro": {
+  "stamp": "50713895cf0007d5",
+  "ticks": 376
+ },
+ "enough_phase2": {
+  "stamp": "ee0fc281704de2ee",
+  "ticks": 122
+ },
+ "enough_end": {
+  "stamp": "d14bc88ae46ea226",
+  "ticks": 185
+ },
+ "sock_found": {
+  "stamp": "ba11bb82f53ee691",
+  "ticks": 445
+ },
+ "pair1": {
+  "stamp": "0ce51887fa328fb1",
+  "ticks": 126
+ },
+ "pair2": {
+  "stamp": "69d5c200ba61cf14",
+  "ticks": 174
+ },
+ "telescope": {
+  "stamp": "17429c27ac07c8eb",
+  "ticks": 373
+ },
+ "mat": {
+  "stamp": "8244087fa6a79bc1",
+  "ticks": 478
+ },
+ "sampler": {
+  "stamp": "8e2febcd3939b499",
+  "ticks": 347
  },
  "go1": {
   "stamp": "ff3d34fb2fe446f5",

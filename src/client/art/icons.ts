@@ -151,6 +151,77 @@ const ICONS: Record<CharmId | Exclude<ItemId, 'pepper'>, Draw> = {
     p(c, 'M-25-21H25V25H-25Z', null);
     c.setLineDash([]);
   },
+  chime: (c) => {
+    p(c, 'M0-36L34-10H26V34H-26V-10H-34Z', '#a8713d');
+    o(c, 0, 10, 17, '#fbf3dc', 4);
+    p(c, 'M0 0V10L8 15', null, 4);
+    p(c, 'M-6-16H6', null);
+  },
+  chalk: (c) => {
+    p(c, 'M-28-14L2-26L30-14V18L0 32L-28 18Z', '#5f9fd0');
+    p(c, 'M-28-14L0-2L30-14M0-2V32', null);
+    p(c, 'M-12-14Q2-22 14-14Q2-6-12-14Z', '#2f5f8c', 3);
+  },
+  pair: (c) => {
+    for (const s of [-1, 1]) {
+      c.save();
+      c.scale(s, 1);
+      p(c, 'M4-32H26V6L38 18Q38 32 22 32L4 18Z', '#f4e7c5');
+      p(c, 'M4-32H26V-20H4ZM4-8H26V2H4Z', '#d8432f', 3.5);
+      c.restore();
+    }
+  },
+  cherry: (c) => {
+    o(c, -4, 12, 25, '#d8242f');
+    p(c, 'M-2-10Q4-34 28-36', null);
+    o(c, -13, 3, 5, '#fff', 0);
+  },
+  nightlight: (c) => {
+    p(c, 'M-26 34Q-32-8 0-34Q32-8 26 34Z', '#5b4f8c');
+    p(c, 'M-12 26Q-16 4 0-14Q16 4 12 26Z', '#ffe27a', 4);
+    p(c, 'M-32 34H32', null, 7);
+  },
+  tealeaf: (c) => {
+    p(c, 'M-32-14H24Q26 28-4 30Q-34 28-32-14Z', '#fbf3dc');
+    p(c, 'M24-8Q42-6 34 8Q28 18 18 16', null);
+    p(c, 'M-22-6Q-4-14 14-6Q-4 2-22-6Z', '#8a5a2c', 3);
+    p(c, 'M-4-20q-8-8 0-18', null);
+  },
+  inch: (c) => {
+    o(c, -6, -2, 28, '#2f9c95');
+    o(c, -6, -2, 12, '#c8ccd0', 4);
+    p(c, 'M-6 26H38V12H18', '#f2d67a');
+    p(c, 'M10 26V20M20 26V18M30 26V20', null, 3);
+  },
+  sponge: (c) => {
+    p(c, 'M-30-6C-38-26-18-32-8-24C0-36 22-32 22-20C38-22 40 0 32 6C38 22 18 32 8 24C-4 36-24 30-24 18C-40 16-38 0-30-6Z', '#c98a72');
+    for (const [x, y, r] of [[-18, -4, 5], [2, 6, 6], [20, -6, 5], [-6, -12, 3], [16, 10, 3], [-24, 10, 3]] as const) o(c, x, y, r, '#8f5546', 0);
+  },
+  rind: (c) => {
+    p(c, 'M-34 18L20-28Q40-10 32 18Z', '#f2d58a');
+    p(c, 'M20-28Q40-10 32 18', null, 9);
+    for (const [x, y, r] of [[4, 6, 6], [18, -8, 4], [-12, 10, 3]] as const) o(c, x, y, r, '#5f86a8', 3);
+  },
+  horseshoe: (c) => {
+    for (const [w, s] of [[23, INK], [13, '#c8ccd0']] as const) {
+      c.lineWidth = w;
+      c.strokeStyle = s;
+      c.stroke(new Path2D('M-20 28C-44-10-20-28 0-28S44-10 20 28'));
+    }
+    for (const [x, y] of [[-26, 2], [-14, -22], [14, -22], [26, 2]] as const) o(c, x, y, 3, INK, 0);
+    c.strokeStyle = INK;
+  },
+  tuft: (c) => {
+    p(c, 'M-26 20C-42 6-30-14-18-12C-18-32 8-34 12-20C30-26 40-4 28 6C36 24 12 34 2 24C-6 34-22 32-26 20Z', '#fffaf0');
+    p(c, 'M-12-2L-4 4M14-2L6 4', null, 4);
+    p(c, 'M-14 10H16L10 20L6 11L1 20L-4 11L-9 20Z', '#d8242f', 3);
+  },
+  rosette: (c) => {
+    p(c, 'M-14 8L-20 38L-6 30L0 38L6 30L20 38L14 8Z', '#2f7f7a');
+    for (let k = 0; k < 8; k++) o(c, Math.cos(k * 0.785) * 18, -8 + Math.sin(k * 0.785) * 18, 9, '#c8412f', 4);
+    o(c, 0, -8, 17, '#fff3cf', 4);
+    o(c, 0, -8, 7, '#c8412f', 3);
+  },
 };
 
 export function drawIcon(c: CanvasRenderingContext2D, id: keyof typeof ICONS): void {

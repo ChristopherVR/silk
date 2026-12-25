@@ -15,7 +15,7 @@ import { STOP_DEPTH, isPassing, isVoyage, setSail, stopOf } from './voyage.ts';
 import {
   Btn, DT, MAX_PLAYERS, type Act, type BossKind, type Campaign, type Enemy, type EnemyKind, type MobKind, type Player, type PlayerInput, type Profile, type World,
 } from './types.ts';
-import { LAMPS, confine, isOpen, lampAt, openMask, zoneById, type Curio, type Loot, type Zone } from './zone.ts';
+import { LAMPS, START, confine, isOpen, lampAt, openMask, zoneById, type Curio, type Loot, type Zone } from './zone.ts';
 
 export const LAMP_RANGE = 125;
 export const REACH = 88;
@@ -163,10 +163,11 @@ function populate(w: World): void {
   clearFloor(w);
 }
 
-export const newCampaign = (): Campaign => ({ flags: [], loop: 0, difficulty: 'snug', lamp: 'box' });
+export const newCampaign = (): Campaign => ({ flags: [], loop: 0, difficulty: 'snug', lamp: START });
 
 export function createWorld(seed: number, c: Campaign = newCampaign()): World {
-  const lamp = lampAt(c.lamp);
+  // The story opens with its prologue, and always in the same place.
+  const lamp = lampAt(c.flags.includes('seen:intro') ? c.lamp : START);
   const w: World = {
     tick: 0, rng: seed | 0, nextId: 1, zone: lamp.zone, players: [], bags: new Map(), enemies: [], projectiles: [], rings: [], hazards: [], rites: [], graves: [],
     wind: { x: 0, y: 0 }, fight: 'none', arena: '', flags: [...c.flags], open: 0, loop: c.loop, difficulty: c.difficulty, lamp: lamp.id,
@@ -174,8 +175,10 @@ export function createWorld(seed: number, c: Campaign = newCampaign()): World {
   };
   // A story begun before anybody needed rescuing: whoever its bosses kept is free already.
   if (!has(w, 'seen:quilt')) for (const id of ALLY_IDS) if (has(w, `boss:${ALLIES[id].guard}`)) setFlag(w, `ally:${id}`);
+  // Or before it began in the drawer: they have long since found the way out, and Auntie Specs.
+  if (has(w, 'lamp:box') && !has(w, 'out')) w.flags.push('out', 'home');
   w.open = openMask(zoneOf(w), w.flags);
-  setFlag(w, 'lamp:box');
+  setFlag(w, `lamp:${lamp.id}`);
   populate(w);
   if (!has(w, 'seen:intro')) startScene(w, 'intro');
   return w;
@@ -248,6 +251,7 @@ function restore(p: Player): void {
 
 function enterZone(w: World, id: string, lampId = ''): void {
   const wasAway = isVoyage(w.zone);
+  if (w.zone === 'box') setFlag(w, 'home');
   w.zone = id;
   w.flags = w.flags.filter((f) => !isPassing(f));
   if (wasAway && !isVoyage(id)) {
@@ -267,6 +271,7 @@ function enterZone(w: World, id: string, lampId = ''): void {
     sendTo(w, p, lampId);
   }
   emit(w, { e: 'zone' });
+  if (id === 'box') setFlag(w, 'lamp:box');
   if (id === 'quilt' && !has(w, 'seen:quilt')) {
     setFlag(w, 'seen:quilt');
     emit(w, { e: 'line', id: 'quilt1' });
@@ -299,13 +304,12 @@ function finishVoyage(w: World): void {
 
 export function startScene(w: World, id: string): void {
   w.scene = { id, t: 0, votes: [] };
-  setFlag(w, `seen:${id}`);
 }
 
 /** The story starts over, tighter. Gear, levels, lamps and friends stay. */
 function nextLoop(w: World): void {
   w.loop++;
-  w.flags = w.flags.filter((f) => /^(seen:intro|seen:quilt|lamp:|ally:|ended|truth)/.test(f));
+  w.flags = w.flags.filter((f) => /^(seen:intro|seen:quilt|out|home|lamp:|ally:|ended|truth)/.test(f));
   w.lamp = 'box';
   for (const p of w.players) restore(p);
   enterZone(w, 'box', 'box');
@@ -705,6 +709,10 @@ function reap(w: World): void {
     if (isVoyage(w.zone)) offerTrims(w);
     emit(w, { e: 'victory', boss: kind });
     if (LINES[`${kind}_end`]) emit(w, { e: 'line', id: `${kind}_end` });
+    if (kind === 'biglint' && !has(w, 'out')) {
+      setFlag(w, 'out');
+      emit(w, { e: 'line', id: 'wake3' });
+    }
     const spoils = SPOILS[kind];
     if (spoils) {
       setFlag(w, spoils.flag);
@@ -750,6 +758,9 @@ function stepScene(w: World, inputs: Map<number, PlayerInput[]>): void {
   }
   if (!w.players.length || (s.t < sceneTicks(s.id) && !w.players.every((p) => s.votes.includes(p.id)))) return;
   w.scene = null;
+  // Only now: anyone who leaves in the middle gets it from the top next time.
+  setFlag(w, `seen:${s.id}`);
+  if (s.id === 'intro') for (const id of ['wake1', 'wake2']) emit(w, { e: 'line', id });
   if (s.id === 'truth') setFlag(w, 'truth');
   if (s.id === 'ending' || s.id === 'truth') nextLoop(w);
 }

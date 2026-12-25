@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { cleanProfile } from '../src/net/protocol.ts';
 import { Btn, type BossKind } from '../src/sim/types.ts';
 import { addPlayer, campaignOf, createWorld, newCampaign, zoneOf } from '../src/sim/world.ts';
-import { LINES, SCENES, cardTicks, cuesBetween, sceneAt, sceneTicks } from '../src/sim/story.ts';
+import { LINES, SCENES, cardTicks, cuesBetween, sceneAt, sceneTicks, talkFor } from '../src/sim/story.ts';
 import { freed } from '../src/sim/allies.ts';
 import { ZONES } from '../src/sim/zone.ts';
 import { bossOf, run, zoneWith } from './helpers.ts';
@@ -55,12 +55,19 @@ function play(secrets: boolean) {
     }
   };
 
+  expect(campaignOf(w).flags, 'leaving early means seeing it again').not.toContain('seen:intro');
   watch();
+  expect(w.zone, 'straight into a level').toBe('drawer');
+  expect(go('quilt'), 'no way out yet').toBe(false);
+  beat('biglint');
+  expect(go('quilt')).toBe(true);
+  expect(go('box')).toBe(true);
+  expect(talkFor('specs', w.flags, 0)[0]).toBe('specs1');
   expect(go('machine'), 'the machine starts shut').toBe(false);
   expect(go('quilt')).toBe(true);
+  expect(talkFor('specs', [...w.flags, 'boss:baron'], 0)[0]).toBe('specs3');
   for (const shut of ['laundry', 'pantry', 'attic', 'outside']) expect(go(shut), `${shut} starts shut`).toBe(false);
   expect(go('drawer')).toBe(true);
-  beat('biglint');
   beat('baron');
   go('quilt');
   for (const [zone, mini, boss] of [['laundry', 'snapper', 'mangle'], ['pantry', 'marshal', 'kettle']] as const) {

@@ -1,6 +1,6 @@
 import type { StrayKind } from '../../sim/types.ts';
 import { box, crossStitch, dot, face, poly, steam, type Rig } from './bodies.ts';
-import { INK, blob, blobPath, gouache, grin, hose, line, pen, pieEye, round, star, type Ctx, type Pt } from './ink.ts';
+import { INK, blob, blobPath, gouache, grin, line, pen, pieEye, round, star, type Ctx, type Pt } from './ink.ts';
 
 const TAU = Math.PI * 2;
 const tube = (c: Ctx, pts: Pt[], w: number, fill: string) => {
@@ -398,23 +398,29 @@ export const STRAY_RIGS: Record<StrayKind, Rig> = {
   },
 
   soak: {
-    size: 0.94, shoes: '#b8433a', limb: '#e0a93a', shoulder: 104,
+    size: 0.94, shoes: '#5f7f8c', limb: '#b0705c', shoulder: 104,
     behind: (c, p, _cy, r) => {
       // He leaves a puddle wherever he stands, and always has.
       blob(c, round(0, 0, 124 + Math.sin(p.t * TAU) * 6, 21, r, 0.03), '#8fc6da', { line: 5, shade: 0.06 });
     },
     body: (c, p, r) => {
       const q = p.busy ? 0.94 : 1;
-      gouache(c, () => blobPath(c, [[-108 * q, -70], [-60, -92], [0, -84], [64, -94], [110 * q, -66], [102, 0], [112 * q, 62], [60, 92], [0, 84], [-66, 94], [-112 * q, 60], [-100, 0]]), '#efbb4c', { line: 8, shade: 0.24, dx: -14, dy: -13 });
+      // A real one, off the sea bed: all lumps, and no two sides alike.
+      const lumps = Array.from({ length: 26 }, (_, i): Pt => {
+        const a = (i / 26) * TAU;
+        const k = (i % 2 ? 0.93 : 1.08) + Math.sin(a * 3 + 1) * 0.05;
+        return [Math.cos(a) * 116 * k * q, Math.sin(a) * 96 * k + (Math.sin(a) > 0 ? 6 : 0)];
+      });
+      gouache(c, () => blobPath(c, lumps), '#c98a72', { line: 8, shade: 0.26, dx: -14, dy: -13 });
       const holes = pen(41);
       for (let i = 0; i < 17; i++) {
         const [x, y, z] = [(holes() - 0.5) * 180, (holes() - 0.5) * 150, 5 + holes() * 9];
         if (Math.abs(x - 10) < 60 && y > -56 && y < 48) continue;
-        dot(c, x, y, z, z * 0.8, '#b87f22');
+        dot(c, x * 0.94, y * 0.94, z, z * 0.8, '#8f5546');
       }
       face(c, p, 10, -20, 1.02, { teeth: 5, mouthY: 50 });
       // Bags under his eyes: he has seen things spilled.
-      for (const x of [-18, 38]) line(c, [[x - 14, 12], [x, 18], [x + 14, 12]], 4, '#a8701c');
+      for (const x of [-18, 38]) line(c, [[x - 14, 12], [x, 18], [x + 14, 12]], 4, '#8f5546');
       // Mop-cap and a dribble.
       gouache(c, () => blobPath(c, [[-92, -78], [-76, -124], [-20, -142], [44, -136], [86, -110], [96, -74], [40, -88], [-30, -86]]), '#e6f3f2', { line: 7, dx: -6, dy: -7 });
       for (const x of [-60, -10, 44]) line(c, [[x, -92], [x * 0.9, -120]], 4, '#9fb6bf');

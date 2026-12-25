@@ -348,10 +348,11 @@ function frame(now: number): void {
   const view = s.view(debt / DT);
   if (!view) return renderer.drawTitle(dt);
   lastView = view;
-  hear(view, s);
-  if (session !== s) return;
+  // Before anything new is said, or it would be cut off with the scene.
   if (!view.scene && narrating) speech.cut('');
   narrating = !!view.scene;
+  hear(view, s);
+  if (session !== s) return;
   if (view.scene) {
     const { line } = sceneAt(view.scene.id, view.scene.t);
     if (line !== speech.current) speech.cut(line);

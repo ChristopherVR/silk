@@ -4,11 +4,14 @@ import {
   ARTS, GRANDS, HEROES, HOW, type CharmId, type ItemId, type Press, type TrimId, type WeaponId,
 } from '../sim/data.ts';
 import { ALLIES, ALLY_IDS, freed } from '../sim/allies.ts';
+import { BOSSES } from '../sim/enemies/bosses.ts';
 import { NAMES } from '../sim/story.ts';
+import { STRAY_AT, STRAY_KINDS } from '../sim/strays.ts';
 import type { Act, Player } from '../sim/types.ts';
 import { PLACES, isVoyage, type Place } from '../sim/voyage.ts';
 import { bossesBeaten } from '../sim/world.ts';
 import { LAMPS, ZONES } from '../sim/zone.ts';
+import { drawBoss } from './art/boss.ts';
 import { drawIcon } from './art/icons.ts';
 import { drawProp, drawShot } from './art/props.ts';
 import { SLOT_COLORS } from './art/hero.ts';
@@ -124,7 +127,7 @@ export class Panels {
     })));
 
     if (this.kind === 'lamp') tabs(['Mend', 'Weapons', 'Charms', 'Travel', 'Knots']);
-    if (this.kind === 'kit') tabs(['Weapons', 'Moves', 'Charms', 'Items', 'Friends', ...(isVoyage(view.zone) ? ['Trimmings'] : [])]);
+    if (this.kind === 'kit') tabs(['Weapons', 'Moves', 'Charms', 'Items', 'Friends', 'Strays', ...(isVoyage(view.zone) ? ['Trimmings'] : [])]);
     switch (this.kind === 'shop' || this.kind === 'smith' ? this.kind : this.tab) {
       case 'Mend': {
         const cost = levelCost(p.stats);
@@ -208,6 +211,20 @@ export class Panels {
           const b = this.row(picture((c) => drawProp(c, free ? id : 'cocoon', free ? 5 : 0), 46, 90, 0.53),
             free ? NAMES[id] : 'Somebody', free ? `${ALLIES[id].says} At home: ${homeOf(id)}.` : `Sewn up in ${heldIn(id) || `${PLACES[ALLIES[id].from as Place].name}, by way of the trunk`}.`, '', null);
           b.classList.add(free ? 'found' : 'lost');
+          list.append(b);
+        }
+        break;
+      }
+      case 'Strays': {
+        const beaten = STRAY_KINDS.filter((k) => view.flags.includes(`boss:${k}`));
+        const known = STRAY_KINDS.filter((k) => STRAY_AT[k].where);
+        const odd = beaten.filter((k) => !STRAY_AT[k].where).length;
+        out.push(el('p', 'hint', `Things that wandered off when she left. Nobody has to fight them. ${beaten.length - odd} of ${known.length} beaten${odd ? `, and ${odd} that nobody told you about` : ''}.`));
+        for (const k of [...beaten, ...known.filter((o) => !beaten.includes(o))]) {
+          const won = beaten.includes(k);
+          const b = this.row(won ? picture((c) => drawBoss(c, k, 'stalk', 0, 1, false), 46, 88, 0.3) : picture((c) => drawIcon(c, 'knot'), 48, 48, 1),
+            won ? NAMES[k] : 'Something', won ? BOSSES[k].title : STRAY_AT[k].where!, won ? 'Beaten' : '', null);
+          b.classList.add(won ? 'found' : 'lost');
           list.append(b);
         }
         break;
