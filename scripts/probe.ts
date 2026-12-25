@@ -2,7 +2,8 @@
 import type { BossKind } from '../src/sim/types.ts';
 import { bot, duel, run } from '../test/helpers.ts';
 
-const LEVEL: Record<string, [number, number]> = { biglint: [1, 0], baron: [3, 0], snapper: [6, 1], marshal: [6, 1], mangle: [8, 1], kettle: [8, 1], crackjaw: [12, 2], jack: [15, 2], stitcher: [22, 3], mothking: [22, 3] };
+const LEVEL: Record<string, [number, number]> = { biglint: [1, 0], baron: [3, 0], snapper: [6, 1], marshal: [6, 1], mangle: [8, 1], kettle: [8, 1], crackjaw: [12, 2], jack: [15, 2], stitcher: [22, 3], mothking: [22, 3],
+  tape: [6, 1], cuckoo: [6, 1], eight: [6, 1], fortune: [10, 2], brolly: [12, 2], enough: [12, 2], underbed: [13, 2], dapple: [13, 2], goose: [15, 2], bunny: [15, 2] };
 const AWAY: [number, number] = [8, 1];
 const runs = Number(process.argv[3] ?? 12);
 for (const kind of (process.argv[2] ?? 'kettle').split(',') as BossKind[]) {

@@ -479,6 +479,62 @@ export function meteors(count: number, r: number, damage: number, o: Tune & { ri
   };
 }
 
+// ---------------------------------------------------------------- strays: moves first seen out on the Patchwork
+
+/** Clock hands: long marks tick round the boss one after another. Roll through a hand, or walk round ahead of it. */
+export function hands(count: number, width: number, damage: number, o: Tune & { ticks?: number; gap?: number; step?: number } = {}): Move {
+  const { ticks = 18, gap = 9, step = 0.24, ...rest } = o;
+  return {
+    pose: 'cast', windup: 44, active: ticks * gap, recover: 70, min: 0, max: 1300, weight: 3, phase: 1, cooldown: 520, turn: 0,
+    start: (w, e) => {
+      e.tx = random(w) * TAU;
+      e.ty = random(w) < 0.5 ? -1 : 1;
+    },
+    tick: (w, e, t, _target, arena) => {
+      if (!every(t, gap)) return;
+      for (let i = 0; i < count; i++) {
+        const a = e.tx + e.ty * (t / gap) * step + (i / count) * TAU;
+        // The second hand along is the short one, as on any clock.
+        const l = i % 2 ? arena.r * 0.62 : arena.r * 2;
+        const from = e.radius * 0.6;
+        addHazard(w, { kind: 'seam', x: e.x + Math.cos(a) * from, y: e.y + Math.sin(a) * from, x2: e.x + Math.cos(a) * l, y2: e.y + Math.sin(a) * l, r: width, delay: 50, warn: 50, life: 7, damage: damage * e.power });
+      }
+    },
+    ...rest,
+  };
+}
+
+/** Rolls, and comes back off the cushions. Dizzy once it runs out of them. */
+export function carom(speed: number, damage: number, bounces: number, o: Tune = {}): Move {
+  return {
+    pose: 'roll', windup: 46, active: 90 + bounces * 80, recover: 40, min: 0, max: 1300, weight: 3, phase: 1, cooldown: 420, turn: 0.08,
+    tell: { range: 800, half: 0.1 },
+    start: (_w, e) => void (e.ty = bounces),
+    tick: (w, e, t, target, arena) => {
+      if (t === 0) emit(w, { e: 'whoosh', x: e.x, y: e.y });
+      e.x += e.dx * speed * DT;
+      e.y += e.dy * speed * DT;
+      strikeCircle(w, e, e.radius + 6, { damage, knock: 620 });
+      const d = dist(e.x, e.y, arena.x, arena.y);
+      if (d < arena.r - e.radius - 2) return;
+      emit(w, { e: 'bonk', x: e.x, y: e.y });
+      if (e.ty-- <= 0) {
+        e.stun = 110;
+        return setEnemy(e, 'stagger');
+      }
+      const [nx, ny] = [(e.x - arena.x) / d, (e.y - arena.y) / d];
+      const dot = e.dx * nx + e.dy * ny;
+      if (dot > 0) [e.dx, e.dy] = [e.dx - 2 * dot * nx, e.dy - 2 * dot * ny];
+      // A little side: every bounce leans toward whoever it is after.
+      if (target) turnTo(e, target.x, target.y, 0.5);
+      e.x = arena.x + nx * (arena.r - e.radius - 4);
+      e.y = arena.y + ny * (arena.r - e.radius - 4);
+      e.mem.struck = [];
+    },
+    ...o,
+  };
+}
+
 // ---------------------------------------------------------------- the brain every boss shares
 
 function turnTo(e: Enemy, tx: number, ty: number, max: number): void {

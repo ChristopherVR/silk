@@ -1,5 +1,5 @@
 import { ALLY_IDS, type AllyId } from './allies.ts';
-import type { BossKind } from './types.ts';
+import type { BossKind, StrayKind } from './types.ts';
 import { VOICE_TICKS } from './voice.gen.ts';
 
 /**
@@ -9,7 +9,8 @@ import { VOICE_TICKS } from './voice.gen.ts';
 export type Speaker =
   | 'narrator' | 'seamstress' | 'specs' | AllyId
   | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking' | 'biglint' | 'snapper' | 'marshal' | 'crackjaw'
-  | 'tusk' | 'cayenne' | 'octavo' | 'flora' | 'lune' | 'slump' | 'humps' | 'pinch' | 'stag' | 'comet';
+  | 'tusk' | 'cayenne' | 'octavo' | 'flora' | 'lune' | 'slump' | 'humps' | 'pinch' | 'stag' | 'comet'
+  | StrayKind | 'rightsock' | 'pair';
 
 export const NAMES: Record<Speaker, string> = {
   narrator: '', seamstress: 'The Seamstress', specs: 'Auntie Specs', iron: 'Old Flatiron', penny: 'Penny Purse',
@@ -19,6 +20,9 @@ export const NAMES: Record<Speaker, string> = {
   mothking: 'The Moth King', biglint: 'Big Lint', snapper: 'Snapper', marshal: 'The Mousetrap Marshal', crackjaw: 'Sergeant Crackjaw',
   tusk: 'Commodore Tusk', cayenne: 'Duchess Cayenne', octavo: 'Professor Octavo', flora: 'Dame Floribunda', lune: 'Monsieur Lune',
   slump: 'Mister Slump', humps: 'Old Humps', pinch: 'Pinch', stag: 'Sir Stag', comet: 'Little Comet',
+  cuckoo: 'Granny Quarter-Past', eight: 'The Black Ball', oddsock: 'The Odd Sock', wobble: 'Lady Blancmange', underbed: 'The Thing Under the Bed',
+  fortune: 'Madame Perhaps', goose: 'Goose', brolly: 'Major Downpour', tape: 'Long Measure', soak: 'Old Soak', cheese: 'The Big Cheese', dapple: 'Dapple',
+  bunny: 'A Perfectly Ordinary Bunny', enough: 'The Practice Dummy', rightsock: 'The Other Sock', pair: 'the pair of socks',
 };
 
 export interface Line {
@@ -198,6 +202,56 @@ export const LINES: Record<string, Line> = {
   pinch_intro: L('pinch', 'Occupied! This cup’s taken! Go and find your own crockery!', 'shout .1, quick .1, shout'),
   stag_intro: L('stag', 'Hold, knave! None shall pass the begonias! I swore an oath. To the begonias.', 'shout .2, loud .4, low .5, plain'),
   comet_intro: L('comet', 'Hi! Hi! Are you a planet? I’m going to go round you really, really fast!', 'bright .1, shout .2, bright .2, quick'),
+  // --- strays: nobody has to meet any of them
+  cuckoo_intro: L('cuckoo', 'You’re late! Everyone is late. I’ve been shouting the hour at an empty house since winter. Cuckoo!', 'loud .3, low .3, sad .5, shout'),
+  cuckoo_phase2: L('cuckoo', 'Right! We’re on overtime!', 'shout .1, shout'),
+  cuckoo_end: L('cuckoo', 'Is that the time? I never once looked.', 'soft .5, sad slow'),
+  eight_intro: L('eight', 'Nobody touches me till the end. That’s the rules. So who said you could break?', 'low .4, plain .5, loud'),
+  eight_phase2: L('eight', 'Oh, you want angles? I’ve got angles.', 'low .3, sly'),
+  eight_end: L('eight', 'Corner pocket. Lovely shot, that.', 'breaking .4, warm'),
+  oddsock_intro: L('oddsock', 'Have you seen the other one? We went in together. Only I came out. You’ve got two feet. What have you done with her?', 'soft .4, sad .4, breaking .6, low .3, loud'),
+  oddsock_phase2: L('oddsock', 'Don’t you fold me! Don’t you dare fold me!', 'shout .15, shout'),
+  oddsock_end: L('oddsock', 'If you find her, she’s got the same stripes. She used to hide down the back of the drawer. Tell her I waited.', 'breaking .4, sad .5, breaking slow'),
+  wobble_intro: L('wobble', 'Do not poke me. Everybody pokes me. I was made for a party, and nobody came, and I have never set!', 'low .4, sad .5, loud'),
+  wobble_phase2: L('wobble', 'Now look! You’ve got my wobble going!', 'shout .15, shout'),
+  wobble_end: L('wobble', 'Oh, go on, then. One spoonful.', 'breaking .4, soft'),
+  underbed_intro: L('underbed', 'You looked. You’re not supposed to look. You keep your feet in, and I keep quiet. That was the arrangement.', 'whisper slow .7, low .5, low .5, whisper slow'),
+  underbed_phase2: L('underbed', 'Lights out.', 'low slow'),
+  underbed_phase3: L('underbed', 'Don’t turn it on. Don’t turn it on!', 'breaking .3, shout'),
+  underbed_end: L('underbed', 'I only ever wanted somebody to say goodnight to.', 'breaking slow'),
+  fortune_intro: L('fortune', 'Cross my palm with buttons. I see a journey. I see a tall, dark ceiling. I see you, lying down, looking at it.', 'low .5, sly .5, low .6, sly'),
+  fortune_phase2: L('fortune', 'I did not see that coming. I’ll see the next one!', 'low .3, loud'),
+  fortune_end: L('fortune', 'It’s the strangest thing. I saw this yesterday, and wore my good scarf.', 'soft .5, sad slow'),
+  goose_intro: L('goose', 'Honk.', 'low'),
+  goose_phase2: L('goose', 'Honk! Honk! Honk!', 'loud .1, loud .1, shout'),
+  goose_end: L('goose', 'Honk?', 'soft'),
+  brolly_intro: L('brolly', 'Nobody goes out in this! Thirty years I’ve stood by this door, and I’ve not let one drop past me. Stand back!', 'loud .3, low .4, shout'),
+  brolly_phase2: L('brolly', 'Here it comes! Everybody under!', 'loud .15, shout'),
+  brolly_end: L('brolly', 'She went without me. Clear skies, she said. I said, take me anyway.', 'sad .6, soft .6, breaking slow'),
+  tape_intro: L('tape', 'Let’s have a look at you. Shoulders, poor. Inside leg, hilarious. Oh, you’ll want taking in.', 'sly .4, low .3, bright .4, sly'),
+  tape_end: L('tape', 'Sixty inches. I always told people sixty-one.', 'breaking .5, sad'),
+  soak_intro: L('soak', 'I’ve soaked up every spill this house ever had. Tea. Ink. Tears, mostly. Would you like some back?', 'low .4, plain .3, plain .3, sad .6, sly'),
+  soak_end: L('soak', 'Ah. Wrung out. That’s the lightest I’ve felt in years.', 'breaking .3, soft .4, warm slow'),
+  cheese_intro: L('cheese', 'You don’t walk in on a man in his rind. I run this shelf. The crackers answer to me.', 'low .5, low .4, sly'),
+  cheese_end: L('cheese', 'I should have quit... while I was mild.', 'breaking slow'),
+  dapple_intro: L('dapple', 'Ten thousand miles I’ve galloped, and I’ve never once left this room. Get on, or get out of the way!', 'low .4, shout'),
+  dapple_phase2: L('dapple', 'Faster! She always said, faster!', 'shout .15, shout'),
+  dapple_end: L('dapple', 'Whoa, there. Whoa. Was it far?', 'soft .4, soft .6, breaking slow'),
+  // --- Easter eggs
+  bunny_intro: L('bunny', 'Hello. I’m very small. Would you like to pat me?', 'soft .4, soft .4, bright'),
+  bunny_phase2: L('bunny', 'Wrong!', 'shout'),
+  bunny_end: L('bunny', 'Oh, no. My one weakness. Everything.', 'plain .3, sad .5, breaking'),
+  enough_warns: L('enough', 'That’s twenty. I’m not counting. But that was twenty.', 'plain .5, low .4, low'),
+  enough_storms: L('enough', 'Fifty! Right. That is it. Through there. You and me.', 'shout .4, low .3, loud .3, loud .3, low'),
+  enough_intro: L('enough', 'I’ve watched every swing you’ve got. You drop your left. Here, let me show you what it feels like!', 'low .4, sly .4, loud'),
+  enough_phase2: L('enough', 'Ooh, it’s much more fun from this end!', 'bright'),
+  enough_end: L('enough', 'Good session. Same time tomorrow?', 'breaking .4, warm'),
+  sock_found: L('rightsock', 'Is it Thursday? I only popped down here for a minute. He waited? Oh, the great soft thing!', 'plain .4, bright .5, soft .5, warm'),
+  pair1: L('oddsock', 'We’re never going in the wash again.', 'warm'),
+  pair2: L('rightsock', 'We are, my love. You smell.', 'soft .5, plain'),
+  telescope: L('narrator', 'A long way off, somebody is looking back at you, through a telescope. They wave.', 'warm .8, soft'),
+  mat: L('narrator', 'The mat says welcome. You lift up the corner, in case there’s a key. There’s only more welcome.', 'plain .4, low .7, warm slow'),
+  sampler: L('narrator', 'A stitch in time saves nine, it says. Somebody has unpicked the nine.', 'warm .7, sly'),
   // --- the announcer
   go1: L('narrator', 'Needles up!', 'shout'),
   go2: L('narrator', 'Mind the gap... and mend it!', 'shout'),
@@ -348,6 +402,7 @@ export const TALK: { npc: string; when: (has: (flag: string) => boolean, loop: n
   { npc: 'specs', when: (h) => ALLY_IDS.every((id) => h(`ally:${id}`)), lines: ['specs11'] },
   { npc: 'specs', when: (h) => ALLY_IDS.every((id) => h(`ally:${id}`)) && h('boss:mothking'), lines: ['specs11', 'specs8'] },
   ...ALLY_IDS.filter((id) => id !== 'iron' && id !== 'penny').map((id) => ({ npc: id, when: () => true, lines: [`${id}1`, `${id}2`] })),
+  { npc: 'pair', when: () => true, lines: ['pair1', 'pair2'] },
   { npc: 'iron', when: () => true, lines: ['iron1'] },
   { npc: 'iron', when: (h) => h('boss:baron'), lines: ['iron2'] },
   { npc: 'iron', when: (h) => h('boss:jack'), lines: ['iron3'] },

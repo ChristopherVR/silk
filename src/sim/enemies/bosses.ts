@@ -1,12 +1,14 @@
 import {
   blasts, burst, charge, curtain, fan, gale, grab, hose, leap, meteors, noose, rings, rite, seams, spiral, spokes, stitches, summon, sweep, thrust, whirl, type BossTable,
 } from './boss.ts';
+import { STRAYS } from './strays.ts';
 
 /**
  * The cast. To add an attack, add an entry built from the kit in boss.ts: the pose, tell, sound
  * and bot tests all follow from the move itself. Pink always means parryable.
  */
 export const BOSSES: BossTable = {
+  ...STRAYS,
   // ---------------------------------------------------------------- the Drawer
   baron: {
     name: 'Baron Pincushion', title: 'Keeper of the Red Thread', hp: 1150, poise: 100, radius: 78, speed: 135, power: 1, keep: 150, buttons: 260, wake: 110,

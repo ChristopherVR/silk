@@ -90,6 +90,8 @@ export const WEAPONS = {
   crank: { name: "Jack's Crank", type: 'hook', power: 1.12, perk: 'spark' },
   sling: { name: 'Button Sling', type: 'sling', power: 1, perk: 'none' },
   popgun: { name: 'Cork Popgun', type: 'sling', power: 1.12, perk: 'charge' },
+  quill: { name: 'Goose Quill', type: 'snips', power: 1.18, perk: 'spark' },
+  brolly: { name: "The Major's Umbrella", type: 'hook', power: 1.16, perk: 'charge' },
   silver: { name: 'Silver Bodkin', type: 'needle', power: 1.25, perk: 'leech' },
 } as const satisfies Record<string, WeaponDef>;
 export type WeaponId = keyof typeof WEAPONS;
@@ -171,6 +173,19 @@ export const CHARMS = {
   pearl: { name: 'Black Pearl', says: 'Specials cost 10 less meter. Oil mends 10 more.', mod: { specialCost: -10, heal: 10 } },
   evergreen: { name: 'Evergreen Seed', says: '+15 health. Felling things mends you.', mod: { hp: 15, feast: 0.12 } },
   moonbeam: { name: 'Sliver of Moon', says: 'Heavy attacks throw a spark.', mod: { echo: 26 } },
+  // Off the strays.
+  chime: { name: 'Quarter Chime', says: 'Rolls dodge at the last instant more easily, and the reply hits harder.', mod: { slip: 3, reply: 1.2 } },
+  chalk: { name: 'Cue Chalk', says: '+20% poise damage, and +30% to anything in the air.', mod: { poise: 1.2, juggle: 1.3 } },
+  pair: { name: 'Matching Pair', says: '+15 health and +15 stamina.', mod: { hp: 15, stamina: 15 } },
+  cherry: { name: 'Glacé Cherry', says: '+15 health. Oil mends 10 more.', mod: { hp: 15, heal: 10 } },
+  nightlight: { name: 'Night Light', says: '+25% damage when nearly undone, and safer rolls.', mod: { desperate: 0.25, iframes: 2 } },
+  tealeaf: { name: 'Good Fortune', says: 'Far better drops, and easier parries.', mod: { luck: 2, parryTo: 2 } },
+  inch: { name: 'Extra Inch', says: 'Longer thread, and heavies wind up faster.', mod: { thread: 1.5, wind: 1.25 } },
+  sponge: { name: 'Dry Sponge', says: 'Carry one more oil. Take 4% less damage.', mod: { flasks: 1, armor: 0.04 } },
+  rind: { name: 'Vintage Rind', says: 'Hits mend you a touch.', mod: { leech: 1 } },
+  horseshoe: { name: 'Tin Horseshoe', says: '+6% speed, and rolls cost less.', mod: { speed: 1.06, dodgeCost: 0.85 } },
+  tuft: { name: 'Perfectly Ordinary Tuft', says: '+22% damage. 25 less health.', mod: { power: 1.22, hp: -25 } },
+  rosette: { name: 'Sparring Rosette', says: 'Verve builds faster, and parries bite back.', mod: { verve: 1.25, riposte: 22 } },
 } as const satisfies Record<string, CharmDef>;
 export type CharmId = keyof typeof CHARMS;
 export const CHARM_IDS = Object.keys(CHARMS) as CharmId[];

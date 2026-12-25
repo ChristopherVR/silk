@@ -2,6 +2,7 @@ import type { BossKind } from '../../sim/types.ts';
 import type { Look } from './boss.ts';
 import { INK, blob, blobPath, gouache, grin, hose, line, pen, pieEye, round, star, type Ctx, type Pt } from './ink.ts';
 import { CAST } from './souvenirs/cast.ts';
+import { STRAY_RIGS } from './strays.ts';
 
 /** A boss is a body, something to hold, and a few proportions. The rig in boss.ts does the acting. */
 export interface Rig {
@@ -67,6 +68,7 @@ const PIN_COLORS = ['#f2c230', '#2f9c95', '#fff3cf', '#e86f9c', '#5b7fc4'];
 
 const RIGS: Record<BossKind, Rig> = {
   ...CAST,
+  ...STRAY_RIGS,
   // ---------------------------------------------------------------- a tomato pincushion with airs
   baron: {
     size: 1, shoes: '#2c2430',

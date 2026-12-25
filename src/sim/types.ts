@@ -147,11 +147,16 @@ export interface Player {
 
 export type MobKind = 'lint' | 'moth' | 'peg' | 'soldier' | 'sock' | 'popper' | 'cog' | 'dummy'
   | 'waddle' | 'scarab' | 'puffer' | 'sprout' | 'twinkle';
+/** Bosses nobody has to fight. Where they are to be found is in `strays.ts`. */
+export type StrayKind =
+  | 'cuckoo' | 'eight' | 'oddsock' | 'wobble' | 'underbed' | 'fortune' | 'goose' | 'brolly'
+  | 'tape' | 'soak' | 'cheese' | 'dapple' | 'bunny' | 'enough';
 export type BossKind =
   | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking'
   | 'biglint' | 'snapper' | 'marshal' | 'crackjaw'
   | 'tusk' | 'cayenne' | 'octavo' | 'flora' | 'lune'
-  | 'slump' | 'humps' | 'pinch' | 'stag' | 'comet';
+  | 'slump' | 'humps' | 'pinch' | 'stag' | 'comet'
+  | StrayKind;
 export type EnemyKind = MobKind | BossKind;
 export type EnemyState =
   | 'sleep' | 'wake' | 'stalk' | 'windup' | 'active' | 'recover' | 'stagger' | 'roar' | 'dead';
@@ -203,12 +208,14 @@ export interface Enemy {
     sx: number;
     sy: number;
     spike: number;
+    /** Blows the practice dummy has put up with. */
+    fed: number;
     /** Summoned: worth nothing, gone when the fight ends. */
     minion: boolean;
   };
 }
 
-export type ShotKind = 'pin' | 'needle' | 'button' | 'bubble' | 'lid' | 'ball' | 'card' | 'shot' | 'dust' | 'spark' | 'bomb' | 'ice' | 'seed' | 'ink' | 'star';
+export type ShotKind = 'pin' | 'needle' | 'button' | 'bubble' | 'lid' | 'ball' | 'card' | 'shot' | 'dust' | 'spark' | 'bomb' | 'ice' | 'seed' | 'ink' | 'star' | 'egg' | 'drop';
 
 export interface Projectile {
   id: number;
@@ -317,6 +324,8 @@ export type GameEvent =
   /** Something was gained by one player. */
   | { e: 'loot'; who: number; what: 'weapon' | 'charm' | 'item' | 'wax'; id: string; n: number }
   | { e: 'talk'; who: number; npc: string }
+  /** Somebody looked closely at something odd. */
+  | { e: 'curio'; x: number; y: number; id: string }
   /** One of the Seamstress's helpers was cut loose. */
   | { e: 'rescue'; x: number; y: number; ally: AllyId }
   | { e: 'rest'; who: number }

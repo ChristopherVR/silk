@@ -3,7 +3,7 @@ import { PLAYER } from '../src/sim/data.ts';
 import { dist } from '../src/sim/math.ts';
 import { party, run } from './helpers.ts';
 import { PLACES, PLACE_IDS, STOPS, setSail, type Place } from '../src/sim/voyage.ts';
-import { ZONES, confine, openMask, zoneById, type Zone } from '../src/sim/zone.ts';
+import { ZONES, confine, isOpen, openMask, zoneById, type Zone } from '../src/sim/zone.ts';
 
 const STEP = 20;
 /** Every place a player's feet can get to from a zone's first lamp, boats included. */
@@ -55,7 +55,7 @@ describe.each(Object.values(ZONES))('$name', (z) => {
   const all = reach(z, [...story, ...flags]);
 
   test('everything that matters can be walked to without using a shortcut', () => {
-    for (const o of [...z.arenas, ...z.lamps, ...z.switches, ...z.npcs, ...z.captives]) expect(gets(plain, o), JSON.stringify(o)).toBe(true);
+    for (const o of [...z.arenas.filter((a) => isOpen(z, a, story)), ...z.lamps, ...z.switches, ...z.npcs, ...z.captives, ...(z.curios ?? [])]) expect(gets(plain, o), JSON.stringify(o)).toBe(true);
     const secret = (o: { to?: string }) => o.to === 'jar' || o.to === 'floor';
     for (const o of [...z.chests, ...z.exits.filter((e) => !secret(e))]) expect(gets(plain, o), JSON.stringify(o)).toBe(true);
     for (const o of z.exits) expect(gets(reach(z, [...story, ...cracked]), o), JSON.stringify(o)).toBe(true);
@@ -63,6 +63,11 @@ describe.each(Object.values(ZONES))('$name', (z) => {
 
   test('secrets stay shut until cracked', () => {
     for (const o of z.exits.filter((e) => e.to === 'jar' || e.to === 'floor')) expect(gets(plain, o)).toBe(false);
+    for (const a of z.arenas.filter((o) => !isOpen(z, o, story))) {
+      expect(gets(plain, a), a.id).toBe(false);
+      const way = z.floor.find((f) => f.kind === 'circle' && f.x === a.x && f.y === a.y)!.needs!;
+      expect(gets(reach(z, [...story, way]), a), a.id).toBe(true);
+    }
   });
 
   test('nothing stands in a wall', () => {
@@ -155,8 +160,13 @@ test('the Patchwork is walkable from island to island, and every doorstep is cle
   // From the first morning: the middle, the hill, and the front door.
   const first = reach(z, []);
   expect(z.isles!.filter((i) => gets(first, i, 120)).map((i) => i.id)).toEqual(['middle', 'baize', 'step']);
-  for (const o of [...z.lamps, ...z.exits, ...z.npcs, ...z.chests]) for (const p of z.props) expect(dist(o.x, o.y, p.x, p.y), JSON.stringify([o, p])).toBeGreaterThan(p.r + 24);
+  for (const o of [...z.lamps, ...z.exits, ...z.npcs, ...z.chests, ...z.curios!]) for (const p of z.props) expect(dist(o.x, o.y, p.x, p.y), JSON.stringify([o, p])).toBeGreaterThan(p.r + 24);
   for (const [i, a] of z.props.entries()) for (const b of z.props.slice(i + 1)) expect(dist(a.x, a.y, b.x, b.y), JSON.stringify([a, b])).toBeGreaterThan(a.r + b.r);
+  // Nobody has to fight anything on the way past: rings keep clear of lamps, doors, homes and one another.
+  for (const a of z.arenas) {
+    for (const o of [...z.lamps, ...z.exits, ...z.chests, ...z.curios!, ...z.props]) expect(dist(a.x, a.y, o.x, o.y), JSON.stringify([a, o])).toBeGreaterThan(a.r + ('r' in o ? o.r : 0));
+    for (const b of z.arenas) if (a !== b) expect(dist(a.x, a.y, b.x, b.y), `${a.id} ${b.id}`).toBeGreaterThan(a.r + b.r + 20);
+  }
   for (const i of z.isles!) expect(z.lamps.some((l) => l.id === i.lamp && dist(l.x, l.y, i.x, i.y) < i.r), i.name).toBe(true);
 });
 

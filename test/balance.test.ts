@@ -9,6 +9,9 @@ const MET_AT: Record<BossKind, [level: number, sharp: number]> = {
   crackjaw: [12, 2], jack: [15, 2], stitcher: [22, 3], mothking: [22, 3],
   slump: [8, 1], humps: [8, 1], pinch: [8, 1], stag: [8, 1], comet: [8, 1],
   tusk: [8, 1], cayenne: [8, 1], octavo: [8, 1], flora: [8, 1], lune: [8, 1],
+  // Strays: whatever the island or the level they are beside expects.
+  tape: [6, 1], cuckoo: [6, 1], eight: [6, 1], oddsock: [8, 1], wobble: [8, 1], soak: [8, 1], cheese: [8, 1], fortune: [10, 2],
+  brolly: [12, 2], enough: [12, 2], underbed: [13, 2], dapple: [13, 2], goose: [15, 2], bunny: [15, 2],
 };
 /** Whoever has usually been cut loose by then, helping. */
 const HELPED: Partial<Record<BossKind, AllyId[]>> = {

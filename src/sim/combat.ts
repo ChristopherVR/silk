@@ -1,5 +1,6 @@
 import { DIFFICULTY, PLAYER, SCALE, WEAPONS, movesetOf, swingOf, verveBonus, wound } from './data.ts';
 import { angleDiff, clamp, dist, inArc, normalize } from './math.ts';
+import { STRAY_KINDS } from './strays.ts';
 import { isInvulnerable, isParrying, isStanding, setState, zipLeg } from './player.ts';
 import type { Enemy, GameEvent, Hazard, Hit, Player, Projectile, ShotKind, World } from './types.ts';
 
@@ -21,7 +22,7 @@ export const setEnemy = (e: Enemy, state: Enemy['state'], move = e.move) => {
 };
 
 const BIG = new Set<string>(['baron', 'mangle', 'kettle', 'jack', 'stitcher', 'mothking', 'biglint', 'snapper', 'marshal', 'crackjaw',
-  'tusk', 'cayenne', 'octavo', 'flora', 'lune', 'slump', 'humps', 'pinch', 'stag', 'comet']);
+  'tusk', 'cayenne', 'octavo', 'flora', 'lune', 'slump', 'humps', 'pinch', 'stag', 'comet', ...STRAY_KINDS]);
 export const isBoss = (e: { kind: string }) => BIG.has(e.kind);
 
 export const isTargetable = (e: Enemy) =>
@@ -49,7 +50,10 @@ export function damageEnemy(w: World, e: Enemy, damage: number, poise: number, b
   const dealt = Math.max(1, Math.round(damage * (crit ? 1.5 : 1)));
   // The practice dummy takes whatever you give it.
   e.hp = Math.max(e.kind === 'dummy' ? 1 : 0, e.hp - dealt);
-  if (e.kind === 'dummy' && e.state === 'sleep') e.t = 0;
+  if (e.kind === 'dummy') {
+    if (by) e.mem.fed++;
+    if (e.state === 'sleep') e.t = 0;
+  }
   if (by) {
     e.mem.threat[by.id] = (e.mem.threat[by.id] ?? 0) + dealt;
     by.meter = Math.min(100, by.meter + dealt * 0.09 * (WEAPONS[by.weapon].perk === 'charge' ? 2 : 1) * verveBonus(by, PLAYER.verve.meter));

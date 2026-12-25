@@ -4,6 +4,7 @@ import { ZONES, type Arena, type Floor, type Patch, type Theme, type Zone } from
 import { ONTO_FLOOR, SQUASH, px, py } from '../iso.ts';
 import { INK, line, pen, type Ctx } from './ink.ts';
 import { disc, fill, ringOf, starAt } from './brush.ts';
+import { STRAY_RINGS } from './rings.ts';
 import { PLACE_ARENAS, PLACE_LOOKS, PLACE_STAGES } from './souvenirs/places.ts';
 import { CORNER, rim, type Run } from './rim.ts';
 import { STAGES, WALLS, hem, raise, type WallPaint } from './walls.ts';
@@ -310,6 +311,7 @@ const ROSE = ['#b9544a', '#cf7a5c', '#d99a5e'];
 /** What is embroidered, painted or bolted onto each arena. Origin at its middle. */
 const ARENAS: Record<BossKind, (c: Ctx, R: number, r: Rnd) => void> = {
   ...PLACE_ARENAS,
+  ...STRAY_RINGS,
   baron: (c, R) => {
     linen(c, R, '#ead9ae');
     // A great rose, stitch by stitch.
@@ -578,9 +580,11 @@ export function drawGround(c: Ctx, zone: Zone, open: number): void {
     c.fillRect(l.x - 330, l.y - 330, 660, 660);
   }
   c.restore();
-  for (const a of zone.arenas) paintArena(c, a, look.trim, r);
+  // Nobody gets to see a room behind a wall until the wall is down.
+  const rings = zone.arenas.filter((a) => floors.some((f) => f.kind === 'circle' && f.x === a.x && f.y === a.y));
+  for (const a of rings) paintArena(c, a, look.trim, r);
   // Re-lay the ends of the paths that run into an arena, so the rim reads as a doorway.
-  for (const a of zone.arenas) {
+  for (const a of rings) {
     for (const f of floors) {
       if (f.kind !== 'rect') continue;
       const cx = (f.x0 + f.x1) / 2;

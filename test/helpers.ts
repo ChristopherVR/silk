@@ -39,7 +39,9 @@ export const zoneWith = (kind: BossKind): Zone => {
 export function duel(kind: BossKind, heroes: HeroId[], o: Parameters<typeof party>[2] = {}): { w: World; ps: Player[]; e: Enemy } {
   const z = zoneWith(kind);
   const away = isVoyage(z.id);
-  const { w, ps } = party(heroes, away ? 'box' : z.lamps[0]!.id, away ? { ...o, flags: ['boss:baron', ...(o?.flags ?? [])] } : o);
+  // Whatever wall they are behind is already down.
+  const doors = z.floor.flatMap((f) => (f.needs && !away ? [f.needs] : []));
+  const { w, ps } = party(heroes, away ? 'box' : z.lamps[0]!.id, { ...o, flags: [...(away ? ['boss:baron'] : doors.filter((d) => !d.startsWith('boss:'))), ...(o?.flags ?? [])] });
   if (away) embark(w, z.id);
   const a = z.arenas.find((q) => q.id === kind)!;
   w.enemies = w.enemies.filter((e) => e.kind === kind);

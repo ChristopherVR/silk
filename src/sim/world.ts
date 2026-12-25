@@ -9,12 +9,13 @@ import { WEATHER } from './weather.ts';
 import { MOBS, stepMob } from './enemies/mobs.ts';
 import { dist, inArc, segmentDistance } from './math.ts';
 import { createPlayer, idlePlayer, isInvulnerable, isStanding, setState, stepPlayer, type PlayerEnv } from './player.ts';
-import { sceneTicks } from './story.ts';
+import { LINES, sceneTicks } from './story.ts';
+import { PATIENCE } from './strays.ts';
 import { STOP_DEPTH, isPassing, isVoyage, setSail, stopOf } from './voyage.ts';
 import {
   Btn, DT, MAX_PLAYERS, type Act, type BossKind, type Campaign, type Enemy, type EnemyKind, type MobKind, type Player, type PlayerInput, type Profile, type World,
 } from './types.ts';
-import { LAMPS, confine, lampAt, openMask, zoneById, type Loot, type Zone } from './zone.ts';
+import { LAMPS, confine, isOpen, lampAt, openMask, zoneById, type Curio, type Loot, type Zone } from './zone.ts';
 
 export const LAMP_RANGE = 125;
 export const REACH = 88;
@@ -30,6 +31,10 @@ const PRIZES: Partial<Record<BossKind, Loot>> = {
   stitcher: { wax: 5 }, mothking: { weapon: 'silver', charm: 'gauze', wax: 5 },
   tusk: { charm: 'bosun', wax: 3 }, cayenne: { charm: 'chilli', wax: 3 }, octavo: { charm: 'pearl', wax: 3 }, flora: { charm: 'evergreen', wax: 3 }, lune: { charm: 'moonbeam', wax: 3 },
   slump: { wax: 1 }, humps: { wax: 1 }, pinch: { wax: 1 }, stag: { wax: 1 }, comet: { wax: 1 },
+  cuckoo: { charm: 'chime', wax: 2 }, eight: { charm: 'chalk', wax: 2 }, oddsock: { wax: 3 }, wobble: { charm: 'cherry', wax: 2 }, underbed: { charm: 'nightlight', wax: 3 },
+  fortune: { charm: 'tealeaf', wax: 2 }, goose: { weapon: 'quill', wax: 3 }, brolly: { weapon: 'brolly', wax: 2 },
+  tape: { charm: 'inch', wax: 1 }, soak: { charm: 'sponge', wax: 2 }, cheese: { charm: 'rind', wax: 2 }, dapple: { charm: 'horseshoe', wax: 3 },
+  bunny: { charm: 'tuft', wax: 4 }, enough: { charm: 'rosette', wax: 2 },
   biglint: { charm: 'beeswax' }, snapper: { charm: 'tooth', wax: 1 }, marshal: { charm: 'medal', wax: 1 }, crackjaw: { charm: 'padding', wax: 2 },
 };
 /** Story bosses, the thread each guards and the scene that follows. */
@@ -52,7 +57,10 @@ const has = (w: World, flag: string) => w.flags.includes(flag);
 function setFlag(w: World, flag: string): void {
   if (has(w, flag)) return;
   w.flags.push(flag);
-  w.open = openMask(zoneOf(w), w.flags);
+  const open = openMask(zoneOf(w), w.flags);
+  if (open === w.open) return;
+  w.open = open;
+  stock(w);
 }
 
 /** Whoever is still sewn up here. */
@@ -60,18 +68,26 @@ export const captivesOf = (w: Pick<World, 'zone' | 'flags'>) => zoneOf(w).captiv
 /** Whoever is about: some only once they have been freed. */
 export const npcsOf = (w: Pick<World, 'zone' | 'flags'>) => zoneOf(w).npcs.filter((n) => !n.needs || w.flags.includes(n.needs));
 
+/** Odd things nobody has looked at yet. */
+export const curiosOf = (w: Pick<World, 'zone' | 'flags'>): Curio[] => (zoneOf(w).curios ?? []).filter((c) => (!c.needs || w.flags.includes(c.needs)) && !w.flags.includes(`found:${c.id}`));
+/** A guarded chest minds the regulars about it. A boss in its own ring is minding its own business. */
+export const isGuarded = (enemies: { kind: string; hp: number; x: number; y: number }[], c: { x: number; y: number; guard?: boolean }) =>
+  !!c.guard && enemies.some((e) => e.hp > 0 && !isBoss(e) && dist(e.x, e.y, c.x, c.y) < 1100);
+
 /** What stands within reach, most urgent first. The client uses it for prompts, the server to act. */
 export type Spot =
-  | { what: 'captive'; id: AllyId; ready: boolean } | { what: 'chest'; id: string; ready: boolean } | { what: 'lever'; id: string } | { what: 'npc'; id: string }
+  | { what: 'captive'; id: AllyId; ready: boolean } | { what: 'chest'; id: string; ready: boolean } | { what: 'lever'; id: string } | { what: 'npc'; id: string } | { what: 'curio'; id: string }
   | { what: 'exit'; to: string; lamp?: string; label: string; needed: boolean; locked?: string } | { what: 'lamp'; id: string };
-export function spotNear(w: Pick<World, 'zone' | 'flags' | 'fight'> & { enemies: { hp: number; x: number; y: number }[] }, p: { x: number; y: number }): Spot | null {
+export function spotNear(w: Pick<World, 'zone' | 'flags' | 'fight'> & { enemies: { kind: string; hp: number; x: number; y: number }[] }, p: { x: number; y: number }): Spot | null {
   if (w.fight === 'active') return null;
   const z = zoneOf(w);
   const near = (o: { x: number; y: number }, r = REACH) => dist(o.x, o.y, p.x, p.y) < r;
   const bound = captivesOf(w).find((c) => near(c, 105));
   if (bound) return { what: 'captive', id: bound.id, ready: w.flags.includes(`${isVoyage(w.zone) ? 'run' : 'boss'}:${bound.guard}`) };
   const chest = z.chests.find((c) => near(c) && !w.flags.includes(`chest:${c.id}`));
-  if (chest) return { what: 'chest', id: chest.id, ready: !chest.guard || !w.enemies.some((e) => e.hp > 0 && dist(e.x, e.y, chest.x, chest.y) < 1100) };
+  if (chest) return { what: 'chest', id: chest.id, ready: !isGuarded(w.enemies, chest) };
+  const curio = curiosOf(w).find((c) => near(c));
+  if (curio) return { what: 'curio', id: curio.id };
   const lever = z.switches.find((s) => s.kind === 'lever' && near(s) && !w.flags.includes(s.sets));
   if (lever) return { what: 'lever', id: lever.sets };
   const npc = npcsOf(w).find((n) => near(n, 100));
@@ -102,7 +118,7 @@ function createEnemy(w: World, kind: EnemyKind, x: number, y: number, minion = f
     hp, maxHp: hp, poise: def.poise, maxPoise: def.poise, poiseDelay: 0,
     state: 'sleep', t: 0, stun: 0, move: '', phase: 1, target: 0, bound: 0, radius: def.radius,
     homeX: x, homeY: y, tx: 0, ty: 0, pause: 30, power: hurt * enemyPower(w),
-    mem: { swings: {}, struck: [], cooldowns: {}, threat: {}, cuts: 0, held: 0, last: '', vz: 0, sx: 0, sy: 0, spike: 0, minion },
+    mem: { swings: {}, struck: [], cooldowns: {}, threat: {}, cuts: 0, held: 0, last: '', vz: 0, sx: 0, sy: 0, spike: 0, fed: 0, minion },
   };
 }
 onSummon((w, kind, x, y) => {
@@ -120,17 +136,28 @@ function clearFloor(w: World): void {
   w.wind = { x: 0, y: 0 };
 }
 
+/** Put a boss in every ring that wants one. Whoever is behind a crack in the wall waits until it is broken. */
+function stock(w: World): void {
+  const z = zoneOf(w);
+  // Keepers of the house fall once a story. Those in the trunk are there on every voyage.
+  const beaten = isVoyage(w.zone) ? 'run' : 'boss';
+  for (const a of z.arenas) {
+    if (has(w, `${beaten}:${a.id}`) || !isOpen(z, a, w.flags) || w.enemies.some((e) => e.kind === a.id)) continue;
+    w.enemies.push(createEnemy(w, a.id, a.x, a.y - a.r * 0.25));
+  }
+}
+
 function populate(w: World): void {
   const z = zoneOf(w);
   const crowd = 1 + SCALE.mobHp * Math.max(0, w.players.length - 1);
-  w.enemies = z.mobs.map((s) => {
+  // The dummy steps out of the hub between losing its temper and getting over it.
+  const sulking = has(w, 'egg:dummy') && !has(w, 'boss:enough');
+  w.enemies = z.mobs.filter((s) => s.kind !== 'dummy' || !sulking).map((s) => {
     const e = createEnemy(w, s.kind, s.x, s.y);
     e.hp = e.maxHp = Math.round(e.maxHp * crowd);
     return e;
   });
-  // Keepers of the house fall once a story. Those in the trunk are there on every voyage.
-  const beaten = isVoyage(w.zone) ? 'run' : 'boss';
-  for (const a of z.arenas) if (!has(w, `${beaten}:${a.id}`)) w.enemies.push(createEnemy(w, a.id, a.x, a.y - a.r * 0.25));
+  stock(w);
   w.fight = 'none';
   w.arena = '';
   clearFloor(w);
@@ -451,6 +478,14 @@ function interact(w: World, p: Player): void {
       setFlag(w, at.id);
       emit(w, { e: 'lever', x: p.x, y: p.y });
       break;
+    case 'curio': {
+      const c = zoneOf(w).curios!.find((o) => o.id === at.id)!;
+      setFlag(w, `found:${at.id}`);
+      emit(w, { e: 'curio', x: c.x, y: c.y, id: at.id });
+      emit(w, { e: 'line', id: c.line });
+      for (const o of w.players) give(w, o, c.loot);
+      break;
+    }
     case 'npc':
       emit(w, { e: 'talk', who: p.id, npc: at.id });
       break;
@@ -494,6 +529,22 @@ function crackWalls(w: World, p: Player): void {
     setFlag(w, c.sets);
     emit(w, { e: 'reveal', x: c.x, y: c.y });
   }
+}
+
+/** The practice dummy puts up with a great deal, but not with everything. */
+function tryPatience(w: World): void {
+  const d = w.enemies.find((e) => e.kind === 'dummy');
+  if (!d || has(w, 'egg:dummy')) return;
+  if (d.mem.fed >= PATIENCE[0] && !has(w, 'egg:warned')) {
+    setFlag(w, 'egg:warned');
+    emit(w, { e: 'line', id: 'enough_warns' });
+  }
+  if (d.mem.fed < PATIENCE[1]) return;
+  w.enemies = w.enemies.filter((e) => e !== d);
+  emit(w, { e: 'poof', x: d.x, y: d.y });
+  emit(w, { e: 'reveal', x: 640, y: 90 });
+  emit(w, { e: 'line', id: 'enough_storms' });
+  setFlag(w, 'egg:dummy');
 }
 
 /** Co-op signature: two players holding Thread pull a taut line that trips whatever it crosses. */
@@ -653,7 +704,7 @@ function reap(w: World): void {
     }
     if (isVoyage(w.zone)) offerTrims(w);
     emit(w, { e: 'victory', boss: kind });
-    if (!BOSSES[kind].mini) emit(w, { e: 'line', id: `${kind}_end` });
+    if (LINES[`${kind}_end`]) emit(w, { e: 'line', id: `${kind}_end` });
     const spoils = SPOILS[kind];
     if (spoils) {
       setFlag(w, spoils.flag);
@@ -785,6 +836,7 @@ export function stepWorld(w: World, inputs: Map<number, PlayerInput[]>): void {
   });
 
   stepHelp(w);
+  tryPatience(w);
   reap(w);
   stepFight(w);
   stepWipe(w);
