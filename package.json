@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "node --experimental-strip-types scripts/dev-up.ts fg",
     "build": "vite build",
-    "build:solo": "vite build --mode solo --base ./ --outDir dist-solo",
+    "build:solo": "node --experimental-strip-types scripts/solo.ts",
     "start": "vite build && node --experimental-strip-types src/server/main.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.sim.json",
     "test": "vitest run",

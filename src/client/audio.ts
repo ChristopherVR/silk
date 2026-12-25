@@ -83,11 +83,13 @@ export function muffle(on: boolean): void {
 
 // ---- recordings
 
+/** `scripts/solo.ts` renames the recordings, for hosts that do not know the usual ending. */
+const SUFFIX = import.meta.env.MODE === 'solo' ? 'ogg' : 'opus';
 const loaded = new Map<string, Promise<AudioBuffer | null>>();
 function load(path: string): Promise<AudioBuffer | null> {
   let p = loaded.get(path);
   if (!p) {
-    p = fetch(`${import.meta.env.BASE_URL}audio/${path}.opus`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => ctx!.decodeAudioData(b)).catch(() => null);
+    p = fetch(`${import.meta.env.BASE_URL}audio/${path}.${SUFFIX}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => ctx!.decodeAudioData(b)).catch(() => null);
     loaded.set(path, p);
   }
   return p;
