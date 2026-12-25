@@ -47,7 +47,9 @@ export class Stage extends Container {
     const [a, b] = [card.from ?? DRIFT_FROM, card.to ?? DRIFT_TO];
     // A calm picture holds still where the shot was going to end up.
     const k = calm ? 1 : crank(p);
-    const fit = Math.max(width / CARD.w, height / CARD.h);
+    // On an upright phone the picture is a strip across the middle, not a sliver blown up to fill it.
+    const upright = bars && width < height;
+    const fit = upright ? (width / CARD.w) * 1.3 : Math.max(width / CARD.w, height / CARD.h);
     const breath = calm ? 0 : 1;
     const look = { x: lerp(a[0], b[0], k) + Math.sin(t / 97) * 3 * breath, y: lerp(a[1], b[1], k) + Math.sin(t / 71) * 2.4 * breath, zoom: lerp(a[2], b[2], k) };
     for (const [at, { sheet, node, live }] of this.sheets.entries()) {
@@ -79,7 +81,7 @@ export class Stage extends Container {
     if (black > 0) this.dark.rect(0, 0, width, height).fill({ color: 0x0d080b, alpha: black });
     this.bars.clear();
     if (bars) {
-      const h = Math.max(0, (height - width / 2.2) / 2);
+      const h = Math.max(0, (height - width / (upright ? 1.4 : 2.2)) / 2);
       if (h > 1) this.bars.rect(0, 0, width, h).rect(0, height - h, width, h).fill(0x0d080b);
     }
   }

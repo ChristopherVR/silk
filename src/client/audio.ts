@@ -22,6 +22,9 @@ let muffled = false;
 /** Browsers only allow audio after a click, so call this from one. */
 export function startAudio(): void {
   if (ctx) return void ctx.resume();
+  // On an iPhone the ring switch would otherwise silence the game.
+  const phone = (navigator as { audioSession?: { type: string } }).audioSession;
+  if (phone) phone.type = 'playback';
   ctx = new AudioContext();
   const out = new DynamicsCompressorNode(ctx, { threshold: -12, ratio: 4, attack: 0.004, release: 0.18 });
   // The compressor makes up its own gain, so leave a little headroom after it.
@@ -84,7 +87,7 @@ const loaded = new Map<string, Promise<AudioBuffer | null>>();
 function load(path: string): Promise<AudioBuffer | null> {
   let p = loaded.get(path);
   if (!p) {
-    p = fetch(`/audio/${path}.opus`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => ctx!.decodeAudioData(b)).catch(() => null);
+    p = fetch(`${import.meta.env.BASE_URL}audio/${path}.opus`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => ctx!.decodeAudioData(b)).catch(() => null);
     loaded.set(path, p);
   }
   return p;

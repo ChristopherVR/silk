@@ -1,9 +1,10 @@
 import '@fontsource/limelight';
 import '@fontsource/ranchers';
 import './style.css';
+import { autoAim } from './aim.ts';
 import { HEROES, HERO_IDS } from '../sim/data.ts';
 import { LINES, NAMES, cuesBetween, sceneAt, talkFor } from '../sim/story.ts';
-import { DT, type HeroId } from '../sim/types.ts';
+import { Btn, DT, type HeroId } from '../sim/types.ts';
 import { audioState, cue, muffle, setAir, setHeat, setTrack, startAudio, toggleMute } from './audio.ts';
 import { Foley, playEvent } from './foley.ts';
 import { Hud } from './hud.ts';
@@ -16,6 +17,8 @@ import { loadHero, loadStory, mergeStory, resetStory, saveHero, saveStory } from
 import { Session, type Local, type View } from './session.ts';
 import { onSettings, settings } from './settings.ts';
 import { Speech } from './speech.ts';
+import { recall, remember } from './store.ts';
+import { TouchPad, thumbs } from './touch.ts';
 import { anyScreen, button, closeScreen, el, navigate, onScreens, openScreen } from './ui.ts';
 
 const stage = document.querySelector<HTMLElement>('#stage')!;
@@ -24,6 +27,8 @@ const hud = new Hud(document.querySelector<HTMLElement>('#hud')!);
 const renderer = new Renderer();
 const panels = new Panels(document.body);
 const speech = new Speech();
+/** Built to be one page with no server behind it (`pnpm build:solo`), so there is no online play to offer. */
+const SOLO = import.meta.env.MODE === 'solo';
 let session: Session | null = null;
 let lastView: View | null = null;
 let guest = false;
@@ -43,11 +48,11 @@ settle();
 
 // ---- title
 
-let hero: HeroId = HERO_IDS.find((h) => h === localStorage.getItem('silk:hero')) ?? 'bobbin';
+let hero: HeroId = HERO_IDS.find((h) => h === recall('silk:hero')) ?? 'bobbin';
 let title = { note: (_: string) => {} };
 function showTitle(why = ''): void {
   const code = new URLSearchParams(location.search).get('room')?.slice(0, 4).toUpperCase() ?? '';
-  title = buildTitle(menu, loadStory(), { hero, name: localStorage.getItem('silk:name') ?? '', code }, {
+  title = buildTitle(menu, loadStory(), { hero, name: recall('silk:name') ?? '', code, solo: SOLO }, {
     play: (c) => start({ online: false }, c),
     host: (c) => start({ online: true, code: '' }, c),
     join: (c, room) => start({ online: true, code: room }, c),
@@ -64,18 +69,21 @@ function start(mode: { online: false } | { online: true; code: string }, c: Titl
   if (session) return;
   startAudio();
   hero = c.hero;
-  localStorage.setItem('silk:name', c.name);
-  localStorage.setItem('silk:hero', hero);
+  remember('silk:name', c.name);
+  remember('silk:hero', hero);
   title.note(mode.online ? 'Threading the line…' : '');
   guest = mode.online && mode.code !== '';
   // Whoever pressed Play with a pad plays with the pad.
   const pad = pads().find((p) => p.buttons.some((b) => b.pressed));
-  const device: Device = pad ? (`pad${pad.index}` as Device) : 'keys';
+  const device: Device = pad ? (`pad${pad.index}` as Device) : lastPointer === 'touch' ? 'touch' : 'keys';
+  document.body.classList.toggle('touch', device === 'touch');
+  if (device === 'touch') fillScreen();
   const me: Session = session = new Session(mode, [{ profile: loadHero(0, hero, c.name), device }], { ...loadStory(), difficulty: c.tier }, {
     onReady: (room) => {
       closeScreen(menu);
       sticky.add(device);
       hud.show(true);
+      if (device === 'touch' && innerHeight > innerWidth) hud.say('Turn your phone on its side for a wider view', 5000);
       if (!room) return;
       history.replaceState(null, '', `?room=${room}`);
       hud.say(`Room ${room}: share the code or this page's link`, 7000);
@@ -84,6 +92,12 @@ function start(mode: { online: false } | { online: true; code: string }, c: Titl
     onNotice: (msg) => hud.say(msg),
     onProgress: () => me === session && persist(),
   });
+}
+
+/** A phone's own bars take a third of a small screen. Not every browser allows this, and the game does not need it. */
+function fillScreen(): void {
+  const turn = screen.orientation as ScreenOrientation & { lock?: (to: string) => Promise<void> };
+  void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => turn.lock?.('landscape')).catch(() => {});
 }
 
 function leave(why = ''): void {
@@ -98,8 +112,9 @@ function leave(why = ''): void {
   speech.cut('');
   foley = new Foley();
   renderer.reset();
+  pad.update(null, 0);
   hud.show(false);
-  history.replaceState(null, '', location.pathname);
+  if (!SOLO) history.replaceState(null, '', location.pathname);
   showTitle(why);
 }
 
@@ -227,7 +242,17 @@ addEventListener('keydown', (e) => {
   }
 }, true);
 addEventListener('pagehide', persist);
-addEventListener('pointerdown', startAudio, { once: true });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  persist();
+  // Someone answered their phone.
+  if (session && !session.online) pause();
+});
+let lastPointer = '';
+addEventListener('pointerdown', (e) => {
+  lastPointer = e.pointerType;
+  startAudio();
+}, true);
 addEventListener('keydown', startAudio, { once: true });
 
 // ---- main loop
@@ -257,6 +282,7 @@ function tick(s: Session): void {
   s.step((l) => {
     if (panels.owner === l.pid || (talk && owner === l.device) || (paused && !s.online)) return NEUTRAL;
     const i = read(l.device, l.now ? renderer.toScreen(l.now.x, l.now.y) : { x: 0, y: 0 });
+    if (l.device === 'touch' && l.now && lastView) Object.assign(i, autoAim(l.now, lastView.enemies, i));
     if (!sticky.has(l.device)) return i;
     if (!i.buttons) sticky.delete(l.device);
     return { ...i, buttons: 0 };
@@ -340,8 +366,10 @@ function frame(now: number): void {
   renderer.draw(view, s.locals.map((l) => l.pid), s.online, frozen ? 0 : dt);
   hud.subtitle(talk ? '' : speech.current, !!view.scene);
   hud.update(view, s, anyScreen());
+  const thumb = s.locals.find((l) => l.device === 'touch');
+  pad.update(thumb && !anyScreen() ? view : null, thumb?.pid ?? 0);
   skip.hidden = !view.scene || anyScreen();
-  if (view.scene) skip.textContent = `${s.locals[0]?.device === 'keys' ? 'Space' : 'A'}: skip${view.players.length > 1 ? `  (${view.scene.votes.length}/${view.players.length})` : ''}`;
+  if (view.scene) skip.textContent = `${thumb ? 'Skip' : s.locals[0]?.device === 'keys' ? 'Space: skip' : 'A: skip'}${view.players.length > 1 ? `  (${view.scene.votes.length}/${view.players.length})` : ''}`;
   if ((sinceSave += dt) > 5) {
     sinceSave = 0;
     persist();
@@ -351,6 +379,14 @@ function frame(now: number): void {
 let reel = { id: '', t: -1 };
 const skip = el('div', 'skip');
 document.querySelector('#hud')!.append(skip);
+skip.onclick = () => void (thumbs.tapped |= Btn.Dodge);
+const pad = new TouchPad(document.body, {
+  pause,
+  kit: () => {
+    const l = session?.locals.find((o) => o.device === 'touch');
+    if (l && lastView?.fight !== 'active' && !lastView?.scene) openPanel(l, 'kit');
+  },
+});
 
 showTitle();
 startInput(stage);

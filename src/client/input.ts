@@ -1,7 +1,8 @@
 import { Btn, type PlayerInput } from '../sim/types.ts';
 import { SQUASH, steer } from './iso.ts';
+import { thumbs } from './touch.ts';
 
-export type Device = 'keys' | 'keys2' | `pad${0 | 1 | 2 | 3}`;
+export type Device = 'keys' | 'keys2' | 'touch' | `pad${0 | 1 | 2 | 3}`;
 
 type Raw = Omit<PlayerInput, 'seq'>;
 export const NEUTRAL: Raw = { mx: 0, my: 0, ax: 0, ay: 0, buttons: 0 };
@@ -23,21 +24,21 @@ const PAD: Record<number, number> = {
 
 type Named = 'move' | 'attack' | 'heavy' | 'dodge' | 'parry' | 'heal' | 'item' | 'special' | 'interact' | 'thread' | 'kit' | 'pause';
 /** The one list of controls: the help screen and every prompt read from it. */
-export const CONTROLS: Record<Named, { does: string; keys: string; keys2: string; pad: string }> = {
-  move: { does: 'Move', keys: 'W A S D', keys2: 'Arrows', pad: 'Left stick' },
-  attack: { does: 'Attack', keys: 'Click or J', keys2: 'Num 1', pad: 'X' },
-  heavy: { does: 'Heavy attack (hold to wind it up)', keys: 'Right click or K', keys2: 'Num 2', pad: 'Y' },
-  dodge: { does: 'Roll (keep holding to sprint)', keys: 'Space', keys2: 'Num 0', pad: 'A' },
-  parry: { does: 'Parry anything pink', keys: 'Q', keys2: 'Num 3', pad: 'RB' },
-  heal: { does: 'Drink oil', keys: 'R', keys2: 'Num 4', pad: 'B' },
-  special: { does: 'Special', keys: 'F', keys2: 'Num 6', pad: 'RT' },
-  item: { does: 'Use item', keys: 'G', keys2: 'Num 7', pad: 'D-pad up' },
-  interact: { does: 'Rest, talk, open, help a friend', keys: 'E', keys2: 'Num 5', pad: 'LT' },
-  thread: { does: 'Thread: pull tight with a friend, or throw it with Attack', keys: 'Shift', keys2: 'Num .', pad: 'LB' },
-  kit: { does: 'Kit', keys: 'Tab', keys2: 'Num 9', pad: 'View' },
-  pause: { does: 'Pause and settings', keys: 'Esc', keys2: 'Esc', pad: 'Menu' },
+export const CONTROLS: Record<Named, { does: string; keys: string; keys2: string; pad: string; touch: string }> = {
+  move: { does: 'Move', keys: 'W A S D', keys2: 'Arrows', pad: 'Left stick', touch: 'Left thumb' },
+  attack: { does: 'Attack', keys: 'Click or J', keys2: 'Num 1', pad: 'X', touch: 'Attack' },
+  heavy: { does: 'Heavy attack (hold to wind it up)', keys: 'Right click or K', keys2: 'Num 2', pad: 'Y', touch: 'Heavy' },
+  dodge: { does: 'Roll (keep holding to sprint)', keys: 'Space', keys2: 'Num 0', pad: 'A', touch: 'Roll' },
+  parry: { does: 'Parry anything pink', keys: 'Q', keys2: 'Num 3', pad: 'RB', touch: 'Parry' },
+  heal: { does: 'Drink oil', keys: 'R', keys2: 'Num 4', pad: 'B', touch: 'Oil' },
+  special: { does: 'Special', keys: 'F', keys2: 'Num 6', pad: 'RT', touch: 'Special' },
+  item: { does: 'Use item', keys: 'G', keys2: 'Num 7', pad: 'D-pad up', touch: 'Item' },
+  interact: { does: 'Rest, talk, open, help a friend', keys: 'E', keys2: 'Num 5', pad: 'LT', touch: 'Use' },
+  thread: { does: 'Thread: pull tight with a friend, or throw it with Attack', keys: 'Shift', keys2: 'Num .', pad: 'LB', touch: 'Thread' },
+  kit: { does: 'Kit', keys: 'Tab', keys2: 'Num 9', pad: 'View', touch: 'Kit' },
+  pause: { does: 'Pause and settings', keys: 'Esc', keys2: 'Esc', pad: 'Menu', touch: 'Menu' },
 };
-export const family = (d: Device) => (d === 'keys' || d === 'keys2' ? d : 'pad');
+export const family = (d: Device) => (d === 'keys' || d === 'keys2' || d === 'touch' ? d : 'pad');
 export const keyFor = (d: Device, what: Named) => CONTROLS[what][family(d)];
 
 const down = new Set<string>();
@@ -48,6 +49,7 @@ let menus = false;
 /** While a menu has the keyboard, the game hears nothing. */
 export function setMenus(on: boolean): void {
   if (on !== menus) {
+    thumbs.drop();
     down.clear();
     tapped.clear();
   }
@@ -104,6 +106,7 @@ function readScreen(device: Device, origin: { x: number; y: number }): Raw {
   if (device === 'keys2') {
     return { mx: axis('ArrowLeft', 'ArrowRight'), my: axis('ArrowUp', 'ArrowDown'), ax: 0, ay: 0, buttons: bits(KEYS2) };
   }
+  if (device === 'touch') return { mx: thumbs.x, my: thumbs.y, ax: 0, ay: 0, buttons: thumbs.held | thumbs.tapped };
   const pad = navigator.getGamepads()[Number(device.slice(3))];
   if (!pad) return NEUTRAL;
   const stick = (i: number): [number, number] => {
@@ -119,7 +122,10 @@ function readScreen(device: Device, origin: { x: number; y: number }): Raw {
 }
 
 /** Call once per sim tick, after every device has been read. */
-export const endInputTick = () => tapped.clear();
+export const endInputTick = () => {
+  tapped.clear();
+  thumbs.tapped = 0;
+};
 
 /** Devices nobody is using whose join button is being pressed. */
 export function joiners(used: Device[]): Device[] {

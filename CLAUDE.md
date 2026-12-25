@@ -9,6 +9,7 @@ Co-op action RPG in the browser, seen from a low, turned camera (2.5D). 1930s ru
 - `pnpm shots [group[:ids]] ...`: plays the game in headless Chrome, fails on any page error, writes `shots/*.png`. Groups: menus scenes zones bosses voyages journey moments pads online. Run the ones you touched and look at the pictures. `sh scripts/montage.sh out.png 3 a.png b.png ...` tiles them.
 - `pnpm sheet bosses,poses:jack,ground:attic,cards,moves,...`: contact sheets of the drawings alone.
 - `NODE_OPTIONS= node scripts/probe.ts kettle,jack 12`: which attacks hurt the bots most.
+- `pnpm build:solo`: the game as a folder of plain files (`dist-solo`), with no server behind it and so no online play. This is what is published as the *Silk* artifact for reviewing on a phone.
 - `pnpm start`: production build and server on one port (8787, or `PORT`).
 
 Node runs the TypeScript directly, so imports need `.ts` extensions and syntax must be erasable (no enums, no parameter properties).
@@ -24,6 +25,7 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 | `src/server` | Room registry, WebSockets, static files. |
 | `src/client` | Input, prediction, rendering, HUD, menus, sound. |
 | `src/client/iso.ts` | The camera: how floor x and y land on the page, and back. |
+| `src/client/{touch,aim}.ts` | The stick and buttons on a touch screen, and aiming for thumbs. `body.touch` is on while someone plays that way. |
 | `src/client/light.ts` | Room light: ambient colour, lamps, spots and beams. |
 | `src/client/{audio,score,foley}.ts` | The sound desk; which record suits the moment; and the sounds of what is happening. |
 | `src/client/art` | Everything drawn, as code. |
@@ -36,6 +38,7 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 - Menu choices are an `Act`, checked again in `applyAct`. Never trust the client's idea of what it can afford.
 - Tuning numbers live in `src/sim/data.ts`, `items.ts` and `arts.ts` (finishers, launchers and other moves); boss moves in `enemies/bosses.ts`. Units are ticks and world units.
 - Anything from a socket goes through the cleaners in `src/net/protocol.ts`. Player names reach the DOM through `textContent` only.
+- Save through `store.ts`, never `localStorage`: a hosted page may be refused it. Load files from `import.meta.env.BASE_URL`.
 - Bump `PROTOCOL` when message shapes or sim behaviour change.
 - Loot is never competitive: every player gets the full reward.
 - Any attack that needs two players must have an answer for one.

@@ -29,6 +29,8 @@ pnpm dev:down    # stop it
 | Kit: weapons, charms, items | Tab | Num 9 | View |
 | Pause and settings | Esc | Esc | Menu |
 
+On a phone or tablet, start with a tap and the controls appear: put your left thumb anywhere on the left to walk, and the buttons are on the right. Tap *Thread* to hold it, then tap Attack, Heavy or Special. Blows turn to the nearest enemy. It plays upright, and better on its side.
+
 M mutes. The number pad needs Num Lock on. Menus work with the mouse, arrow keys or a gamepad.
 
 ## Fighting

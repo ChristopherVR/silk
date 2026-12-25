@@ -4,9 +4,10 @@ import { LINES, NAMES } from '../sim/story.ts';
 import type { BossKind, GameEvent, Player } from '../sim/types.ts';
 import { spotNear, zoneOf } from '../sim/world.ts';
 import { SLOT_COLORS } from './art/hero.ts';
-import { CONTROLS, keyFor, type Device } from './input.ts';
+import { keyFor, type Device } from './input.ts';
 import type { Local, Session, View } from './session.ts';
 import { settings } from './settings.ts';
+import { recall, remember } from './store.ts';
 import { el } from './ui.ts';
 
 function bar(color: string, cls = ''): { root: HTMLElement; set: (k: number) => void } {
@@ -64,10 +65,10 @@ function plate(p: Player, mine: boolean): Plate {
 /** Shown once each, when they first matter. */
 const TIPS: { id: string; when: (v: View, p: Player) => boolean; says: (d: Device) => string }[] = [
   { id: 'move', when: (v) => v.zone === 'box', says: (d) => `${keyFor(d, 'move')}: move.   ${keyFor(d, 'interact')}: talk, rest, open doors.` },
-  { id: 'hit', when: (v, p) => v.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 420), says: (d) => `${keyFor(d, 'attack')}: attack.   ${keyFor(d, 'heavy')}: heavy.   ${keyFor(d, 'dodge')}: roll through anything.` },
+  { id: 'hit', when: (v, p) => v.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 420), says: (d) => d === 'touch' ? 'Your blows turn to the nearest enemy. Roll goes through anything.' : `${keyFor(d, 'attack')}: attack.   ${keyFor(d, 'heavy')}: heavy.   ${keyFor(d, 'dodge')}: roll through anything.` },
   { id: 'parry', when: (v) => v.projectiles.some((b) => b.pink) || v.enemies.some((e) => e.state === 'windup' && BOSSES[e.kind as BossKind]?.moves[e.move]?.tell?.pink), says: (d) => `Pink can be parried with ${keyFor(d, 'parry')}. It fills your special.` },
   { id: 'heal', when: (_v, p) => p.hp > 0 && p.hp < p.mods.hp * 0.55 && p.flasks > 0, says: (d) => `${keyFor(d, 'heal')}: drink oil to mend. Find a quiet moment first.` },
-  { id: 'special', when: (_v, p) => p.meter >= p.mods.specialCost, says: (d) => `Special ready. ${keyFor(d, 'special')} lets it go.` },
+  { id: 'special', when: (_v, p) => p.meter >= p.mods.specialCost, says: (d) => d === 'touch' ? 'Your Special is ready.' : `Special ready. ${keyFor(d, 'special')} lets it go.` },
   { id: 'arts', when: (_v, p) => p.recent.length >= 4 && p.recent.every((m) => m === 'light'), says: (d) => `Finish a string with ${keyFor(d, 'heavy')}. How many attacks came first decides the finisher.` },
   { id: 'rush', when: (_v, p) => p.state === 'dodge' && p.recent.length > 2, says: (d) => `Out of a roll, ${keyFor(d, 'attack')} lunges and ${keyFor(d, 'heavy')} launches. Hold ${keyFor(d, 'dodge')} to sprint.` },
   { id: 'counter', when: (_v, p) => p.counter > 0, says: (d) => `Perfect timing! ${keyFor(d, 'attack')} now for a reply that hits like a train.` },
@@ -102,7 +103,7 @@ export class Hud {
   private noticeUntil = 0;
   private zone = '';
   private line = '';
-  private readonly known = new Set((localStorage.getItem(TIPS_KEY) ?? '').split(','));
+  private readonly known = new Set((recall(TIPS_KEY) ?? '').split(','));
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -233,13 +234,14 @@ export class Hud {
     }
 
     const lines = session.online ? [`Room ${session.room}`, `${Math.round(session.rtt)} ms`] : [];
-    if (view.players.length < 4 && view.fight !== 'active') lines.push('Join in: gamepad A or numpad Enter');
+    if (view.players.length < 4 && view.fight !== 'active' && !session.usedDevices.includes('touch')) lines.push('Join in: gamepad A or numpad Enter');
     put(this.corner, lines.join('\n'));
 
     const call = this.callout(view);
     this.call.hidden = !call;
     put(this.call, call);
-    if (performance.now() > this.noticeUntil) this.teach(view, session);
+    // A phone has no room for a tip under a speech; it can wait.
+    if (performance.now() > this.noticeUntil && !(this.line && session.usedDevices.includes('touch'))) this.teach(view, session);
     const tip = busy ? '' : performance.now() < this.noticeUntil ? this.notice : this.hint(view, session);
     this.prompt.hidden = !tip;
     put(this.prompt, tip);
@@ -252,7 +254,7 @@ export class Hud {
       const tip = p && TIPS.find((t) => !this.known.has(t.id) && t.when(view, p));
       if (!tip) continue;
       this.known.add(tip.id);
-      localStorage.setItem(TIPS_KEY, [...this.known].join(','));
+      remember(TIPS_KEY, [...this.known].join(','));
       return this.say(tip.says(l.device), 6000);
     }
   }
@@ -279,7 +281,7 @@ export class Hud {
   }
 
   private hintFor(p: Player, l: Local, view: View): string {
-    const key = CONTROLS.interact[l.device === 'keys' || l.device === 'keys2' ? l.device : 'pad'];
+    const key = keyFor(l.device, 'interact');
     if (p.state === 'dead') return '';
     if (p.state === 'down') return view.players.length > 1 ? 'Hang on, a friend can stitch you up' : '';
     if (p.state === 'pinned') return 'Pinned! Mash any button';

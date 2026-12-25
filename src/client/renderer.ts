@@ -1,3 +1,5 @@
+// Lets the drawing library work on pages that forbid code made from text, as hosted pages often do.
+import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { EnemyView } from '../net/protocol.ts';
 import { PLAYER, WEAPONS, rankOf, specialTicks, swingOf } from '../sim/data.ts';
@@ -220,7 +222,7 @@ export class Renderer {
   async init(host: HTMLElement): Promise<void> {
     await this.app.init({
       resizeTo: window, background: '#17101a', preference: 'webgl', antialias: true,
-      autoDensity: true, resolution: Math.min(2, window.devicePixelRatio || 1), autoStart: false,
+      autoDensity: true, resolution: Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 2, window.devicePixelRatio || 1), autoStart: false,
     });
     host.append(this.app.canvas);
     await Promise.all([document.fonts.load('44px Ranchers'), document.fonts.load('44px Limelight')]);
@@ -407,7 +409,8 @@ export class Renderer {
       // Bosses and phases get their close-up; the bars come in with it.
       const enter = boss && !settings.calm && (boss.state === 'wake' || boss.state === 'roar') ? 1 : 0;
       this.drama = lerp(this.drama, enter, 1 - Math.exp(-dt * (enter ? 5 : 2.6)));
-      const near = Math.max(height / 830, width / 1900);
+      // A phone on its side comes a little closer; one held upright steps back so there is room to see.
+      const near = Math.max(Math.min(height / 830, width / 760), width / 1900) * (height < 520 ? 1.2 : 1);
       const fit = Math.min(width / (x1 - x0 + 520), (height * (1 - this.drama * 0.17)) / (y1 - y0 + (boss ? 100 : 340)));
       const zoom = clamp(fit, near * 0.55, near * (1 + this.drama * 0.16));
       const mean = (of: (p: { x: number; y: number }) => number) => at.reduce((s, p) => s + of(p), 0) / at.length;

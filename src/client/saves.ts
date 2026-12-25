@@ -2,6 +2,7 @@ import { cleanCampaign, cleanProfile } from '../net/protocol.ts';
 import type { Bag } from '../sim/data.ts';
 import type { Campaign, HeroId, Player, Profile } from '../sim/types.ts';
 import { newCampaign } from '../sim/world.ts';
+import { recall, remember } from './store.ts';
 
 /** One character per hero and couch seat, plus one story, kept in this browser. */
 const heroKey = (seat: number, hero: HeroId) => `silk:${seat}:${hero}`;
@@ -9,7 +10,7 @@ const STORY = 'silk:story';
 
 function read(key: string): unknown {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? '{}');
+    return JSON.parse(recall(key) ?? '{}');
   } catch {
     return {};
   }
@@ -17,10 +18,10 @@ function read(key: string): unknown {
 export const loadHero = (seat: number, hero: HeroId, name: string): Profile =>
   cleanProfile({ ...(read(heroKey(seat, hero)) as object), hero, name });
 export const saveHero = (seat: number, p: Player, bag: Bag | null) =>
-  localStorage.setItem(heroKey(seat, p.hero), JSON.stringify({ hero: p.hero, stats: p.stats, buttons: p.buttons, ...(bag ? { bag } : {}) }));
+  remember(heroKey(seat, p.hero), JSON.stringify({ hero: p.hero, stats: p.stats, buttons: p.buttons, ...(bag ? { bag } : {}) }));
 
 export const loadStory = (): Campaign => cleanCampaign(read(STORY));
-export const saveStory = (c: Campaign) => localStorage.setItem(STORY, JSON.stringify(c));
+export const saveStory = (c: Campaign) => remember(STORY, JSON.stringify(c));
 export const resetStory = (difficulty: Campaign['difficulty']) => saveStory({ ...newCampaign(), difficulty });
 
 /**

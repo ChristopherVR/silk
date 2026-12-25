@@ -140,3 +140,82 @@ kbd { font: inherit; font-size: 15px; padding: 3px 8px; color: #fffaf0; backgrou
 .calm .banner.on, .calm .toast { animation-name: place; }
 @media (max-height: 860px) { .title .hero canvas { width: 88px; height: 88px; } .card { padding-block: 16px 18px; } .title .hero small { font-size: 12.5px; } h1 { font-size: 70px; } }
 @media (max-width: 760px) { .heroes { grid-template-columns: 1fr 1fr; } .card { padding-inline: 20px; } }
+
+/* ---- thumbs ---- */
+.touch, .touch #stage, .thumbs { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body { overscroll-behavior: none; }
+.touch #stage, .thumbs * { touch-action: none; }
+.thumbs { --r: env(safe-area-inset-right, 0px); --b: env(safe-area-inset-bottom, 0px); position: fixed; inset: 0; z-index: 1; pointer-events: none; color: var(--cream); }
+.thumbs .field { position: absolute; left: 0; bottom: 0; width: 46%; height: 78%; pointer-events: auto; }
+.thumbs .ring { position: fixed; left: -56px; top: -56px; width: 112px; height: 112px; border: 4px solid rgb(244 231 197 / .55); border-radius: 50%; background: rgb(29 20 16 / .28); transform: translate(calc(96px + env(safe-area-inset-left, 0px)), calc(100vh - 92px)); transform: translate(calc(96px + env(safe-area-inset-left, 0px)), calc(100dvh - 92px)); opacity: .6; }
+.thumbs .ring.on { opacity: 1; }
+.thumbs .ring i { position: absolute; inset: 27px; border-radius: 50%; background: var(--cream); border: 4px solid var(--ink); }
+.key { --s: 58px; position: absolute; right: calc(var(--x) + var(--r)); bottom: calc(var(--y) + var(--b)); width: var(--s); height: var(--s); display: grid; place-items: center; border-radius: 50%; border: 4px solid var(--ink); background: rgb(47 127 122 / .82); font-size: 15px; pointer-events: auto; box-shadow: 0 3px 0 rgb(29 20 16 / .6); }
+.key:active { translate: 0 3px; filter: brightness(1.25); }
+.key.attack { --s: 86px; --x: 18px; --y: 18px; background: rgb(200 65 47 / .88); font-size: 21px; }
+.key.roll { --s: 68px; --x: 114px; --y: 12px; font-size: 18px; }
+.key.heavy { --s: 66px; --x: 96px; --y: 88px; background: rgb(164 52 38 / .85); font-size: 17px; }
+.key.parry { --s: 66px; --x: 20px; --y: 114px; background: rgb(214 88 140 / .88); font-size: 17px; }
+.key.special { --x: 172px; --y: 76px; background: rgb(180 122 20 / .88); }
+.key.oil { --x: 192px; --y: 10px; background: rgb(70 116 66 / .88); }
+.key.thread { --x: 92px; --y: 162px; }
+.key.item { --x: 26px; --y: 188px; }
+.key.use { --s: 74px; --x: 168px; --y: 144px; background: var(--mustard); color: var(--ink); font-size: 22px; }
+.key.dim { opacity: .45; }
+.key.lit { box-shadow: 0 0 0 4px var(--mustard), 0 0 18px 4px var(--mustard); }
+.key.small { --s: 46px; bottom: auto; top: calc(10px + env(safe-area-inset-top, 0px)); width: 58px; border-radius: 10px; --x: 14px; background: rgb(29 20 16 / .75); font-size: 16px; }
+.key.small.bag { --x: 80px; }
+/* The corners belong to the thumbs, so everything to read goes along the top. */
+.touch .corner { right: calc(150px + env(safe-area-inset-right, 0px)); font-size: 14px; }
+.touch .toasts { bottom: auto; top: 66px; right: calc(14px + env(safe-area-inset-right, 0px)); }
+.touch .toast { font-size: 16px; padding: 5px 12px; }
+.touch .party { left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(10px + env(safe-area-inset-top, 0px)); }
+.touch .boss { bottom: auto; top: 6px; width: min(420px, 38vw); }
+.touch .boss span { font-size: 20px; -webkit-text-stroke-width: 5px; }
+.touch .boss small { display: none; }
+.touch .boss .bar { height: 13px; margin-top: 3px; } .touch .boss .bar.thin { height: 8px; }
+.touch .call { top: 62px; font-size: 21px; }
+.touch .prompt { bottom: 12px; font-size: 16px; padding: 6px 12px; width: max-content; max-width: 38vw; }
+.touch .words:not(.scene) { bottom: 58px; font-size: 16px; padding: 5px 12px; max-width: 40vw; }
+.touch .skip { pointer-events: auto; right: calc(16px + env(safe-area-inset-right, 0px)); top: 14px; padding: 9px 18px; font-size: 19px; background: rgb(29 20 16 / .8); border: 3px solid var(--cream); border-radius: 8px; }
+
+.touch .play:has(~ .words:not([hidden])) .prompt { display: none; }
+/* Its button says when it is ready. */
+.touch .kit .special { display: none; }
+
+/* ---- small screens ---- */
+@media (max-height: 520px) {
+  #menu, .veil { padding: 8px; }
+  .card { width: min(720px, 100%); padding: 14px 24px; border-width: 4px; }
+  .card.title, .card:has(> .heroes) { width: min(780px, 100%); }
+  h1 { font-size: 40px; } h2 { font-size: 27px; margin-bottom: 4px; }
+  .title .tag { margin: 2px 0 8px; font-size: 16px; }
+  .title .hero canvas { width: 62px; height: 62px; } .title .hero small { display: none; } .hero b { font-size: 18px; }
+  .btn.hero { padding: 2px 4px 5px; } .heroes { gap: 8px; margin-bottom: 8px; }
+  .title .hint { margin: 5px 0; font-size: 13px; } .row { margin-top: 7px; } .row.small, .note { margin-top: 2px; } .note:empty { display: none; }
+  input, .btn { font-size: 18px; padding: 7px 12px; } .btn.main { font-size: 20px; }
+  .panel { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+  .purse { margin-bottom: 5px; font-size: 16px; } .list { margin-top: 6px; }
+  .talk p { font-size: 19px; }
+  .plate { width: 210px; padding: 4px 9px 6px; } .plate.far { width: 150px; } .plate header { font-size: 15px; }
+  .bar { height: 10px; margin-top: 3px; } .bar.thin { height: 6px; } .kit { font-size: 13px; margin-top: 4px; gap: 8px; } .verve { font-size: 16px; }
+  .shout { font-size: 22px; }
+}
+@media (max-width: 520px) {
+  .card { padding: 18px 18px; } h1 { font-size: 60px; } h2 { font-size: 30px; }
+  .title .hero canvas { width: 76px; height: 76px; }
+  .title .row:not(.small) { flex-wrap: wrap; } .title .row > input { flex: 1 0 100%; }
+  .tabs { flex-wrap: wrap; } .tabs .tab { flex: 1 0 auto; }
+  .panel { max-height: calc(100dvh - 24px); }
+  .btn.item { gap: 9px; } .item .side { min-width: 44px; } .keys { font-size: 14px; }
+  .plate { width: 190px; padding: 4px 9px 6px; } .plate.far { width: 140px; } .plate header { font-size: 15px; } .kit { font-size: 12px; gap: 7px; }
+  .shout { left: 4px; top: calc(100% + 6px); font-size: 22px; }
+  .touch .boss { top: 116px; width: 88vw; }
+  .touch .call { top: 172px; width: max-content; max-width: 90vw; }
+  .touch .toasts { top: 176px; }
+  .touch .corner { right: 14px; top: 64px; }
+  .touch .prompt { bottom: 258px; max-width: 88vw; }
+  .touch .words:not(.scene) { bottom: 306px; max-width: 90vw; }
+  .words.scene { bottom: 16%; font-size: 19px; }
+  .thumbs .field { height: 62%; }
+}
