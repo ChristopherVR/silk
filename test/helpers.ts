@@ -31,11 +31,17 @@ export function run(w: World, ticks: number, brain: (p: Player, t: number) => Pa
 export const bossOf = (w: World, kind?: BossKind) => w.enemies.find((e) => (kind ? e.kind === kind : e.kind in BOSSES))!;
 export const zoneWith = (kind: BossKind) => Object.values(ZONES).find((z) => z.arenas.some((a) => a.id === kind))!;
 
+/** Level and sharpening a party has roughly reached by the time it meets each boss. */
+export const MET_AT: Record<string, [level: number, sharp: number]> = {
+  biglint: [1, 0], baron: [3, 0], measure: [3, 0], snapper: [6, 1], marshal: [6, 1], oddsock: [7, 1], crust: [7, 1], mangle: [8, 1], kettle: [8, 1],
+  vane: [10, 2], cactus: [10, 1], prima: [17, 2], metronome: [17, 2], crackjaw: [12, 2], roly: [13, 2], jack: [15, 2], stitcher: [22, 3], unpicker: [22, 3], mothking: [22, 3],
+};
+
 /** Drop the party into a boss's arena and start the fight. */
 export function duel(kind: BossKind, heroes: HeroId[], o: Parameters<typeof party>[2] = {}): { w: World; ps: Player[]; e: Enemy } {
   const z = zoneWith(kind);
-  const { w, ps } = party(heroes, z.lamps[0]!.id, o);
   const a = z.arenas.find((q) => q.id === kind)!;
+  const { w, ps } = party(heroes, z.lamps[0]!.id, { ...o, flags: [...(o.flags ?? []), ...(a.needs ? [a.needs] : [])] });
   w.enemies = w.enemies.filter((e) => e.kind === kind);
   ps.forEach((p, i) => Object.assign(p, { x: a.x + (i - 0.5) * 90, y: a.y + a.r * 0.6 }));
   run(w, 2);

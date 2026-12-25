@@ -1,6 +1,7 @@
 import type { PoseId } from '../../sim/enemies/boss.ts';
+import { BOSSES } from '../../sim/enemies/bosses.ts';
 import type { BossKind } from '../../sim/types.ts';
-import { RIGS } from './bodies.ts';
+import { rigOf } from './bodies.ts';
 import { INK, PINK, blob, glove, hose, line, pen, round, shoe, star, type Ctx, type EyeMood, type Pt } from './ink.ts';
 
 export type BossAnim = `${PoseId}_${'w' | 'a'}` | 'sleep' | 'wake' | 'stalk' | 'recover' | 'stagger' | 'roar' | 'dead';
@@ -143,9 +144,21 @@ function poseFor(anim: BossAnim, i: number): Pose {
   return { ...REST, ...p };
 }
 
+/** A pack's boss wears a borrowed body in other colours. Turns the whole finished drawing at once. */
+export function turnHue(c: Ctx, kind: BossKind): void {
+  const { hue } = BOSSES[kind];
+  if (!hue) return;
+  c.save();
+  c.resetTransform();
+  c.globalCompositeOperation = 'copy';
+  c.filter = `hue-rotate(${hue}deg)`;
+  c.drawImage(c.canvas, 0, 0);
+  c.restore();
+}
+
 /** Origin is the ground under the boss; faces right. About 300 units tall for the full-size ones. */
 export function drawBoss(c: Ctx, kind: BossKind, anim: BossAnim, i: number, phase: number, pink: boolean): void {
-  const rig = RIGS[kind];
+  const rig = rigOf(kind);
   const p = poseFor(anim, i);
   const r = pen(i * 17 + anim.length * 5 + 11);
   const look: Look = { eye: p.eye, look: p.look, mouth: p.mouth, phase, t: i / BOSS_FRAMES[anim], busy: /_[wa]$/.test(anim) || anim === 'roar' };

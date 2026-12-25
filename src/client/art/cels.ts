@@ -9,6 +9,9 @@ export interface Cel {
 }
 
 const cache = new Map<string, Cel>();
+/** Phones have small screens and not much room for paint, so they get smaller drawings. */
+const SMALL = matchMedia('(pointer: coarse)').matches;
+const detail = (w: number, h: number, res: number) => (SMALL ? Math.min(res * 0.7, 4096 / w, 4096 / h, Math.sqrt(9e6 / (w * h))) : res);
 
 /**
  * Paint a drawing once and reuse it. This is the seam for real art: to ship hand-drawn frames,
@@ -19,6 +22,7 @@ export function cel(key: string, box: { l: number; t: number; r: number; b: numb
   if (hit) return hit;
   const w = box.r - box.l;
   const h = box.b - box.t;
+  res = detail(w, h, res);
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(w * res);
   canvas.height = Math.ceil(h * res);

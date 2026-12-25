@@ -23,7 +23,10 @@ export class Speech {
   private start(id: string): void {
     this.current = id;
     this.left = lineTicks(id) * DT + 0.25;
-    voice(id);
+    // Recordings from packs are not in the ledger, so go by the recording itself.
+    voice(id, (s) => {
+      if (this.current === id) this.left = Math.max(this.left, s + 0.25);
+    });
   }
   private stop(): void {
     this.current = '';

@@ -155,6 +155,10 @@
   "stamp": "e64dcbe196aec308",
   "ticks": 285
  },
+ "penny4": {
+  "stamp": "587e41123f09f14e",
+  "ticks": 400
+ },
  "baron_intro": {
   "stamp": "5b55b52cd9002696",
   "ticks": 267
@@ -274,6 +278,74 @@
  "crackjaw_intro": {
   "stamp": "f111c210bd884d22",
   "ticks": 161
+ },
+ "measure_intro": {
+  "stamp": "1565874a2351bdc9",
+  "ticks": 273
+ },
+ "oddsock_intro": {
+  "stamp": "581976c068b853d3",
+  "ticks": 208
+ },
+ "crust_intro": {
+  "stamp": "fccd4c788d88c261",
+  "ticks": 290
+ },
+ "roly_intro": {
+  "stamp": "4a02a098f1784981",
+  "ticks": 221
+ },
+ "unpicker_intro": {
+  "stamp": "0747d5d957ba9d23",
+  "ticks": 347
+ },
+ "prima_intro": {
+  "stamp": "4fb0e925517ffb0f",
+  "ticks": 314
+ },
+ "prima_phase2": {
+  "stamp": "3c63dc0ec5364bd7",
+  "ticks": 136
+ },
+ "prima_win": {
+  "stamp": "11b456a27fc20e10",
+  "ticks": 96
+ },
+ "prima_end": {
+  "stamp": "2b4879c0364fe227",
+  "ticks": 192
+ },
+ "vane_intro": {
+  "stamp": "107c81a01bfe416a",
+  "ticks": 311
+ },
+ "vane_phase2": {
+  "stamp": "89c815a23397c3dd",
+  "ticks": 175
+ },
+ "vane_win": {
+  "stamp": "e5e52437c346bb6e",
+  "ticks": 150
+ },
+ "vane_end": {
+  "stamp": "98de7c48fda66ce7",
+  "ticks": 156
+ },
+ "metronome_intro": {
+  "stamp": "499d86bb1ed2c67f",
+  "ticks": 251
+ },
+ "cactus_intro": {
+  "stamp": "ca523965fd87f18f",
+  "ticks": 240
+ },
+ "specs10": {
+  "stamp": "b7114aa1dd6e862d",
+  "ticks": 367
+ },
+ "penny5": {
+  "stamp": "1cf5c4e696a40bb7",
+  "ticks": 277
  },
  "go1": {
   "stamp": "c1d681fd3aedcf14",

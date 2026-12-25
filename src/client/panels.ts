@@ -4,7 +4,7 @@ import {
 } from '../sim/data.ts';
 import type { Act, Player } from '../sim/types.ts';
 import { bossesBeaten } from '../sim/world.ts';
-import { LAMPS, ZONES } from '../sim/zone.ts';
+import { LAMPS, ZONES, stands } from '../sim/zone.ts';
 import { drawIcon } from './art/icons.ts';
 import { drawProp, drawShot } from './art/props.ts';
 import { SLOT_COLORS } from './art/hero.ts';
@@ -137,10 +137,10 @@ export class Panels {
         }
         break;
       case 'Travel': {
-        const lit = LAMPS.filter((o) => view.flags.includes(`lamp:${o.id}`));
+        const lit = LAMPS.filter((o) => view.flags.includes(`lamp:${o.id}`) && stands(ZONES[o.zone], view.flags));
         for (const o of lit) {
           const here = o.zone === view.zone && Math.hypot(o.x - p.x, o.y - p.y) < 220;
-          const name = o.id === 'needleplate' ? 'The Needle Plate' : ZONES[o.zone]!.name;
+          const name = o.name ?? ZONES[o.zone]!.name;
           list.append(this.row(picture((c) => drawProp(c, 'lamp', 0), 40, 88, 0.5), name, here ? 'You are here.' : 'Everyone goes together.', here ? '' : 'Go', here ? null : () => {
             this.act({ a: 'travel', id: o.id });
             this.close();
@@ -161,7 +161,7 @@ export class Panels {
       case 'shop': {
         const beaten = bossesBeaten(view.flags);
         for (const s of SHOP) {
-          if (s.after > beaten) continue;
+          if (s.after > beaten || !stands(s, view.flags)) continue;
           const [pic, name, says] = s.kind === 'weapon' ? [weaponPic(s.id as WeaponId, color), WEAPONS[s.id as WeaponId].name, MOVESETS[WEAPONS[s.id as WeaponId].type].says]
             : s.kind === 'charm' ? [charmPic(s.id as CharmId), CHARMS[s.id as CharmId].name, CHARMS[s.id as CharmId].says]
               : s.kind === 'item' ? [itemPic(s.id as ItemId), ITEMS[s.id as ItemId].name, ITEMS[s.id as ItemId].says]

@@ -5,7 +5,7 @@ import { DIFFICULTY, HERO_IDS, PLAYER, WEAPON_IDS, WEAPONS, derive, levelCost, n
 import { BOSSES } from '../src/sim/enemies/bosses.ts';
 import { SCENES, sceneAt, sceneTicks, talkFor, LINES } from '../src/sim/story.ts';
 import { Btn, type BossKind, type Player, type World } from '../src/sim/types.ts';
-import { addPlayer, applyAct, campaignOf, createWorld, give, spotNear, stepWorld } from '../src/sim/world.ts';
+import { addPlayer, arenaOf, applyAct, campaignOf, createWorld, give, spotNear, stepWorld } from '../src/sim/world.ts';
 import { ZONES } from '../src/sim/zone.ts';
 import { bossOf, bot, duel, input, party, run, startMove } from './helpers.ts';
 
@@ -95,10 +95,11 @@ describe('fighting', () => {
 describe('cooperation', () => {
   test('a taut thread trips a charge', () => {
     const { w, ps: [a, b], e } = duel('baron', ['bobbin', 'thimble']);
-    Object.assign(a!, { x: -150, y: -500 });
-    Object.assign(b!, { x: 150, y: -500 });
+    const { x, y } = arenaOf(w)!;
+    Object.assign(a!, { x: x - 150, y: y + 380 });
+    Object.assign(b!, { x: x + 150, y: y + 380 });
     run(w, 5, () => ({ buttons: Btn.Thread }));
-    Object.assign(e, { x: 0, y: -900, dx: 0, dy: 1, phase: 1 });
+    Object.assign(e, { x, y: y - 20, dx: 0, dy: 1, phase: 1 });
     setEnemy(e, 'active', 'roll');
     for (let t = 0; t < 60 && e.state !== 'stagger'; t++) run(w, 1, () => ({ buttons: Btn.Thread }));
     expect(e.state).toBe('stagger');
@@ -198,13 +199,14 @@ describe('the house', () => {
   test('a wipe drops your buttons where you fell, once', () => {
     const { w, ps: [p] } = party(['bobbin']);
     p!.buttons = 500;
-    Object.assign(p!, { x: -400, y: 1000, state: 'dead', hp: 0 });
+    const at = { x: ZONES.drawer!.lamps[1]!.x + 200, y: ZONES.drawer!.lamps[1]!.y };
+    Object.assign(p!, { ...at, state: 'dead', hp: 0 });
     run(w, 300);
     expect(p!.buttons).toBe(0);
     expect(w.graves).toHaveLength(1);
     expect(p!.state).toBe('free');
     w.enemies = [];
-    Object.assign(p!, { x: -400, y: 1000 });
+    Object.assign(p!, at);
     run(w, 2);
     expect(p!.buttons).toBe(500);
   });
@@ -242,7 +244,8 @@ describe('the house', () => {
     expect(w.flags).toContain(`boss:${kind}`);
     expect(w.fight).toBe('none');
     for (const p of ps) expect(p.buttons).toBeGreaterThan(50);
-    if (!BOSSES[kind].mini) {
+    // The two who only live here have no thread, and so no scene.
+    if (!BOSSES[kind].mini && !['prima', 'vane'].includes(kind)) {
       run(w, 340);
       expect(w.scene).not.toBeNull();
     }
@@ -379,4 +382,50 @@ test('stepping a scene never moves anyone', () => {
   const at = [p.x, p.y];
   stepWorld(w, new Map([[p.id, [input({ seq: 1, mx: 1 })]]]));
   expect([p.x, p.y]).toEqual(at);
+});
+
+describe('the open road', () => {
+  const far = (buttons: number) => {
+    const { w, ps: [p] } = party(['bobbin']);
+    w.enemies = [];
+    const [y, full] = [p!.y, p!.stamina];
+    run(w, 240, () => ({ my: -1, buttons }));
+    return { went: y - p!.y, tired: full - p!.stamina };
+  };
+  test('holding roll runs, and costs nothing with nobody after you', () => {
+    const [walk, sprint] = [far(0), far(Btn.Dodge)];
+    expect(sprint.went).toBeGreaterThan(walk.went * 1.35);
+    expect(sprint.tired).toBeLessThan(5);
+  });
+  test('in a fight it takes your breath', () => {
+    const { w, ps: [p], e } = duel('baron', ['bobbin']);
+    setEnemy(e, 'stalk', '');
+    e.pause = 9999;
+    run(w, 40, () => ({ mx: 1, buttons: Btn.Dodge }));
+    const after = p!.stamina;
+    run(w, 60, (_p, t) => ({ mx: t % 40 < 20 ? 1 : -1, buttons: Btn.Dodge }));
+    expect(p!.stamina).toBeLessThan(after - 8);
+  });
+  test('a regular on its rounds goes there and back, until it sees you', () => {
+    const { w, ps: [p] } = party(['bobbin']);
+    // One with nothing in the way, so that there is only the walking to look at.
+    const e = w.enemies.filter((o) => o.mem.walk).sort((a, b) => Math.hypot(a.homeX - a.mem.walk!.x, a.homeY - a.mem.walk!.y) - Math.hypot(b.homeX - b.mem.walk!.x, b.homeY - b.mem.walk!.y))[0]!;
+    w.enemies = [e];
+    const to = { ...e.mem.walk! };
+    // Close enough to matter, too far to be seen.
+    const beside = () => Object.assign(p!, { x: e.homeX, y: e.homeY + 1300, iframes: 99 });
+    let nearest = Infinity;
+    let home = Infinity;
+    for (let t = 0; t < 60 * 70; t++) {
+      beside();
+      run(w, 1);
+      nearest = Math.min(nearest, Math.hypot(e.x - to.x, e.y - to.y));
+      if (nearest < 40) home = Math.min(home, Math.hypot(e.x - e.homeX, e.y - e.homeY));
+    }
+    expect(nearest).toBeLessThan(40);
+    expect(home).toBeLessThan(40);
+    Object.assign(p!, { x: e.x + 80, y: e.y });
+    run(w, 3);
+    expect(e.state).not.toBe('roam');
+  });
 });

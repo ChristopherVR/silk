@@ -1,9 +1,12 @@
 import { PLAYER, WEAPONS, derive, movesetOf, swingOf } from './data.ts';
 import { normalize } from './math.ts';
 import { Btn, DT, type Player, type PlayerInput, type PlayerState, type Profile } from './types.ts';
-import { confine, type Arena, type Zone } from './zone.ts';
+import { carriedAt, spillAt, zipAt } from './terrain.ts';
+import { confine, driftAt, springAt, type Arena, type Zone } from './zone.ts';
 
 export interface PlayerEnv {
+  /** The tick this step belongs to. Boats and the like go by it. */
+  tick: number;
   zone: Zone;
   /** Which conditional floors exist. */
   open: number;
@@ -24,7 +27,7 @@ export function createPlayer(id: number, slot: number, profile: Profile, x: numb
     id, slot, name: profile.name, hero: profile.hero, stats: { ...profile.stats }, buttons: profile.buttons,
     weapon: profile.bag.weapon, item: profile.bag.item, itemCount: profile.bag.item ? (profile.bag.items[profile.bag.item] ?? 0) : 0,
     mods, charms: [...profile.bag.worn],
-    x, y, dx: 0, dy: 1, kx: 0, ky: 0,
+    x, y, dx: 0, dy: 1, kx: 0, ky: 0, tx: x, ty: y, sx: 0, sy: 0, safeX: x, safeY: y,
     state: 'free', t: 0, combo: 0, swing: 0,
     hp: mods.hp, stamina: mods.stamina, staminaDelay: 0,
     flasks: mods.flasks, meter: 0, iframes: 0, starch: 0, sugar: 0, struggle: 0, moving: false,
@@ -39,12 +42,15 @@ export function setState(p: Player, state: PlayerState): void {
 }
 
 export const isInvulnerable = (p: Player) =>
-  p.iframes > 0 || (p.state === 'dodge' && p.t <= p.mods.iframes) || p.state === 'down' || p.state === 'dead';
+  p.iframes > 0 || p.state === 'fly' || p.state === 'zip' || p.state === 'fall' || (p.state === 'dodge' && p.t <= p.mods.iframes) || p.state === 'down' || p.state === 'dead';
 
 export const isParrying = (p: Player) =>
   p.state === 'parry' && p.t >= PLAYER.parry.from && p.t <= p.mods.parryTo;
 
 export const isStanding = (p: Player) => p.state !== 'down' && p.state !== 'dead';
+
+/** Keep hold of roll and you come up running. */
+export const isRunning = (p: Pick<Player, 'state' | 'prevButtons' | 'stamina'>) => p.state === 'free' && !!(p.prevButtons & Btn.Dodge) && p.stamina > 0;
 
 function spend(p: Player, amount: number): void {
   p.stamina -= amount;
@@ -139,6 +145,17 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
   let vy = 0;
   let walk = 0;
 
+  const at = (r = PLAYER.radius, tick?: number) => {
+    const q = confine(env.zone, p.x, p.y, r, env.open, null, tick);
+    return Math.hypot(q[0] - p.x, q[1] - p.y);
+  };
+  // Floor that has stopped being there takes whoever was on it along.
+  if (env.zone.blinks && !p.inArena && p.state !== 'fly' && p.state !== 'zip' && p.state !== 'fall' && isStanding(p) && at(PLAYER.radius, env.tick) > 10) {
+    setState(p, 'fall');
+    p.queued = 0;
+    p.sx = p.sy = p.kx = p.ky = 0;
+  }
+
   switch (p.state) {
     case 'free':
       if (startQueued(p, input, ANY)) break;
@@ -146,7 +163,12 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
         setState(p, 'thread');
         break;
       }
-      walk = input.buttons & Btn.Interact ? 0.25 : 1;
+      walk = input.buttons & Btn.Interact ? 0.25 : isRunning(p) ? PLAYER.run.speed : 1;
+      // Running is free on the road and costs breath in a fight.
+      if (walk > 1 && p.inArena) {
+        p.stamina = Math.max(0, p.stamina - PLAYER.run.drain * DT);
+        p.staminaDelay = PLAYER.staminaDelay;
+      }
       if (ax || ay) {
         p.dx = ax;
         p.dy = ay;
@@ -220,6 +242,44 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
         p.iframes = 40;
       }
       break;
+    case 'fly': {
+      // A spring has them: nothing to do but land, and nothing in the air to bump into.
+      p.queued = 0;
+      const left = PLAYER.fly - p.t + 1;
+      p.x += (p.tx - p.x) / left;
+      p.y += (p.ty - p.y) / left;
+      p.moving = false;
+      if (p.t >= PLAYER.fly) {
+        setState(p, 'free');
+        p.iframes = 12;
+      }
+      return;
+    }
+    case 'zip': {
+      p.queued = 0;
+      p.moving = false;
+      const d = Math.hypot(p.tx - p.x, p.ty - p.y);
+      const step = PLAYER.zip * DT;
+      if (d > step) {
+        p.x += ((p.tx - p.x) / d) * step;
+        p.y += ((p.ty - p.y) / d) * step;
+        return;
+      }
+      [p.x, p.y] = [p.tx, p.ty];
+      setState(p, 'free');
+      p.iframes = 12;
+      return;
+    }
+    case 'fall':
+      // Never the end of anybody, only a long way down and an embarrassing climb.
+      p.queued = 0;
+      p.moving = false;
+      if (p.t < PLAYER.fall.ticks) return;
+      [p.x, p.y] = [p.safeX, p.safeY];
+      p.hp = Math.max(1, p.hp - PLAYER.fall.damage);
+      p.iframes = 60;
+      setState(p, 'free');
+      return;
     case 'down':
       walk = 0.16;
       break;
@@ -231,18 +291,43 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
     vx = mx * throttle * p.mods.speed * walk;
     vy = my * throttle * p.mods.speed * walk;
   }
+  const { grip, pace } = (!p.inArena && spillAt(env.zone, p.x, p.y)) || { grip: 1, pace: 1 };
+  // Feet answer late on ice. Anything more than walking still has some say.
+  const hold = grip === 1 ? 1 : walk || p.state === 'free' ? grip : Math.min(1, grip * 6);
+  p.sx += (vx * pace - p.sx) * hold;
+  p.sy += (vy * pace - p.sy) * hold;
+  [vx, vy] = [p.sx, p.sy];
   if (p.state !== 'dodge' && p.state !== 'pinned') {
     vx += env.wind.x;
     vy += env.wind.y;
   }
+  // Turning floors and moving belts carry whoever is on them, whatever they are doing.
+  const [cx, cy] = driftAt(env.zone, p.x, p.y);
+  vx += cx;
+  vy += cy;
   p.moving = walk > 0 && throttle > 0.1;
+  const [rx, ry] = p.inArena ? [0, 0] : carriedAt(env.zone, p.x, p.y, env.tick);
   p.kx *= 0.86;
   p.ky *= 0.86;
   if (p.state === 'pinned') return;
-  [p.x, p.y] = confine(env.zone, p.x + (vx + p.kx) * DT, p.y + (vy + p.ky) * DT, PLAYER.radius, env.open, p.inArena ? env.sealed : null);
+  [p.x, p.y] = confine(env.zone, p.x + (vx + p.kx) * DT + rx, p.y + (vy + p.ky) * DT + ry, PLAYER.radius, env.open, p.inArena ? env.sealed : null, env.tick);
+  if (env.zone.blinks && at() < 1) [p.safeX, p.safeY] = [p.x, p.y];
   // Crossing the gate is one-way while a fight is on.
   const a = env.sealed;
   p.inArena = !!a && (p.inArena || Math.hypot(p.x - a.x, p.y - a.y) < a.r - 50);
+  const spring = !p.inArena && isStanding(p) && p.state !== 'dodge' ? springAt(env.zone, p.x, p.y) : undefined;
+  if (spring) {
+    setState(p, 'fly');
+    [p.tx, p.ty] = [spring.tx, spring.ty];
+    p.kx = p.ky = p.sx = p.sy = 0;
+  }
+  const zip = !p.inArena && p.state === 'free' && p.moving ? zipAt(env.zone, p.x, p.y) : undefined;
+  if (zip) {
+    setState(p, 'zip');
+    [p.tx, p.ty] = [zip.x, zip.y];
+    p.kx = p.ky = p.sx = p.sy = 0;
+    [p.dx, p.dy] = normalize(zip.x - p.x, zip.y - p.y);
+  }
 }
 
 export const weaponType = (p: { weapon: Player['weapon'] }) => WEAPONS[p.weapon].type;

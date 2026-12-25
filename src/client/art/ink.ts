@@ -239,7 +239,7 @@ export function star(c: Ctx, x: number, y: number, r: number, fill: string, poin
   c.closePath();
   c.fillStyle = fill;
   c.fill();
-  c.lineWidth = Math.max(2.5, r * 0.22);
+  c.lineWidth = Math.max(2.5, r * (points > 6 ? 0.1 : 0.22));
   c.lineJoin = 'round';
   c.strokeStyle = INK;
   c.stroke();

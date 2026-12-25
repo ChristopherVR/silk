@@ -6,16 +6,20 @@ import { VOICE_TICKS } from './voice.gen.ts';
  */
 export type Speaker =
   | 'narrator' | 'specs' | 'iron' | 'penny'
-  | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking' | 'biglint' | 'snapper' | 'marshal' | 'crackjaw';
+  | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking' | 'biglint' | 'snapper' | 'marshal' | 'crackjaw'
+  | 'measure' | 'oddsock' | 'crust' | 'roly' | 'unpicker' | 'prima' | 'vane' | 'metronome' | 'cactus';
 
-export const NAMES: Record<Speaker, string> = {
+/** Packs add their own speakers. */
+export const NAMES: Record<string, string> = {
   narrator: '', specs: 'Auntie Specs', iron: 'Old Flatiron', penny: 'Penny Purse',
   baron: 'Baron Pincushion', mangle: 'Madame Mangle', kettle: 'Chef Kettleblack', jack: 'Jolly Jack', stitcher: 'The Great Stitcher',
   mothking: 'The Moth King', biglint: 'Big Lint', snapper: 'Snapper', marshal: 'The Mousetrap Marshal', crackjaw: 'Sergeant Crackjaw',
-};
+  measure: 'Miss Measure', oddsock: 'The Odd Sock', crust: 'The Upper Crust', roly: 'Roly-Poly', unpicker: 'The Unpicker',
+  prima: 'Dame Pirouette', vane: 'Commodore Vane', metronome: 'Maestro Metronome', cactus: 'Cousin Prickle',
+} satisfies Record<Speaker, string>;
 
 const L = (who: Speaker, text: string) => ({ who, text });
-export const LINES: Record<string, { who: Speaker; text: string }> = {
+export const LINES: Record<string, { who: string; text: string }> = {
   // --- prologue
   intro1: L('narrator', 'At the end of a crooked lane stood a crooked little house, and in it lived a Seamstress who could mend anything.'),
   intro2: L('narrator', 'Coats, kites, quarrels. If it had come apart, she could put it back together.'),
@@ -61,6 +65,7 @@ export const LINES: Record<string, { who: Speaker; text: string }> = {
   penny1: L('penny', 'Buttons, darling! I adore buttons. Give me some, and I shall give you something nearly as nice.'),
   penny2: L('penny', 'New stock! Do not ask where it came from. The Baron will not be needing it.'),
   penny3: L('penny', 'If a wall looks cracked, darling, give it a good smack. That is how I got half of this.'),
+  penny4: L('penny', 'And if you find loose stitches where nobody had any business sewing, somebody is hiding from company. Try hitting the wall.'),
   // --- bosses
   baron_intro: L('baron', 'Who let the loose change in? Stand still, and I shall pin you to the wall!'),
   baron_phase2: L('baron', 'My stuffing! You will pay for that stuffing!'),
@@ -92,12 +97,76 @@ export const LINES: Record<string, { who: Speaker; text: string }> = {
   snapper_intro: L('snapper', 'Snip, snap! Who left lunch on the line?'),
   marshal_intro: L('marshal', 'Cheese is served. Do step up. A little closer.'),
   crackjaw_intro: L('crackjaw', 'Halt! No toys past this point without a hall pass!'),
+  measure_intro: L('measure', 'You rang? Stand up straight. Oh dear. Oh dear, no. You will all have to be taken in.'),
+  oddsock_intro: L('oddsock', 'Have you seen a sock? It looks like me. No? Then you will have to do.'),
+  crust_intro: L('crust', 'One does not walk in, you know. One is served. And you, I think, are the starter.'),
+  roly_intro: L('roly', 'Everybody pushes me over. Nobody ever says sorry. Go on, then. Push!'),
+  unpicker_intro: L('unpicker', 'She puts them in. I take them out. Hold still. You will hardly notice you are gone.'),
+  prima_intro: L('prima', 'You are late. The music has already started, and it does not stop. It never, ever stops. Dance!'),
+  prima_phase2: L('prima', 'Faster! Somebody has wound me too tight!'),
+  prima_win: L('prima', 'Two left feet. All of you.'),
+  prima_end: L('prima', 'Oh. How lovely. The room... has stopped... going round...'),
+  vane_intro: L('vane', 'Wind from the north! Trouble from the south! And you, my lad, are standing in the way of both!'),
+  vane_phase2: L('vane', 'Batten the curtains! Now we shall have some proper weather!'),
+  vane_win: L('vane', 'Blown clean away. I did forecast it.'),
+  vane_end: L('vane', 'Calm. Dead calm. I never... saw it... coming...'),
+  metronome_intro: L('metronome', 'You are rushing. They always rush. From the top, please, and this time, on the beat.'),
+  cactus_intro: L('cactus', 'Come for a cuddle, have you? Everybody wants a cuddle, until they get one.'),
+  specs10: L('specs', 'If the lid of the Music Box is up, mind your feet, dears. That floor goes round, and it does not ask first.'),
+  penny5: L('penny', 'They have got the window open, darling. Step on the springs and hold on to your buttons.'),
   // --- the announcer
   go1: L('narrator', 'Needles up!'),
   go2: L('narrator', 'Mind the gap, and mend it!'),
   go3: L('narrator', 'Once more, with thread!'),
   win1: L('narrator', 'Unstitched!'),
   lose1: L('narrator', 'Unravelled.'),
+};
+
+// ---- words you read rather than hear, so none of them are recorded
+
+/** One for each puzzle: what the scrapbook says about it before you have cracked it. */
+export const RIDDLES: Record<string, string> = {
+  biglint: 'All that fluff has to come from somewhere. Go as far left as the drawer goes, and then a little further than that.',
+  snapper: 'Something large bites at the left end of the second sheet. There is nothing at the left end of the second sheet.',
+  marshal: 'To the left of the best cups, on the very top shelf, there is a wall, and behind the wall somebody has been leaving out cheese.',
+  crackjaw: 'The soldiers all came from somewhere, and at night they go back to it. Nobody has found the door. It is as far left as the attic goes.',
+  bells: 'Four brass bells, hung in four far corners of the drawer, each drilled a different number of times. Ring them in the order you learned to count, and something gives way on the right-hand edge.',
+  taps: 'Five taps on one pipe. Turn one and its neighbours turn with it. She cannot sleep unless every last one is off.',
+  pan: 'An empty pan, waiting for popcorn. It will not go and fetch the kernels. They will follow you, though.',
+  blocks: 'Four blocks, tidied away in four different places, and one short word. It is what she saved for best. You have been looking at it since the title page. What it opens is in the bottom right corner.',
+  comb: 'Four brass teeth on the comb. Touch one, and the box hums a little of its tune. Give it back the same, and it will trust you with one note more.',
+  pots: 'Four flowerpots, and something living in all of them at once. Be quick, and hit only the one that is looking at you. Five times ought to do it.',
+  boards: 'Nine loose boards with arrows chalked on them. Start at the star. Go where each one points, and tread on nothing else along the way.',
+  treadles: 'Three treadles that remember a foot for only a moment. Many feet make it easy. Two quick ones will do. What they let go of is further down, on the left.',
+};
+
+/** Things to find that do nothing much. Nods to games we love: never their names, art or catchphrases. */
+export const CURIOS: Record<string, { name: string; text: string }> = {
+  cube: { name: 'A Square Lump of Lawn', text: 'Perfectly square: green felt on top, brown underneath, stitched along every edge. You tap it until it pops loose. Whatever it was holding up stays exactly where it is.' },
+  beads: { name: 'The Hungry Button', text: 'A brass button with one slice missing, at the end of a long row of pins. It has eaten the head off every one behind it. Four bits of fluff are pretending not to follow.' },
+  pipe: { name: 'The Green Drainpipe', text: 'It stands on end, wide enough to climb into. There is a cap hanging on the rim, and a very cheerful noise at the bottom. You shake out a hundred buttons.' },
+  sponge: { name: 'The Reward', text: 'A slice of cake under a glass dome, promised in writing to whoever finishes the tests. You lift the glass. It is a sponge. Not that sort of sponge.' },
+  stick: { name: 'A Stick, Freely Given', text: 'A cocktail stick laid out on a napkin between two little fires. The note says it is no night to go out with empty hands. There is sugar as well.' },
+  gap: { name: 'Somebody Tidy', text: 'Blocks, packed to the wall without a single hole, except for one gap down the side, four deep. Whoever did this is waiting for the long one. They have been waiting for some time.' },
+  carton: { name: 'Only a Box', text: 'An ordinary cardboard box, upside down. It was not here a moment ago. You decide it must have been your imagination, and look away.' },
+  ember: { name: 'A Warm Place to Sit', text: 'A bent needle stands in a ring of ash, still glowing. You sit down in front of it for a while. You feel better, and so, somewhere, does everything you have beaten.' },
+  rows: { name: 'They Come Down', text: 'Five neat rows of beads on wires. They shuffle left. They shuffle right. They drop a little. Flick a few off and the rest seem to be in more of a hurry.' },
+  pea: { name: 'The First One', text: 'Two matchsticks and a square pea, knocked back and forth across a scratched line. Eleven games to nil. It is astonishing how long you watch.' },
+  bench: { name: 'A Very Small Bench', text: 'Iron, and just wide enough for one traveller with horns. A note is pinned to the back: gone to wait for the song about silk. The date has been crossed out seven times. Under that, in fresh ink: it was worth it.' },
+  desk: { name: 'The Little Desk', text: 'A matchbox desk with a queue of pegs in front of it, all holding documents. Two stamps, one red and one green. The top form is refused because the date is wrong. So is the next one. So is yours.' },
+  goose: { name: 'Not a Real Goose', text: 'A wooden decoy with a very straight face. It is sitting on a set of keys, one slipper, and a gardener’s hat. Nobody saw it do anything. There are a great many wet footprints.' },
+  toaster: { name: 'It Runs on This Too', text: 'You look down the slot of the toaster. There is a tiny red corridor in there, and a tiny pair of hands, and something with horns coming round the corner. People will put it on anything.' },
+  beans: { name: 'The Bean Meeting', text: 'Ten jelly beans in a ring round a big red button, all pointing at the pink one. The pink one was in the other room the whole time. The green one is being very quiet about it.' },
+  clump: { name: 'The Clump', text: 'A sticky ball of drawing pins, thimbles, two sweets and a cotton reel. It was the size of a pea this morning. While you look, it rolls over your shoelace and is slightly larger.' },
+  queue: { name: 'Single File', text: 'A line of tiny pegs, walking cheerfully towards the edge of the shelf. One has opened an umbrella, in case. The one at the front stops and puts its arms out, and all the rest turn round and walk cheerfully the other way.' },
+  orb: { name: 'Something for Later', text: 'A walnut shell with a brass hinge and a little catch on the front. Something is inside. It rocks once. It rocks twice. It rocks a third time, and clicks, and you feel oddly proud.' },
+  dance: { name: 'Four Worn Arrows', text: 'Up, down, left, right, painted on the floor and worn almost through by somebody’s feet. The musical box skips a bar, and before you know it so have you. A small voice says that you were adequate.' },
+  cartridge: { name: 'The Grey Cartridge', text: 'It will not play. You take it out, blow along the bottom edge, and put it back. It plays. Nobody has ever been able to explain this. Two hundred and fifty buttons had been stuck in the slot.' },
+  parsnips: { name: 'Fifteen Parsnips', text: 'A tidy plot in a seed tray, with a watering can and a letter from somebody’s grandfather. You water all fifteen, look up, and find that it is two in the morning. They sell for a button each.' },
+  berry: { name: 'The Strawberry That Left', text: 'You only wanted to look. It grew a pair of wings, gave you a glance you will be thinking about for some time, and went up. It is always one ledge further up.' },
+  sparrow: { name: 'A Persevering Sparrow', text: 'A felt sparrow is trying to fly between two lengths of green hose. It hits the first one. It goes back. Tap it, and it bobs. The best anybody has managed is four, and they will not stop mentioning it.' },
+  kerb: { name: 'The Far Side', text: 'A bean-bag frog sits at the edge of five lanes of clockwork traffic, looking at the lily pads opposite. It has a good think. It hops forward once, and back twice. It has all day.' },
+  hairpin: { name: 'The Orange Hairpin', text: 'A stout hairpin, bent at one end and painted orange, left beside a pair of spectacles. The moths keep well away from it. Whoever dropped it never said a word.' },
 };
 
 /** Ticks a line stays up: the recording if there is one, otherwise reading speed. */
@@ -151,13 +220,14 @@ export const TALK: { npc: string; when: (has: (flag: string) => boolean, loop: n
   { npc: 'specs', when: (h) => h('boss:baron'), lines: ['specs3'] },
   { npc: 'specs', when: (h) => h('boss:mangle') !== h('boss:kettle'), lines: ['specs4'] },
   { npc: 'specs', when: (h) => h('boss:mangle') && h('boss:kettle'), lines: ['specs5'] },
-  { npc: 'specs', when: (h) => h('boss:jack'), lines: ['specs6', 'specs7'] },
+  { npc: 'specs', when: (h) => h('boss:jack'), lines: ['specs6', 'specs7', 'specs10'] },
   { npc: 'specs', when: (h) => h('boss:mothking'), lines: ['specs8'] },
   { npc: 'iron', when: () => true, lines: ['iron1'] },
   { npc: 'iron', when: (h) => h('boss:baron'), lines: ['iron2'] },
   { npc: 'iron', when: (h) => h('boss:jack'), lines: ['iron3'] },
   { npc: 'penny', when: () => true, lines: ['penny1'] },
-  { npc: 'penny', when: (h) => h('boss:baron'), lines: ['penny2', 'penny3'] },
+  { npc: 'penny', when: (h) => h('boss:baron'), lines: ['penny2', 'penny3', 'penny4'] },
+  { npc: 'penny', when: (h) => h('boss:mangle'), lines: ['penny5', 'penny3', 'penny4'] },
 ];
 export const talkFor = (npc: string, flags: string[], loop: number) =>
   TALK.findLast((t) => t.npc === npc && t.when((f) => flags.includes(f), loop))?.lines ?? [];

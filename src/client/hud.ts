@@ -1,13 +1,14 @@
 import { CHARMS, HEROES, ITEMS, PLAYER, WEAPONS, type CharmId, type ItemId, type WeaponId } from '../sim/data.ts';
 import { BOSSES } from '../sim/enemies/bosses.ts';
-import { LINES, NAMES } from '../sim/story.ts';
+import { CURIOS, LINES, NAMES } from '../sim/story.ts';
 import type { BossKind, GameEvent, Player } from '../sim/types.ts';
 import { spotNear, zoneOf } from '../sim/world.ts';
 import { SLOT_COLORS } from './art/hero.ts';
-import { CONTROLS, keyFor, type Device } from './input.ts';
+import { keyFor, type Device } from './input.ts';
 import type { Local, Session, View } from './session.ts';
 import { settings } from './settings.ts';
 import { el } from './ui.ts';
+import { store } from './store.ts';
 
 function bar(color: string, cls = ''): { root: HTMLElement; set: (k: number) => void } {
   const ghost = el('i', 'ghost');
@@ -59,7 +60,7 @@ function plate(p: Player, mine: boolean): Plate {
 /** Shown once each, when they first matter. */
 const TIPS: { id: string; when: (v: View, p: Player) => boolean; says: (d: Device) => string }[] = [
   { id: 'move', when: (v) => v.zone === 'box', says: (d) => `${keyFor(d, 'move')}: move.   ${keyFor(d, 'interact')}: talk, rest, open doors.` },
-  { id: 'hit', when: (v, p) => v.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 420), says: (d) => `${keyFor(d, 'attack')}: attack.   ${keyFor(d, 'heavy')}: heavy.   ${keyFor(d, 'dodge')}: roll through anything.` },
+  { id: 'hit', when: (v, p) => v.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 420), says: (d) => `${keyFor(d, 'attack')}: attack.   ${keyFor(d, 'heavy')}: heavy.   ${keyFor(d, 'dodge')}: roll through anything, or hold it to run.` },
   { id: 'parry', when: (v) => v.projectiles.some((b) => b.pink) || v.enemies.some((e) => e.state === 'windup' && BOSSES[e.kind as BossKind]?.moves[e.move]?.tell?.pink), says: (d) => `Pink can be parried with ${keyFor(d, 'parry')}. It fills your special.` },
   { id: 'heal', when: (_v, p) => p.hp > 0 && p.hp < p.mods.hp * 0.55 && p.flasks > 0, says: (d) => `${keyFor(d, 'heal')}: drink oil to mend. Find a quiet moment first.` },
   { id: 'special', when: (_v, p) => p.meter >= p.mods.specialCost, says: (d) => `Special ready. ${keyFor(d, 'special')} lets it go.` },
@@ -89,7 +90,7 @@ export class Hud {
   private noticeUntil = 0;
   private zone = '';
   private line = '';
-  private readonly known = new Set((localStorage.getItem(TIPS_KEY) ?? '').split(','));
+  private readonly known = new Set((store.get(TIPS_KEY) ?? '').split(','));
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -137,6 +138,8 @@ export class Hud {
       case 'victory': this.announce('Unstitched!'); break;
       case 'wipe': this.announce('Unravelled', true); break;
       case 'lever': this.say('Something heavy slides open. A shortcut!'); break;
+      case 'solved': this.say('Somewhere, a row of stitches comes undone.', 5000); break;
+      case 'curio': if (e.first) this.toast(`For the scrapbook: ${CURIOS[e.id]?.name ?? ''}`); break;
       case 'reveal': if (!view.rites.length && view.fight !== 'active') this.say('The wall gives way!'); break;
       case 'loot': {
         const l = session.locals.find((o) => o.pid === e.who);
@@ -166,7 +169,8 @@ export class Hud {
     if (view.scene) this.place.classList.remove('on');
     else if (view.zone !== this.zone && view.fight !== 'active') {
       this.zone = view.zone;
-      put(this.place, zoneOf(view).name);
+      const z = zoneOf(view);
+      this.place.replaceChildren(el('span', '', z.name), ...(z.says ? [el('small', '', z.says)] : []));
       this.place.classList.remove('on');
       void this.place.offsetWidth;
       this.place.classList.add('on');
@@ -193,13 +197,13 @@ export class Hud {
       const def = BOSSES[boss.kind as BossKind];
       this.bossHp.set(boss.hp / boss.maxHp);
       this.bossPoise.set(boss.state === 'stagger' ? 0 : boss.poise / boss.maxPoise);
-      put(this.bossName, `${NAMES[boss.kind as BossKind]}${view.loop ? ` +${view.loop}` : ''}`);
+      put(this.bossName, `${def.name}${view.loop ? ` +${view.loop}` : ''}`);
       put(this.bossTitle, def.title);
       this.boss.classList.toggle('mini', !!def.mini);
     }
 
     const lines = session.online ? [`Room ${session.room}`, `${Math.round(session.rtt)} ms`] : [];
-    if (view.players.length < 4 && view.fight !== 'active') lines.push('Join in: gamepad A or numpad Enter');
+    if (view.players.length < 4 && view.fight !== 'active' && !session.usedDevices.includes('touch')) lines.push('Join in: gamepad A or numpad Enter');
     put(this.corner, lines.join('\n'));
 
     const call = this.callout(view);
@@ -218,7 +222,7 @@ export class Hud {
       const tip = p && TIPS.find((t) => !this.known.has(t.id) && t.when(view, p));
       if (!tip) continue;
       this.known.add(tip.id);
-      localStorage.setItem(TIPS_KEY, [...this.known].join(','));
+      store.set(TIPS_KEY, [...this.known].join(','));
       return this.say(tip.says(l.device), 6000);
     }
   }
@@ -245,7 +249,7 @@ export class Hud {
   }
 
   private hintFor(p: Player, l: Local, view: View): string {
-    const key = CONTROLS.interact[l.device === 'keys' || l.device === 'keys2' ? l.device : 'pad'];
+    const key = keyFor(l.device, 'interact');
     if (p.state === 'dead') return '';
     if (p.state === 'down') return view.players.length > 1 ? 'Hang on, a friend can stitch you up' : '';
     if (p.state === 'pinned') return 'Pinned! Mash any button';
@@ -256,12 +260,13 @@ export class Hud {
     }
     const at = spotNear(view, p);
     switch (at?.what) {
-      case 'chest': return at.ready ? `Press ${key} to open` : 'Locked while its guards are standing';
+      case 'chest': return at.ready ? `Press ${key} to open` : at.locked ?? 'Locked while its guards are standing';
       case 'lever': return `Press ${key} to pull the lever`;
       case 'npc': return `Press ${key} to talk to ${NAMES[at.id as 'specs']}`;
+      case 'curio': return `Press ${key} to look closer`;
       case 'exit': return at.locked ?? `Press ${key} for ${at.label[0]!.toLowerCase()}${at.label.slice(1)}`;
       case 'lamp': return view.flags.includes(`lamp:${at.id}`) ? `Press ${key} to rest at the lamp` : `Press ${key} to light the lamp`;
-      default: return '';
+      default: return zoneOf(view).switches.some((s) => s.kind === 'wick' && !view.flags.includes(s.sets) && Math.hypot(s.x - p.x, s.y - p.y) < 150) ? 'Hit the candle to light it' : '';
     }
   }
 }

@@ -1,4 +1,5 @@
-import type { CharmId, ItemId } from '../../sim/data.ts';
+import { CHARMS, type CharmDef, type CharmId, type ItemId } from '../../sim/data.ts';
+import { drawPicture } from './pictures.ts';
 
 /** Small pictures for the menus, drawn in a box from -42 to 42. */
 type Draw = (c: CanvasRenderingContext2D) => void;
@@ -107,6 +108,89 @@ const ICONS: Record<CharmId | Exclude<ItemId, 'pepper'>, Draw> = {
     p(c, 'M-30 16H30M-14 2V28M0-10V28M14 2V28', null);
     o(c, 0, -34, 5, '#eeb13c', 3);
   },
+  tape: (c) => {
+    p(c, 'M6 20H40V32H6Z', '#f2dc94', 4);
+    p(c, 'M16 20V26M25 20V26M34 20V26', null, 3);
+    o(c, -6, 0, 31, '#c8412f');
+    o(c, -6, 0, 18, '#fbf3dc', 4);
+    o(c, -6, 0, 4, INK, 0);
+  },
+  pair: (c) => {
+    p(c, 'M4-38H30V2L40 12Q46 26 32 30H16Q0 28 4 12Z', '#5b8fb0');
+    p(c, 'M5-26H29', null);
+    p(c, 'M-36-34H-10V8L6 18Q14 30 0 34H-18Q-36 32-36 16Z', '#d8694a');
+    p(c, 'M-35-22H-11M-35-6H-11', null);
+  },
+  crust: (c) => {
+    p(c, 'M-36 6H36L26 32H-26Z', '#aab4ba');
+    p(c, 'M-38 6C-34-24-16-32 0-32S34-24 38 6Z', '#dba254');
+    p(c, 'M-12-22L-8-10M0-24V-12M12-22L8-10', null, 4);
+  },
+  wobble: (c) => {
+    p(c, 'M0-36C18-30 34 4 30 22C26 38-26 38-30 22C-34 4-18-30 0-36Z', '#fbf3dc');
+    p(c, 'M-31 10Q0 20 31 10Q34 36 0 36T-31 10Z', '#2f9c95');
+    o(c, -9, -8, 4, INK, 0);
+    o(c, 9, -8, 4, INK, 0);
+  },
+  slipper: (c) => {
+    p(c, 'M-36-4C-34-22-18-24-10-10C2 6 22 4 36 14C44 24 32 32 16 30L-26 28C-38 26-38 8-36-4Z', '#e86f9c');
+    p(c, 'M-34-8C-22-14-16-8-10 0', null, 3);
+    p(c, 'M-30-14C-20-40 0-40 8-28M-14-12C-4-34 14-32 22-20', null, 4);
+  },
+  winder: (c) => {
+    for (const x of [-15, 15]) {
+      o(c, x, -18, 13, null, 13);
+      c.strokeStyle = '#e8bd4a';
+      o(c, x, -18, 13, null, 6);
+      c.strokeStyle = INK;
+    }
+    p(c, 'M-6-14H6V36H-6Z', '#e8bd4a');
+    p(c, 'M6 18H18V30H6', '#e8bd4a');
+  },
+  tempo: (c) => {
+    p(c, 'M-12-34H12L28 34H-28Z', '#9a5a34');
+    p(c, 'M-6-22H6L14 16H-14Z', '#f4e7c5', 3);
+    p(c, 'M0 20L20-34', null);
+    p(c, 'M8-22L20-17L15-6L4-11Z', '#e8bd4a', 4);
+  },
+  compass: (c) => {
+    o(c, 0, 4, 32, '#d9a13a');
+    o(c, 0, 4, 23, '#fbf3dc', 4);
+    p(c, 'M0-16L7 4L0 24L-7 4Z', '#fffaf0', 3);
+    p(c, 'M0-16L7 4H-7Z', '#d8432f', 3);
+    p(c, 'M-6-30H6V-38H-6Z', '#d9a13a', 4);
+  },
+  kitetail: (c) => {
+    p(c, 'M10-40L34-14L6 12L-14-18Z', '#5b8fb0');
+    p(c, 'M10-40L6 12M-14-18L34-14', null, 3);
+    p(c, 'M6 12C-10 16 4 28-10 30S-22 38-34 36', null, 4);
+    for (const [x, y] of [[-4, 22], [-20, 33]] as const) p(c, `M${x} ${y}l-9-7v13zM${x} ${y}l9-7v13z`, '#d8432f', 3);
+  },
+  thorns: (c) => {
+    p(c, 'M-16 10C-22-34 22-34 16 10Z', '#6fa35a');
+    for (const [x, y] of [[-6, -12], [7, -4], [0, -24], [-7, 2]] as const) p(c, `M${x} ${y}l-6-6M${x} ${y}l6-6`, null, 3);
+    p(c, 'M-26 8H26L18 36H-18Z', '#c2623d');
+    p(c, 'M-28 4H28V14H-28Z', '#d8794f', 4);
+  },
+  moonlight: (c) => {
+    p(c, 'M-26-18Q-32 34 0 36T26-18Z', '#3a4a7a');
+    p(c, 'M-20-34H20V-18H-20Z', '#c9ccd0');
+    p(c, 'M8-8A17 17 0 1 0 14 22A14 14 0 0 1 8-8Z', '#fff6c9', 3);
+  },
+  patchwork: (c) => {
+    p(c, 'M0 34C-60-6-30-44 0-18C30-44 60-6 0 34Z', '#d24a3a');
+    c.save();
+    c.clip(new Path2D('M0 34C-60-6-30-44 0-18C30-44 60-6 0 34Z'));
+    c.fillStyle = '#e3a72f';
+    c.fillRect(0, -44, 44, 44);
+    c.fillStyle = '#4a9a94';
+    c.fillRect(-44, 0, 44, 44);
+    c.restore();
+    c.setLineDash([6, 5]);
+    p(c, 'M0-18V34M-38 0H38', null, 1);
+    c.setLineDash([]);
+    p(c, 'M0 34C-60-6-30-44 0-18C30-44 60-6 0 34Z', null);
+  },
   starch: (c) => {
     p(c, 'M-24-26V28Q0 42 24 28V-26Z', '#5f8fb5');
     p(c, 'M-24-12Q0 0 24-12V16Q0 28-24 16Z', '#fbf3dc');
@@ -135,6 +219,8 @@ export function drawIcon(c: CanvasRenderingContext2D, id: keyof typeof ICONS): v
   c.strokeStyle = INK;
   c.lineWidth = 5;
   c.lineCap = c.lineJoin = 'round';
-  ICONS[id](c);
+  const looks = (CHARMS[id as CharmId] as CharmDef | undefined)?.looks;
+  if (!ICONS[id] && looks?.startsWith('pic:')) drawPicture(c, looks.slice(4), 0, 42, 84, 84);
+  else (ICONS[id] ?? ICONS[looks as CharmId] ?? ICONS.spare)(c);
   c.restore();
 }

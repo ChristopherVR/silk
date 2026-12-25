@@ -14,6 +14,6 @@ test('every line is recorded, and nothing recorded is left over', () => {
 });
 
 test('every place, boss and scene has its music', () => {
-  const need = ['title', 'mini', 'win', 'lose', ...Object.keys(ZONES), ...Object.entries(BOSSES).flatMap(([id, b]) => (b.mini ? [] : [id])), ...Object.values(SCENES).map((s) => s.music)];
+  const need = ['title', 'mini', 'secret', 'win', 'lose', ...Object.keys(ZONES), ...Object.entries(BOSSES).flatMap(([id, b]) => (b.mini ? [] : [id])), ...Object.values(SCENES).map((s) => s.music)];
   expect(need.filter((id) => !existsSync(join(root, `music/${id}.opus`)))).toEqual([]);
 });

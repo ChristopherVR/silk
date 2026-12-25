@@ -2,7 +2,11 @@ import { DIFFICULTY, HEROES, HERO_IDS, TIERS } from '../sim/data.ts';
 import type { Campaign, HeroId } from '../sim/types.ts';
 import { bossesBeaten } from '../sim/world.ts';
 import { drawHero } from './art/hero.ts';
+import { PACKS } from '../sim/packs.ts';
+import { openBook } from './book.ts';
+import { openExtras } from './extras.ts';
 import { CONTROLS } from './input.ts';
+import { loadStory } from './saves.ts';
 import { change, settings, type Settings } from './settings.ts';
 import { button, closeScreen, el, openScreen } from './ui.ts';
 
@@ -68,10 +72,21 @@ export function openSettings(host: HTMLElement): void {
 
 export function openControls(host: HTMLElement): void {
   const row = (tag: 'th' | 'td', cells: string[]) => el('tr', '', '', ...cells.map((c) => el(tag, '', c)));
+  if (HANDHELD) {
+    return void sheet(host, 'Controls', [
+      el('table', 'keys', '', row('th', ['', 'Touch', 'Gamepad']), ...Object.values(CONTROLS).map((c) => row('td', [c.does, c.touch, c.pad]))),
+      el('p', 'hint', 'Swings go for whatever is nearest. Turned sideways, there is more to see. A paired gamepad works too.'),
+    ]);
+  }
   const table = el('table', 'keys', '', row('th', ['', 'Keyboard and mouse', 'Second keyboard', 'Gamepad']),
     ...Object.values(CONTROLS).map((c) => row('td', [c.does, c.keys, c.keys2, c.pad])));
   sheet(host, 'Controls', [table, el('p', 'hint', 'A second player joins with numpad Enter or a gamepad’s A button. Up to four can share a screen.')]);
 }
+
+/** A phone or a tablet: thumbs first. */
+export const HANDHELD = matchMedia('(pointer: coarse)').matches;
+/** The build published as a page of its own, with no server behind it. */
+export const SOLO = import.meta.env.MODE === 'artifact';
 
 export const CREDITS = [
   ['Voices', 'Computer voices made with Kokoro (Apache 2.0).'],
@@ -81,6 +96,30 @@ export const CREDITS = [
 ] as const;
 export function openCredits(host: HTMLElement): void {
   sheet(host, 'Credits', CREDITS.map(([a, b]) => el('p', 'credit', '', el('b', '', a), el('span', '', b))));
+}
+
+/** Playing with people elsewhere: start a room or join one. */
+function openOnline(host: HTMLElement, go: { host: () => void; join: (code: string) => void }): void {
+  const code = el('input');
+  Object.assign(code, { maxLength: 4, placeholder: 'Room code' });
+  code.setAttribute('aria-label', 'Room code');
+  const note = el('p', 'note');
+  note.setAttribute('role', 'status');
+  const join = () => {
+    if (!code.value.trim()) return void (note.textContent = 'Type the room code first.');
+    shut();
+    go.join(code.value.trim());
+  };
+  code.onkeydown = (e) => void (e.key === 'Enter' && join());
+  const shut = sheet(host, 'Play online', [
+    el('p', 'hint', 'Host with your own story and share the code, or the page’s link. Guests keep what they earn and what they see.'),
+    button('Host online', '', () => {
+      shut();
+      go.host();
+    }),
+    el('div', 'row', '', code, button('Join', '', join)), note,
+    ...(PACKS.some((p) => p.from === 'yours') ? [el('p', 'hint', 'Mods you added yourself stay at home. Online rooms use the ones on the server.')] : []),
+  ], 'Never mind');
 }
 
 export interface TitleChoice {
@@ -102,9 +141,6 @@ export function buildTitle(menu: HTMLElement, story: Campaign, was: { hero: Hero
   Object.assign(nameBox, { maxLength: 14, placeholder: 'Your name', value: was.name });
   nameBox.setAttribute('aria-label', 'Your name');
   nameBox.oninput = () => void (choice.name = nameBox.value);
-  const codeBox = el('input');
-  Object.assign(codeBox, { maxLength: 4, placeholder: 'Room code', value: was.code });
-  codeBox.setAttribute('aria-label', 'Room code');
   const note = el('p', 'note');
   note.setAttribute('role', 'status');
   const begun = story.flags.includes('seen:intro');
@@ -118,7 +154,9 @@ export function buildTitle(menu: HTMLElement, story: Campaign, was: { hero: Hero
     b.setAttribute('aria-pressed', String(id === choice.tier));
     return b;
   }));
-  const play = button(begun ? 'Continue' : 'Begin', 'main', () => go.play(choice));
+  // Someone who followed a link wants that room first and their own story second.
+  const own = button(begun ? 'Continue' : 'Begin', was.code ? '' : 'main', () => go.play(choice));
+  const play = was.code ? button(`Join room ${was.code}`, 'main', () => go.join(choice, was.code)) : own;
   const small = [button('Settings', 'plain', () => openSettings(document.body)), button('Controls', 'plain', () => openControls(document.body)), button('Credits', 'plain', () => openCredits(document.body))];
   if (begun) small.push(button('Start over', 'plain', () => {
     const shut = sheet(document.body, 'Start over?', [
@@ -136,8 +174,9 @@ export function buildTitle(menu: HTMLElement, story: Campaign, was: { hero: Hero
     heroPicks((i) => i, choice.hero, (id) => void (choice.hero = id)),
     tiers, says,
     el('div', 'row', '', nameBox, play),
-    el('div', 'row', '', button('Host online', '', () => go.host(choice)), codeBox,
-      button('Join', '', () => (codeBox.value.trim() ? go.join(choice, codeBox.value.trim()) : void (note.textContent = 'Type the room code first.')))),
+    el('div', 'row', '', ...(was.code ? [own] : []),
+      ...(SOLO ? [] : [button('Play online', '', () => openOnline(document.body, { host: () => go.host(choice), join: (code) => go.join(choice, code) }))]),
+      button('Scrapbook', '', () => openBook(document.body, loadStory().flags)), button('Extras', '', () => openExtras(document.body))),
     note, el('div', 'row small', '', ...small)));
   play.focus({ preventScroll: true });
   return { note: (t) => void (note.textContent = t) };

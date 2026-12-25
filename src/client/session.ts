@@ -6,6 +6,7 @@ import { idlePlayer, stepPlayer } from '../sim/player.ts';
 import type { Act, Campaign, GameEvent, Player, PlayerInput, Profile, World } from '../sim/types.ts';
 import { envOf } from '../sim/world.ts';
 import type { Device } from './input.ts';
+import { housePrint } from './packs.ts';
 
 /** One player sitting at this machine. Runs ahead of the server; corrected by snapshots. */
 export interface Local {
@@ -42,7 +43,7 @@ export interface SessionEvents {
 }
 
 /** What to draw this frame. */
-export type View = Omit<Snapshot, 'events'> & { events: GameEvent[]; flags: string[]; loop: number };
+export type View = Omit<Snapshot, 'events'> & { events: GameEvent[]; flags: string[]; loop: number; /** The tick our own feet are on, which is a little ahead of everything else. Boats and trains go by it. */ now: number };
 
 export class Session {
   readonly online: boolean;
@@ -55,6 +56,8 @@ export class Session {
   private link: Link;
   private snaps: Snapshot[] = [];
   private playTick = 0;
+  /** See View.now. Kept steady: snapshots do not arrive evenly. */
+  private nowTick = 0;
   private readonly delay: number;
   private readonly devices: { device: Device; seat: number }[];
   private readonly on: SessionEvents;
@@ -87,7 +90,7 @@ export class Session {
     let why = 'Could not reach the server.';
     ws.onopen = () => {
       why = 'The connection was lost.';
-      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, room: code, players, campaign: this.campaign } satisfies ClientMsg));
+      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, mods: housePrint(), room: code, players, campaign: this.campaign } satisfies ClientMsg));
       const ping = () => this.send({ t: 'ping', c: Math.round(performance.now()), rtt: this.rtt });
       ping();
       this.pinger = window.setInterval(ping, 1000);
@@ -134,6 +137,11 @@ export class Session {
   addLocal(profile: Profile, device: Device, seat: number): void {
     this.devices.push({ device, seat });
     this.send({ t: 'add', profile });
+  }
+
+  /** Somebody put down the phone and picked up a pad, or the other way about. */
+  swapDevice(from: Device, to: Device): void {
+    for (const o of [...this.devices, ...this.locals]) if (o.device === from) o.device = to;
   }
 
   get usedDevices(): Device[] {
@@ -190,7 +198,8 @@ export class Session {
       if (!truth) continue;
       const p = structuredClone(truth);
       l.unacked = l.unacked.filter((i) => i.seq > p.lastSeq);
-      if (!s.scene) for (const i of l.unacked) stepPlayer(p, i, env);
+      // Each one is worked through a tick later than the last.
+      if (!s.scene) l.unacked.forEach((i, k) => stepPlayer(p, i, { ...env, tick: s.tick + k + 1 }));
       if (l.now) {
         const ex = l.now.x - p.x;
         const ey = l.now.y - p.y;
@@ -218,6 +227,7 @@ export class Session {
     const latest = this.snaps.at(-1);
     if (latest) {
       const env = envOf(latest);
+      let ahead = 0;
       for (const l of this.locals) {
         if (!l.now) continue;
         const i: PlayerInput = { seq: ++l.seq, ...sample(l) };
@@ -227,10 +237,13 @@ export class Session {
         l.px = l.now.x;
         l.py = l.now.y;
         if (latest.scene) idlePlayer(l.now, i);
-        else stepPlayer(l.now, i, env);
+        else stepPlayer(l.now, i, { ...env, tick: latest.tick + l.unacked.length });
+        ahead = l.unacked.length;
         l.ex *= 0.85;
         l.ey *= 0.85;
       }
+      const off = latest.tick + ahead - ++this.nowTick;
+      this.nowTick += Math.abs(off) > 20 ? off : off * 0.1;
     }
     this.link.tick?.();
     this.playTick++;
@@ -284,6 +297,7 @@ export class Session {
       scene: a.scene && { ...a.scene, t: a.scene.t + ahead },
       flags: this.campaign.flags,
       loop: this.campaign.loop,
+      now: this.nowTick - 1 + alpha,
       events,
     };
   }

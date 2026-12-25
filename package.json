@@ -15,6 +15,8 @@
     "check": "pnpm typecheck && pnpm test",
     "shots": "node --experimental-strip-types scripts/shots.ts",
     "sheet": "node --experimental-strip-types scripts/sheet.ts",
+    "artifact": "node --experimental-strip-types scripts/artifact.ts",
+    "pack:mod": "node --experimental-strip-types scripts/pack.ts",
     "dev:up": "node --experimental-strip-types scripts/dev-up.ts",
     "dev:down": "node --experimental-strip-types scripts/dev-up.ts down"
   },

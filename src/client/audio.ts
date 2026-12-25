@@ -53,11 +53,27 @@ export function toggleMute(): boolean {
 
 // ---- recordings
 
+/** The phone build carries MP3s: not every phone will open an Opus file. */
+const KIND = import.meta.env.MODE === 'artifact' ? 'mp3' : 'opus';
+/** Sounds that came in packs, by `<pack>/<name>`, and which of them says which line. */
+const packed = new Map<string, string>();
+const spoken = new Map<string, string>();
+export const addSound = (key: string, uri: string): void => void packed.set(key, uri);
+export const addVoice = (line: string, key: string): void => void spoken.set(line, key);
+async function bytes(path: string): Promise<ArrayBuffer> {
+  const own = packed.get(path.startsWith('voice/') ? spoken.get(path.slice(6)) ?? '' : path.slice(6));
+  // Unpacked by hand, because a page may not be allowed to fetch a data: address.
+  if (own) return Uint8Array.from(atob(own.slice(own.indexOf(',') + 1)), (ch) => ch.charCodeAt(0)).buffer;
+  const r = await fetch(`${import.meta.env.BASE_URL}audio/${path}.${KIND}`);
+  if (!r.ok) throw new Error(path);
+  return r.arrayBuffer();
+}
+
 const loaded = new Map<string, Promise<AudioBuffer | null>>();
 function load(path: string): Promise<AudioBuffer | null> {
   let p = loaded.get(path);
   if (!p) {
-    p = fetch(`/audio/${path}.opus`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => ctx!.decodeAudioData(b)).catch(() => null);
+    p = bytes(path).then((b) => ctx!.decodeAudioData(b)).catch(() => null);
     loaded.set(path, p);
   }
   return p;
@@ -65,7 +81,8 @@ function load(path: string): Promise<AudioBuffer | null> {
 
 let speaking: AudioBufferSourceNode | null = null;
 let turn = 0;
-export function voice(id: string): void {
+/** `started` hears how long it will take, in seconds. */
+export function voice(id: string, started?: (seconds: number) => void): void {
   hush();
   if (!ctx) return;
   const mine = ++turn;
@@ -74,6 +91,7 @@ export function voice(id: string): void {
     speaking = new AudioBufferSourceNode(ctx!, { buffer });
     speaking.connect(voices);
     speaking.start();
+    started?.(buffer.duration);
     levels();
   });
 }
@@ -200,6 +218,13 @@ export function playEvent(e: GameEvent): void {
       return hiss(420, 1.2, 0.9, 0.6);
     case 'pins': return [0, 1, 2].forEach((i) => tone('triangle', 1500 + i * 300, 900, 0.08, 0.16, i * 0.03));
     case 'whoosh': return hiss(420, 1, 0.7, 0.5);
+    case 'boing':
+      tone('sine', 160, 720, 0.28, 0.45);
+      return tone('triangle', 240, 980, 0.34, 0.2, 0.05);
+    case 'lit':
+      hiss(2600, 0.7, 0.3, 0.45);
+      return [440, 554, 659].forEach((f, i) => tone('triangle', f, f, 0.35, 0.2, 0.12 + i * 0.09));
+    case 'honk': return [0, 0.22].forEach((at) => [740, 932, 1109].forEach((f) => tone('sine', f, f * 0.97, at ? 0.42 : 0.14, 0.09, at)));
     case 'poof': return hiss(800, 0.5, 0.25, 0.5);
     case 'snare': return tone('triangle', 200, 210, 0.3, 0.4);
     case 'pickup': return tone('square', 900, 1400, 0.12, 0.14);
@@ -215,6 +240,14 @@ export function playEvent(e: GameEvent): void {
     case 'snap': return [1900, 1300].forEach((f, i) => tone('triangle', f, f * 0.4, 0.14, 0.35, i * 0.04));
     case 'lever': return [320, 210, 440].forEach((f, i) => tone('square', f, f * 0.8, 0.09, 0.2, i * 0.12));
     case 'reveal': case 'chest': return [523, 659, 784, 1047, 1319].forEach((f, i) => tone('triangle', f, f, 0.3, 0.24, i * 0.07));
+    // Up a pentatonic scale, so any order sounds as if it is getting somewhere.
+    case 'chime': {
+      const f = [523, 587, 659, 784, 880, 1047][Math.min(5, e.n)]!;
+      tone('triangle', f, f, 0.7, 0.3);
+      return tone('sine', f * 2.76, f * 2.76, 0.35, 0.1);
+    }
+    case 'solved': return [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone('triangle', f, f, 0.5, 0.26, i * 0.11));
+    case 'curio': return e.first ? [659, 988, 1319].forEach((f, i) => tone('triangle', f, f, 0.3, 0.2, i * 0.09)) : undefined;
     case 'pinned': return [0, 0.07, 0.14].forEach((at) => tone('triangle', 1200, 500, 0.07, 0.3, at));
     case 'freed': return tone('triangle', 300, 1200, 0.18, 0.3);
     case 'use': return tone('sine', 420, 840, 0.18, 0.3);

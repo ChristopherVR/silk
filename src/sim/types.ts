@@ -52,7 +52,7 @@ export interface Campaign {
 }
 
 export type PlayerState =
-  | 'free' | 'attack' | 'heavy' | 'dodge' | 'parry' | 'heal' | 'special' | 'item' | 'thread' | 'hurt' | 'pinned' | 'down' | 'dead';
+  | 'free' | 'attack' | 'heavy' | 'dodge' | 'parry' | 'heal' | 'special' | 'item' | 'thread' | 'hurt' | 'pinned' | 'fly' | 'zip' | 'fall' | 'down' | 'dead';
 
 export interface Hit {
   damage: number;
@@ -88,6 +88,15 @@ export interface Player {
   /** Knockback velocity. */
   kx: number;
   ky: number;
+  /** Where a spring or a ribbon is about to put them down. */
+  tx: number;
+  ty: number;
+  /** How fast they are really going, on ice. */
+  sx: number;
+  sy: number;
+  /** The last good solid floor they stood on. */
+  safeX: number;
+  safeY: number;
   state: PlayerState;
   /** Ticks spent in the current state. */
   t: number;
@@ -120,13 +129,17 @@ export interface Player {
   pending: (Hit & { t: number }) | null;
 }
 
-export type MobKind = 'lint' | 'moth' | 'peg' | 'soldier' | 'sock' | 'popper' | 'cog';
+// These list what ships with the game. Packs add more ids at run time (packs.ts), so anything looked
+// up by a kind has to come from the tables they add to.
+export type MobKind = 'lint' | 'moth' | 'peg' | 'soldier' | 'sock' | 'popper' | 'cog' | 'mouse' | 'bee'
+  | 'duck' | 'ant' | 'car' | 'snip' | 'spark' | 'spider' | 'dancer' | 'snowman' | 'robin' | 'flake';
 export type BossKind =
-  | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking'
-  | 'biglint' | 'snapper' | 'marshal' | 'crackjaw';
+  | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking' | 'prima' | 'vane'
+  | 'biglint' | 'snapper' | 'marshal' | 'crackjaw'
+  | 'measure' | 'oddsock' | 'crust' | 'roly' | 'unpicker' | 'metronome' | 'cactus';
 export type EnemyKind = MobKind | BossKind;
 export type EnemyState =
-  | 'sleep' | 'wake' | 'stalk' | 'windup' | 'active' | 'recover' | 'stagger' | 'roar' | 'dead';
+  | 'sleep' | 'roam' | 'wake' | 'stalk' | 'windup' | 'active' | 'recover' | 'stagger' | 'roar' | 'dead';
 
 export interface Enemy {
   id: number;
@@ -172,10 +185,12 @@ export interface Enemy {
     last: string;
     /** Summoned: worth nothing, gone when the fight ends. */
     minion: boolean;
+    /** Where it goes on its rounds, and whether it is on the way out. */
+    walk?: { x: number; y: number; out: boolean };
   };
 }
 
-export type ShotKind = 'pin' | 'needle' | 'button' | 'bubble' | 'lid' | 'ball' | 'card' | 'shot' | 'dust' | 'spark' | 'bomb';
+export type ShotKind = 'pin' | 'needle' | 'button' | 'bubble' | 'lid' | 'ball' | 'card' | 'shot' | 'dust' | 'spark' | 'bomb' | 'note' | 'feather' | 'snow';
 
 export interface Projectile {
   id: number;
@@ -228,6 +243,8 @@ export interface Hazard {
   life: number;
   damage: number;
   struck: number[];
+  /** Part of the place and not of a fight: it hurts whoever is there, whichever side they are on. */
+  trap?: 'press' | 'burner' | 'steam' | 'icicle';
 }
 
 /** Boss mechanics that ask the party to cooperate. Solo, each has a one-person answer. */
@@ -273,10 +290,14 @@ export type GameEvent =
   | { e: 'parry'; x: number; y: number; who: number }
   | { e: 'evade'; x: number; y: number; who: number }
   | { e: 'dodge' | 'heal' | 'special' | 'down' | 'revived' | 'levelup' | 'shoot' | 'use' | 'freed' | 'pinned'; x: number; y: number; who: number }
-  | { e: 'poof' | 'slam' | 'bonk' | 'roar' | 'pins' | 'snare' | 'pickup' | 'break' | 'whoosh' | 'clank' | 'boom' | 'snap' | 'pop' | 'lever' | 'chest' | 'reveal'; x: number; y: number }
+  | { e: 'poof' | 'slam' | 'bonk' | 'roar' | 'pins' | 'snare' | 'pickup' | 'break' | 'whoosh' | 'clank' | 'boom' | 'snap' | 'pop' | 'lever' | 'chest' | 'reveal' | 'boing' | 'lit' | 'honk'; x: number; y: number }
   /** Something was gained by one player. */
   | { e: 'loot'; who: number; what: 'weapon' | 'charm' | 'item' | 'wax'; id: string; n: number }
   | { e: 'talk'; who: number; npc: string }
+  | { e: 'curio'; who: number; id: string; first: boolean }
+  /** Part of a puzzle answered. `n` climbs as it goes right. */
+  | { e: 'chime'; x: number; y: number; n: number }
+  | { e: 'solved'; x: number; y: number }
   | { e: 'rest'; who: number }
   | { e: 'line'; id: string }
   | { e: 'fight' | 'victory'; boss: BossKind }
@@ -301,6 +322,8 @@ export interface World {
   /** Which arena the party is in a fight in. */
   arena: string;
   flags: string[];
+  /** How far along each of this zone's puzzles is: see puzzles.ts. */
+  puzzles: number[][];
   /** Bitmask over zone.floor: which conditional floors exist right now. */
   open: number;
   /** Times the story has been finished. Each one makes everything harder. */

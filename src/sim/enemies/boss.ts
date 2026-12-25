@@ -3,7 +3,7 @@ import { DIFFICULTY, PLAYER, SCALE } from '../data.ts';
 import { TAU, angleDiff, clamp, dist, normalize } from '../math.ts';
 import { isStanding } from '../player.ts';
 import { DT, type BossKind, type Enemy, type MobKind, type Player, type Rite, type ShotKind, type World } from '../types.ts';
-import type { Arena } from '../zone.ts';
+import type { Arena, Loot } from '../zone.ts';
 
 /** Which set of drawings an attack uses: see client/art/boss.ts. */
 export type PoseId = 'sweep' | 'backhand' | 'thrust' | 'spit' | 'leap' | 'roll' | 'clench' | 'cast' | 'spin' | 'grab';
@@ -54,7 +54,19 @@ export interface BossDef {
   phases: number[];
   /** Move that opens phase 2, 3... */
   enter: string[];
+  /** One short fight: no scene, no last words, and the mini-boss song. */
   mini?: true;
+  /** Behind a puzzle. The scrapbook only hints at it. */
+  secret?: true;
+  /** What everyone gets the first time, on top of buttons. */
+  prize?: Loot;
+  /** Packs: borrow another boss's body, turned this far round the colour wheel, and a song. */
+  looks?: BossKind;
+  hue?: number;
+  song?: string;
+  /** Packs: a picture for a body. `whole`: it comes with its own arms and legs. */
+  art?: string;
+  whole?: true;
   moves: Record<string, Move>;
 }
 
@@ -376,7 +388,8 @@ export const rite = (kind: Rite['kind'], damage: number, life: number, o: Tune =
       w.rites.push({ ...base, pts, r: 72, who: [] });
     } else {
       const mate = team.filter((p) => p !== mark).sort((a, b) => dist(a.x, a.y, mark.x, mark.y) - dist(b.x, b.y, mark.x, mark.y))[0];
-      w.rites.push({ ...base, pts: mate ? [] : [{ x: mark.x, y: mark.y }], r: 430, who: mate ? [mark.id, mate.id] : [mark.id] });
+      // A small room has to leave space to get far enough away, even from the middle of it.
+      w.rites.push({ ...base, pts: mate ? [] : [{ x: mark.x, y: mark.y }], r: Math.min(430, arena.r * 0.8), who: mate ? [mark.id, mate.id] : [mark.id] });
     }
   },
   ...o,

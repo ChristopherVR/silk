@@ -1,8 +1,9 @@
 import { emit, explode, fire, hitPlayer, isBoss, random, setEnemy, strikeArc, strikeCircle } from '../combat.ts';
 import { angleDiff, clamp, dist, normalize } from '../math.ts';
 import { isStanding } from '../player.ts';
-import { DT, type Enemy, type MobKind, type Player, type World } from '../types.ts';
-import { confine, type Zone } from '../zone.ts';
+import { spillAt } from '../terrain.ts';
+import { DT, type Enemy, type MobKind, type Player, type ShotKind, type World } from '../types.ts';
+import { confine, driftAt, type Zone } from '../zone.ts';
 
 export interface MobDef {
   name: string;
@@ -18,6 +19,14 @@ export interface MobDef {
   recover: number;
   /** Distance at which it commits to an attack. */
   range: number;
+  /** Whose habits it has, if not its own. */
+  acts?: MobKind;
+  /** Packs: whose drawing to borrow, or a picture of its own. */
+  looks?: MobKind;
+  art?: string;
+  hue?: number;
+  /** What it throws, if it throws. */
+  throws?: ShotKind;
 }
 const def = (name: string, hp: number, poise: number, radius: number, speed: number, sight: number, damage: number, buttons: number, windup: number, active: number, recover: number, range: number): MobDef =>
   ({ name, hp, poise, radius, speed, sight, damage, buttons, windup, active, recover, range });
@@ -30,17 +39,39 @@ export const MOBS: Record<MobKind, MobDef> = {
   sock: def('Sock Eel', 66, 30, 32, 260, 460, 22, 20, 40, 10, 92, 34),
   popper: def('Hot Kernel', 26, 12, 24, 235, 520, 30, 12, 44, 4, 1, 80),
   cog: def('Loose Cog', 80, 60, 32, 330, 560, 18, 20, 30, 170, 70, 560),
+  // Comes at you twice as fast as a lint bunny, then stops dead while somebody winds it up.
+  mouse: { ...def('Clockwork Mouse', 48, 22, 26, 250, 520, 15, 18, 22, 24, 74, 210), acts: 'lint' },
+  // Hangs back like a moth, but closer, and quicker to let fly.
+  bee: { ...def('Pin Bee', 38, 14, 24, 225, 560, 13, 18, 22, 10, 56, 270), acts: 'moth' },
+  // The Drawer and the Machine: shears on legs. All blade in front, all hinge behind.
+  snip: { ...def('Snip Beetle', 66, 38, 30, 120, 430, 18, 18, 32, 9, 58, 130), acts: 'peg' },
+  // The Washing Line: skims about the place until it runs out of puff.
+  duck: { ...def('Bath Duck', 60, 40, 30, 300, 520, 16, 20, 34, 150, 80, 520), acts: 'cog' },
+  // The Pantry: never one.
+  ant: { ...def('Sugar Ant', 24, 10, 20, 235, 520, 9, 8, 20, 16, 34, 130), acts: 'lint' },
+  // The Attic: a long run-up and no brakes.
+  car: { ...def('Wind-up Car', 58, 34, 30, 200, 620, 18, 19, 38, 40, 70, 420), acts: 'lint' },
+  // The Machine: keeps its distance and spits.
+  spark: { ...def('Loose Spark', 40, 14, 22, 260, 560, 15, 18, 20, 10, 48, 300), acts: 'moth', throws: 'spark' },
+  // Under the floor: waits on its thread, and then does not wait.
+  spider: { ...def('Bobbin Spider', 56, 26, 28, 215, 380, 20, 20, 26, 26, 52, 250), acts: 'lint' },
+  // The Music Box: lovely turn, no idea where it is going.
+  dancer: { ...def('Little Dancer', 54, 30, 26, 270, 520, 17, 20, 32, 130, 74, 480), acts: 'cog' },
+  // The Windowsill, in its winter coat.
+  snowman: { ...def('Snow Bobby', 70, 34, 30, 90, 660, 18, 20, 50, 8, 46, 520), acts: 'soldier', throws: 'snow' },
+  robin: { ...def('Cross Robin', 44, 18, 24, 240, 540, 15, 18, 26, 22, 48, 260), acts: 'lint' },
+  flake: { ...def('Cold Snap', 28, 12, 24, 210, 520, 28, 14, 44, 4, 1, 80), acts: 'popper' },
 };
 
 /**
- * Seven habits:
+ * Seven habits, which newer regulars borrow (`acts`):
  *  lint pounces, moths keep their distance and dive-dust, peg crabs block the front,
  *  soldiers hold a line and shoot, sock eels travel under the floor, kernels blow up
  *  (on each other too), cogs ricochet until they run down.
  */
 export function stepMob(w: World, e: Enemy, zone: Zone): void {
   const m = MOBS[e.kind as MobKind];
-  e.t++;
+  const habit = m.acts ?? (e.kind as MobKind);
   let near: Player | null = null;
   let nearD = Infinity;
   for (const p of w.players) {
@@ -51,6 +82,12 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
     }
   }
   const sight = e.mem.minion ? 2000 : m.sight;
+  // A big place has a great many of these. The ones nobody is near can wait.
+  if ((e.state === 'sleep' && nearD > sight && !(e.mem.walk && nearD < 3000)) || (e.state === 'roam' && nearD > 3000)) {
+    if (habit === 'sock') e.z = -1;
+    return;
+  }
+  e.t++;
   const strike = { damage: m.damage, knock: 280, parryable: true };
   let vx = 0;
   let vy = 0;
@@ -62,9 +99,25 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
 
   switch (e.state) {
     case 'sleep':
-      if (e.kind === 'sock') e.z = -1;
+      if (habit === 'sock') e.z = -1;
       if (nearD < sight) setEnemy(e, 'stalk');
+      else if (e.mem.walk) setEnemy(e, 'roam');
       break;
+    case 'roam': {
+      if (nearD < sight) {
+        setEnemy(e, 'stalk');
+        break;
+      }
+      const at = e.mem.walk!;
+      const [x, y] = at.out ? [at.x, at.y] : [e.homeX, e.homeY];
+      if (dist(e.x, e.y, x, y) < 24 || e.t > 1500) {
+        at.out = !at.out;
+        e.t = 0;
+      }
+      [e.dx, e.dy] = normalize(x - e.x, y - e.y);
+      go(e.dx, e.dy, 0.4);
+      break;
+    }
     case 'stalk': {
       const lost = !near || nearD > sight * 1.8 || (!e.mem.minion && dist(e.x, e.y, e.homeX, e.homeY) > 950);
       if (lost) {
@@ -76,7 +129,7 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
       }
       const p = near!;
       const [nx, ny] = normalize(p.x - e.x, p.y - e.y);
-      if (e.kind === 'peg') {
+      if (habit === 'peg') {
         // Turns slowly: that is the way round it.
         const a = Math.atan2(e.dy, e.dx);
         const b = a + clamp(angleDiff(a, Math.atan2(ny, nx)), -0.03, 0.03);
@@ -86,7 +139,7 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
         e.dx = nx;
         e.dy = ny;
       }
-      if (e.kind === 'sock') e.z = -1;
+      if (habit === 'sock') e.z = -1;
       if (nearD < m.range && e.t > 12) {
         e.mem.struck = [];
         e.tx = p.x;
@@ -94,7 +147,7 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
         setEnemy(e, 'windup');
         break;
       }
-      if (e.kind === 'moth') {
+      if (habit === 'moth') {
         // Flit in loops rather than straight at you.
         const s = Math.sin(e.t * 0.07 + e.id);
         go(nx - ny * s * 1.4, ny + nx * s * 1.4);
@@ -102,20 +155,20 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
       break;
     }
     case 'windup':
-      if (e.kind === 'soldier' && near && e.t < m.windup - 14) [e.dx, e.dy] = normalize(near.x - e.x, near.y - e.y);
-      if (e.kind === 'moth') go(-e.dx, -e.dy, 0.6);
-      if (e.kind === 'popper' && near) go(e.dx, e.dy, 0.4);
+      if (habit === 'soldier' && near && e.t < m.windup - 14) [e.dx, e.dy] = normalize(near.x - e.x, near.y - e.y);
+      if (habit === 'moth') go(-e.dx, -e.dy, 0.6);
+      if (habit === 'popper' && near) go(e.dx, e.dy, 0.4);
       if (e.t >= m.windup) setEnemy(e, 'active');
       break;
     case 'active':
-      switch (e.kind) {
+      switch (habit) {
         case 'lint':
           vx = e.dx * 520;
           vy = e.dy * 520;
           strikeCircle(w, e, e.radius, strike);
           break;
         case 'moth':
-          if (e.t === 1) for (const k of [-0.22, 0, 0.22]) fire(w, e, 'dust', Math.atan2(e.dy, e.dx) + k, 260, { damage: m.damage, r: 14, life: 110, pink: k === 0 });
+          if (e.t === 1) for (const k of [-0.22, 0, 0.22]) fire(w, e, m.throws ?? 'dust', Math.atan2(e.dy, e.dx) + k, 260, { damage: m.damage, r: 14, life: 110, pink: k === 0 });
           break;
         case 'peg':
           vx = e.dx * 420;
@@ -124,7 +177,7 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
           break;
         case 'soldier':
           if (e.t === 1) {
-            fire(w, e, 'shot', Math.atan2(e.dy, e.dx), 560, { damage: m.damage, r: 10, life: 100, pink: true });
+            fire(w, e, m.throws ?? 'shot', Math.atan2(e.dy, e.dx), 560, { damage: m.damage, r: 10, life: 100, pink: true });
             emit(w, { e: 'pop', x: e.x, y: e.y });
           }
           vx = -e.dx * 90;
@@ -173,8 +226,8 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
       if (e.t >= m.active) setEnemy(e, 'recover');
       break;
     case 'recover':
-      if (e.kind === 'soldier' && near && nearD < 300) go(-e.dx, -e.dy);
-      if (e.kind === 'moth') go(-e.dx, -e.dy, 0.7);
+      if (habit === 'soldier' && near && nearD < 300) go(-e.dx, -e.dy);
+      if (habit === 'moth') go(-e.dx, -e.dy, 0.7);
       if (e.t >= m.recover) setEnemy(e, 'stalk');
       break;
     case 'stagger':
@@ -190,8 +243,13 @@ export function stepMob(w: World, e: Enemy, zone: Zone): void {
       vy += ((e.y - o.y) / d) * 90;
     }
   }
-  const nx = e.x + vx * DT;
-  const ny = e.y + vy * DT;
+  // They are used to the ice, but honey is honey.
+  const slow = habit === 'moth' ? 1 : Math.min(1, spillAt(zone, e.x, e.y)?.pace ?? 1);
+  vx *= slow;
+  vy *= slow;
+  const [cx, cy] = habit === 'moth' ? [0, 0] : driftAt(zone, e.x, e.y);
+  const nx = e.x + (vx + cx) * DT;
+  const ny = e.y + (vy + cy) * DT;
   // Moths fly, but not through walls of the box.
   [e.x, e.y] = confine(zone, nx, ny, e.radius, w.open, null);
 }

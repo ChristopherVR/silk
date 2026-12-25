@@ -1,7 +1,9 @@
 import { cleanCampaign, cleanProfile } from '../net/protocol.ts';
 import type { Bag } from '../sim/data.ts';
 import type { Campaign, HeroId, Player, Profile } from '../sim/types.ts';
+import { PACKS } from '../sim/packs.ts';
 import { newCampaign } from '../sim/world.ts';
+import { store } from './store.ts';
 
 /** One character per hero and couch seat, plus one story, kept in this browser. */
 const heroKey = (seat: number, hero: HeroId) => `silk:${seat}:${hero}`;
@@ -9,18 +11,44 @@ const STORY = 'silk:story';
 
 function read(key: string): unknown {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? '{}');
+    return JSON.parse(store.get(key) ?? '{}');
   } catch {
     return {};
   }
 }
 export const loadHero = (seat: number, hero: HeroId, name: string): Profile =>
   cleanProfile({ ...(read(heroKey(seat, hero)) as object), hero, name });
-export const saveHero = (seat: number, p: Player, bag: Bag | null) =>
-  localStorage.setItem(heroKey(seat, p.hero), JSON.stringify({ hero: p.hero, stats: p.stats, buttons: p.buttons, ...(bag ? { bag } : {}) }));
+export function saveHero(seat: number, p: Player, bag: Bag | null): void {
+  const key = heroKey(seat, p.hero);
+  const was = (read(key) as { bag?: Partial<Bag> }).bag;
+  // Nothing in the game takes gear away, so anything missing came from a pack that is not here just
+  // now. Keep it for when the pack comes back.
+  const kept = bag && { ...bag, weapons: { ...was?.weapons, ...bag.weapons }, charms: [...new Set([...(Array.isArray(was?.charms) ? was.charms : []), ...bag.charms])] };
+  store.set(key, JSON.stringify({ hero: p.hero, stats: p.stats, buttons: p.buttons, ...(kept ? { bag: kept } : was ? { bag: was } : {}) }));
+}
 
-export const loadStory = (): Campaign => cleanCampaign(read(STORY));
-export const saveStory = (c: Campaign) => localStorage.setItem(STORY, JSON.stringify(c));
+/** Something for a hero's purse, from outside the game. */
+export function slip(seat: number, hero: HeroId, buttons: number): void {
+  const p = loadHero(seat, hero, '');
+  store.set(heroKey(seat, hero), JSON.stringify({ ...(read(heroKey(seat, hero)) as object), hero, buttons: p.buttons + buttons }));
+}
+
+/** Which packs are switched on is this browser's choice, not part of the story, so it has its own key. */
+const PACKS_ON = 'silk:packs';
+export function packsOn(): string[] {
+  const on = read(PACKS_ON);
+  return Array.isArray(on) ? PACKS.map((p) => p.id).filter((id) => on.includes(id)) : [];
+}
+export function switchPack(id: string, on: boolean): void {
+  store.set(PACKS_ON, JSON.stringify([...packsOn().filter((o) => o !== id), ...(on ? [id] : [])]));
+}
+const noPacks = (flags: string[]) => flags.filter((f) => !f.startsWith('pack:'));
+
+export function loadStory(): Campaign {
+  const c = cleanCampaign(read(STORY));
+  return { ...c, flags: [...noPacks(c.flags), ...packsOn().map((id) => `pack:${id}`)] };
+}
+export const saveStory = (c: Campaign) => store.set(STORY, JSON.stringify({ ...c, flags: noPacks(c.flags) }));
 export const resetStory = (difficulty: Campaign['difficulty']) => saveStory({ ...newCampaign(), difficulty });
 
 /**

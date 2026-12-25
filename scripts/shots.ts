@@ -2,17 +2,21 @@
  * Plays the real game in headless Chrome and saves screenshots to ./shots.
  * Needs the dev build running (pnpm dev:up). Exits non-zero on any page error.
  *   pnpm shots                    everything
- *   pnpm shots zones bosses       only some: menus scenes zones bosses journey moments pads online
+ *   pnpm shots zones bosses       only some: menus scenes zones biomes bosses secrets journey road moments pads online phone
  *   pnpm shots bosses:jack        one boss, more pictures
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright-core';
 import pkg from '../package.json' with { type: 'json' };
+import { loadMods } from '../src/server/mods.ts';
 import { BOSSES } from '../src/sim/enemies/bosses.ts';
+import { puzzleFlag } from '../src/sim/puzzles.ts';
 import type { Campaign } from '../src/sim/types.ts';
 import { LAMPS, ZONES } from '../src/sim/zone.ts';
 
+// Before anything lists the zones, so that expansions get their pictures taken too.
+loadMods(join(import.meta.dirname, '../mods'), () => {});
 const out = join(import.meta.dirname, '../shots');
 mkdirSync(out, { recursive: true });
 const URL_ = process.env.SILK_URL ?? `http://localhost:${pkg.config.webPort}`;
@@ -29,10 +33,11 @@ async function open(save?: Campaign, url = URL_): Promise<Page> {
   page.setDefaultTimeout(10_000);
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
   page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && errors.push(m.text()));
-  if (save) await page.addInitScript(([s, t]) => {
+  if (save) await page.addInitScript(([s, t, packs]) => {
     localStorage.setItem('silk:story', s!);
     localStorage.setItem('silk:tips', t!);
-  }, [JSON.stringify(save), TIPS]);
+    localStorage.setItem('silk:packs', packs!);
+  }, [JSON.stringify(save), TIPS, JSON.stringify(save.flags.flatMap((f) => (f.startsWith('pack:') ? [f.slice(5)] : [])))]);
   await page.goto(url);
   await page.waitForSelector('.title');
   return page;
@@ -66,7 +71,38 @@ async function menus(): Promise<void> {
     await shot(a, `menu-${name.toLowerCase()}`);
     await a.keyboard.press('Escape');
   }
+  await press(a, 'Play online');
+  await a.waitForTimeout(120);
+  await shot(a, 'menu-online');
+  await a.keyboard.press('Escape');
+  await press(a, 'Extras');
+  await a.waitForTimeout(120);
+  await a.locator('.extras .opt').first().click();
+  await shot(a, 'menu-extras');
+  // A broken mod is explained, a good one works at once.
+  const file = (text: string) => a.locator('input[type=file]').setInputFiles({ name: 'mod.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+  await file('{"silk":1,"id":"hatbox","name":"Mine","says":"x","charms":{"hem":{"name":"Hem","says":"x","mod":{"armor":1}}}}');
+  await a.locator('.trouble li').first().waitFor();
+  await shot(a, 'menu-extras-trouble');
+  await file('{"silk":1,"id":"pocket","name":"Pocket Money","by":"A Player","says":"One very good pocket.","charms":{"pocket":{"name":"Deep Pocket","says":"A quarter more buttons.","mod":{"greed":1.25}}},"shop":[{"kind":"charm","id":"pocket","price":10}]}');
+  await a.getByText('Pocket Money').waitFor();
+  await shot(a, 'menu-extras-mine');
+  await a.keyboard.press('Escape');
+  for (const key of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']) await a.keyboard.press(key);
+  if (!(await a.locator('.title .note').textContent())?.includes('Thirty')) errors.push('menus: the knock did nothing');
+  await shot(a, 'menu-knock');
   await a.close();
+  const book = await open(story('machine', ['lamp:drawer', 'lamp:laundry', 'lamp:attic', 'boss:baron', 'boss:mangle', 'book:measure', 'book:crust', 'puzzle:taps', 'curio:cube', 'curio:beads', 'curio:pipe', 'curio:ember']));
+  await press(book, 'Scrapbook');
+  await book.waitForTimeout(200);
+  await shot(book, 'menu-book');
+  for (const page of ['Secrets', 'Curios']) {
+    await book.getByRole('button', { name: page }).click();
+    await book.locator('.book .cell').nth(1).hover();
+    await book.waitForTimeout(120);
+    await shot(book, `menu-book-${page.toLowerCase()}`);
+  }
+  await book.close();
   const b = await open(story('box', ['boss:baron', 'boss:mangle', 'thread:red', 'thread:blue']));
   await begin(b, true);
   await b.waitForTimeout(1500);
@@ -126,7 +162,7 @@ async function scenes(): Promise<void> {
 const HOME: Record<string, string> = Object.fromEntries(Object.values(ZONES).flatMap((z) => z.arenas.map((r) => [r.id, z.lamps[0]!.id])));
 async function zones(only: string[]): Promise<void> {
   for (const z of Object.values(ZONES).filter((z) => z.id !== 'box' && (!only.length || only.includes(z.id)))) {
-    const a = await open(story(LAMPS.find((l) => l.zone === z.id)!.id));
+    const a = await open(story(LAMPS.find((l) => l.zone === z.id)!.id, z.pack ? [`pack:${z.pack}`] : []));
     await begin(a, true);
     await a.waitForTimeout(1300);
     await shot(a, `zone-${z.id}`);
@@ -140,11 +176,41 @@ async function zones(only: string[]): Promise<void> {
   }
 }
 
+/** The trick each place has, caught in the act. `until` is something true of the world when it is worth a picture. */
+const TRICKS: Record<string, [name: string, x: number, y: number, until?: string][]> = {
+  drawer: [['ribbon', 300, -1700, "p.state === 'zip' && Math.abs(p.y + 2600) < 300"], ['pins', 2900, 4100], ['buttons', -3900, 1500]],
+  laundry: [['boat', -2130, 3900, 'p.x > -1500'], ['suds', 1000, 900], ['island', 3900, 2000]],
+  pantry: [['honey', -5600, 2750], ['hob', 300, -1950, "w.hazards.some((h) => h.kind === 'fire' && h.delay <= 0)"], ['jam', 500, 700]],
+  attic: [['town', -500, 2300], ['train', -1800, 100, 'p.y < -1300'], ['books', 5500, 2300]],
+  machine: [['press', 60, 4150, "w.hazards.some((h) => h.trap === 'press' && h.delay > 0 && h.delay < 7)"], ['wheel', 500, -500], ['oil', -4700, -1300, "w.hazards.some((h) => h.trap === 'steam' && h.delay <= 0)"]],
+  floor: [['dark', 1600, 3500], ['wick', 3100, -900], ['web', -3700, -500]],
+  musicbox: [['petals', 0, -3650, "w.tick % 320 > 40 && w.tick % 320 < 90"], ['ring', 4100, 0], ['stars', 1700, 1500]],
+  sill: [['lake', -2300, 1300], ['luge', 3000, -2650, 'p.x < 2700'], ['icicle', 2500, 500, "w.hazards.some((h) => h.trap === 'icicle' && h.delay > 0 && h.delay < 7)"]],
+};
+async function biomes(only: string[]): Promise<void> {
+  for (const [id, spots] of Object.entries(TRICKS).filter(([z]) => !only.length || only.includes(z))) {
+    const a = await open(story(ZONES[id]!.lamps[0]!.id, id === 'floor' ? ['wick:deep', 'wick:two'] : []));
+    await begin(a);
+    await cheat(a, 'w.enemies = w.enemies.filter((e) => e.hp > 0 && e.state !== "x"); w.players[0].mods.hp = w.players[0].hp = 3000;');
+    for (const [name, x, y, until] of spots) {
+      await cheat(a, `Object.assign(w.players[0], { x: ${x}, y: ${y}, state: 'free', t: 0, dx: 0, dy: -1 });`);
+      await a.waitForTimeout(1100);
+      if (name === 'ribbon') await a.keyboard.down('KeyW');
+      if (name === 'luge') await a.keyboard.down('KeyA');
+      if (until) await a.waitForFunction(`(() => { const w = window.silk.session().debugWorld; const p = w.players[0]; return ${until}; })()`, undefined, { timeout: 30_000 }).catch(() => errors.push(`biomes: never saw ${id} ${name}`));
+      await shot(a, `biome-${id}-${name}`);
+      for (const k of ['KeyW', 'KeyA']) await a.keyboard.up(k);
+    }
+    await a.close();
+  }
+}
+
 async function bosses(only: string[]): Promise<void> {
   const ids = (Object.keys(BOSSES) as (keyof typeof BOSSES)[]).filter((id) => !only.length || only.includes(id));
   for (const id of ids) {
     const arena = Object.values(ZONES).flatMap((z) => z.arenas).find((r) => r.id === id)!;
-    const a = await open(story(HOME[id]!));
+    const home = Object.values(ZONES).find((z) => z.arenas.includes(arena))!;
+    const a = await open(story(HOME[id]!, [...(arena.needs ? [arena.needs] : []), ...(home.pack ? [`pack:${home.pack}`] : [])]));
     await begin(a, true);
     await cheat(a, `w.players.forEach((p, i) => { p.x = ${arena.x} + i * 260 - 130; p.y = ${arena.y} + ${arena.r} * 0.45; p.mods.hp = p.hp = 2000; });`);
     // Every other picture is taken with the boss driven into its last phase.
@@ -173,6 +239,55 @@ async function bosses(only: string[]): Promise<void> {
     }
     await a.close();
   }
+}
+
+/** Each puzzle as you find it and as you leave it, and a curio in each place. */
+async function secrets(only: string[]): Promise<void> {
+  await Promise.all(Object.values(ZONES).filter((z) => (z.puzzles?.length || z.curios?.length) && (!only.length || only.includes(z.id))).map(async (z) => {
+    const a = await open(story(z.lamps[0]!.id, z.pack ? [`pack:${z.pack}`] : []));
+    await begin(a);
+    const to = (x: number, y: number) => cheat(a, `w.enemies = w.enemies.filter((e) => e.kind in {}); Object.assign(w.players[0], { x: ${x}, y: ${y}, iframes: 9999 });`);
+    for (const p of z.puzzles ?? []) {
+      // Together if they are together; the first, if they are scattered about.
+      const seen = p.parts.filter((o) => Math.hypot(o.x - p.parts[0]!.x, o.y - p.parts[0]!.y) < 700);
+      const mid = (k: 'x' | 'y') => seen.reduce((s, o) => s + o[k], 0) / seen.length;
+      await to(mid('x') + 40, mid('y') + 150);
+      await a.waitForTimeout(1500);
+      await shot(a, `secret-${p.id}`);
+      await to(p.gate.x + 60, p.gate.y + 130);
+      await a.waitForTimeout(700);
+      await shot(a, `secret-${p.id}-shut`);
+      // One hit, or step, away from done, then done with a real key.
+      const last = p.parts[p.kind === 'echo' ? p.start!.at(-1)! : p.parts.length - 1]!;
+      const state = p.kind === 'order' ? p.parts.map((_, i) => Number(i < p.parts.length - 1)) : p.kind === 'turn' ? p.faces!.map((f, i) => (i < p.parts.length - 1 ? 0 : f.length - 1))
+        : p.kind === 'flip' ? p.parts.map((_, i) => Number(i < p.parts.length - 2)) : p.kind === 'step' ? p.parts.map(() => p.need!)
+          : p.kind === 'path' ? p.parts.map((_, i) => Number(i < p.parts.length - 1)) : p.kind === 'echo' ? [2, p.start!.length, p.start!.length - 1, 900, 0] : p.kind === 'whack' ? [p.parts.length, 900, p.need! - 1] : [p.need!];
+      await to(last.x, last.y + (['step', 'lure', 'path'].includes(p.kind) ? 0 : 95));
+      await cheat(a, `w.puzzles[0] = ${JSON.stringify(state)};`);
+      if (p.kind === 'lure') await cheat(a, `w.flags.push('${puzzleFlag(p)}');`);
+      // Let the camera catch up, or the click aims from where they were.
+      await a.waitForTimeout(600);
+      if (p.kind === 'step') await cheat(a, `w.puzzles[0] = ${JSON.stringify(state)};`);
+      await a.mouse.click(800, 200);
+      await a.waitForFunction((f) => (window as any).silk.view().flags.includes(f), puzzleFlag(p)).catch(() => errors.push(`secrets: ${p.id} did not open`));
+      await a.waitForTimeout(500);
+      await shot(a, `secret-${p.id}-done`);
+    }
+    for (const c of z.curios ?? []) {
+      await to(c.x + 20, c.y + 50);
+      await a.waitForTimeout(500);
+      await shot(a, `curio-${c.id}-there`);
+      // Out on the sill the wind may have moved them on.
+      await to(c.x + 20, c.y + 50);
+      await a.keyboard.press('KeyE', { delay: 60 });
+      await a.waitForSelector('.curio').catch(() => errors.push(`secrets: ${c.id} has no card`));
+      await a.waitForTimeout(200);
+      await shot(a, `curio-${c.id}`);
+      await a.keyboard.press('Escape');
+      await a.waitForTimeout(150);
+    }
+    await a.close();
+  }));
 }
 
 const hold = async (p: Page, key: string, ms: number) => {
@@ -219,15 +334,21 @@ async function journey(): Promise<void> {
   await a.waitForSelector('.panel');
   await a.keyboard.press('Escape');
   await a.waitForTimeout(150);
-  // North into the lint.
-  await hold(a, 'w', 1200);
+  // North, out into the open. Holding the roll key runs.
+  const from = (await state(a)).players[0].y;
+  await a.keyboard.down('Space');
+  await hold(a, 'w', 3600);
+  await a.keyboard.up('Space');
+  const ran = from - (await state(a)).players[0].y;
+  if (ran < 1100) errors.push(`journey: ran only ${ran} in 3.6 seconds`);
   await a.mouse.move(800, 200);
   for (let i = 0; i < 4; i++) {
     await a.mouse.click(800, 200);
     await a.waitForTimeout(260);
   }
   await shot(a, 'journey-2-fight');
-  await cheat(a, `Object.assign(w.players[0], { x: 0, y: -250, iframes: 9999 });`);
+  const den = ZONES.drawer!.arenas.find((r) => r.id === 'baron')!;
+  await cheat(a, `Object.assign(w.players[0], { x: ${den.x}, y: ${den.y + 400}, iframes: 9999 });`);
   await a.waitForFunction(() => (window as any).silk.view().fight === 'active');
   await a.waitForTimeout(2600);
   await cheat(a, `w.enemies.find((e) => e.kind === 'baron').hp = 0;`);
@@ -246,6 +367,53 @@ async function journey(): Promise<void> {
   await a.waitForSelector('.title');
   if (!(await a.locator('.tag').textContent())?.includes('1 of 6')) errors.push('journey: progress was not saved');
   await a.close();
+}
+
+/**
+ * Runs the whole trail to each boss with nobody in the way, timing every frame: the floor is painted
+ * as you go, and that must never show. SILK_SLOW=4 pretends to be a phone.
+ */
+async function road(only: string[]): Promise<void> {
+  const slow = Number(process.env.SILK_SLOW ?? 1);
+  for (const z of Object.values(ZONES).filter((z) => z.trails?.length && (!only.length || only.includes(z.id)))) {
+    const a = await open(story(z.lamps[0]!.id, z.pack ? [`pack:${z.pack}`] : []));
+    await begin(a);
+    if (slow > 1) await (await a.context().newCDPSession(a)).send('Emulation.setCPUThrottlingRate', { rate: slow });
+    await cheat(a, 'w.enemies = [];');
+    await a.waitForTimeout(500);
+    const path = z.trails!.flat();
+    const gaps = await a.evaluate((path) => new Promise<number[]>((done) => {
+      const w = (window as any).silk.session().debugWorld;
+      const [out, start] = [[] as number[], performance.now()];
+      let [last, i] = [start, 1];
+      let [x, y] = path[0]!;
+      const tick = () => {
+        // Not the time the browser hands over: that is when the frame was due, not when it came.
+        const now = performance.now();
+        out.push(now - last);
+        let step = ((now - last) / 1000) * 460;
+        last = now;
+        while (step > 0 && i < path.length) {
+          const [tx, ty] = path[i]!;
+          const d = Math.hypot(tx - x, ty - y);
+          const k = Math.min(1, step / Math.max(d, 1));
+          [x, y] = [x + (tx - x) * k, y + (ty - y) * k];
+          step -= d;
+          if (k === 1) i++;
+        }
+        Object.assign(w.players[0], { x, y, iframes: 99 });
+        if (i < path.length && now - start < 9000) requestAnimationFrame(tick);
+        else done(out);
+      };
+      requestAnimationFrame(tick);
+    }), path);
+    const late = gaps.flatMap((g, i) => (g > 30 ? [`${i}:${Math.round(g)}`] : []));
+    gaps.sort((p, q) => p - q);
+    const q = (k: number) => gaps[Math.floor((gaps.length - 1) * k)]!.toFixed(1);
+    console.log(`${z.id.padEnd(9)} frame ms: median ${q(0.5)}, 95th ${q(0.95)}, worst ${q(1)}, over 30 (frame:ms): ${late.join(' ') || 'none'}`);
+    await shot(a, `road-${z.id}`);
+    await a.close();
+  }
 }
 
 /** The states that are hard to walk into on purpose. */
@@ -271,7 +439,7 @@ async function moments(): Promise<void> {
   await rite('tether', '[]', 'w.players.map((p) => p.id)');
   await a.waitForTimeout(200);
   await shot(a, 'moment-tether');
-  await rite('soak', '[{ x: 0, y: 0 }]', '[w.players[0].id]');
+  await rite('soak', `[{ x: ${at.baron!.x}, y: ${at.baron!.y + 300} }]`, '[w.players[0].id]');
   await a.waitForTimeout(200);
   await shot(a, 'moment-soak');
   await cheat(a, `w.rites = []; const [x, y] = [${at.baron!.x}, ${at.baron!.y}];
@@ -284,7 +452,8 @@ async function moments(): Promise<void> {
   await a.waitForTimeout(1300);
   await shot(a, 'moment-wipe');
   await a.waitForFunction(() => (window as any).silk.view().fight === 'none' && !(window as any).silk.view().wipe);
-  await cheat(a, `w.graves.forEach((g, i) => { g.x = -80 + i * 160; g.y = 1190; });`);
+  const lamp = ZONES.drawer!.lamps[0]!;
+  await cheat(a, `w.graves.forEach((g, i) => { g.x = ${lamp.x - 80} + i * 160; g.y = ${lamp.y - 160}; });`);
   await a.waitForTimeout(1500);
   await shot(a, 'moment-grave');
   await a.close();
@@ -293,6 +462,7 @@ async function moments(): Promise<void> {
 /** Two pretend gamepads, from the title to a panel and back. Real ones still deserve a try. */
 async function pads(): Promise<void> {
   const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+  page.setDefaultTimeout(10_000);
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
   await page.addInitScript(([s, t]) => {
     localStorage.setItem('silk:story', s!);
@@ -342,6 +512,7 @@ async function pads(): Promise<void> {
   await tap(0, 9);
   await page.getByText('Paused').waitFor();
   await tap(0, 13);
+  await tap(0, 13);
   await tap(0, 0);
   await page.getByRole('heading', { name: 'Controls' }).waitFor();
   await tap(0, 1);
@@ -353,11 +524,13 @@ async function pads(): Promise<void> {
 /** Two browsers, one room, over the real server. */
 async function online(): Promise<void> {
   const host = await open(story('drawer'));
+  await press(host, 'Play online');
   await press(host, 'Host online');
   await host.waitForFunction(() => location.search.includes('room='));
   const guest = await open(story('box'), host.url());
   await guest.locator('.hero').nth(2).click();
-  await press(guest, 'Join');
+  await shot(guest, 'online-invited');
+  await guest.getByRole('button', { name: /^Join room/ }).click();
   await guest.waitForFunction(() => (window as any).silk.view()?.players.length === 2);
   await guest.waitForTimeout(400);
   await guest.keyboard.down('d');
@@ -371,7 +544,87 @@ async function online(): Promise<void> {
   if (h.players.length !== 2 || Math.abs(h.players[1].x - g.players[1].x) > 3) errors.push('host and guest disagree about where the guest is');
 }
 
-const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, zones, bosses, journey, moments, pads, online };
+/** Thumbs only, both ways up. SILK_URL can point it at the published build, which has no debug handle. */
+async function phone(): Promise<void> {
+  await Promise.all(([['wide', 844, 390], ['tall', 390, 844]] as const).map(async ([way, width, height]) => {
+    const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })).newPage();
+    page.setDefaultTimeout(10_000);
+    page.on('pageerror', (e) => errors.push(`phone: ${e.stack ?? e.message}`));
+    page.on('console', (m) => m.type() === 'error' && errors.push(`phone: ${m.text()}`));
+    await page.addInitScript((s) => { if (!localStorage.getItem('silk:story')) localStorage.setItem('silk:story', s); }, JSON.stringify(story('drawer', ['lamp:sill'])));
+    await page.goto(URL_);
+    await page.waitForSelector('.title');
+    await page.waitForTimeout(700);
+    const look = (name: string) => shot(page, `phone-${way}-${name}`);
+    await look('title');
+    for (const name of ['Scrapbook', 'Extras', 'Settings', 'Controls']) {
+      await page.getByRole('button', { name, exact: true }).tap();
+      await page.waitForTimeout(250);
+      await look(name.toLowerCase());
+      await page.locator('.veil .card > .btn.main').last().tap();
+    }
+    await page.locator('.title .btn.main').tap();
+    await page.waitForSelector('.thumb.hit', { state: 'visible' });
+    await page.waitForTimeout(1200);
+    await look('play');
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', pts: [number, number, number][]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id })) });
+    const [sx, sy] = [width * 0.2, height * 0.72];
+    const at = async (cls: string) => {
+      const b = (await page.locator(`.thumb.${cls}`).boundingBox())!;
+      return [b.x + b.width / 2, b.y + b.height / 2] as const;
+    };
+    const where = () => page.evaluate(() => (window as any).silk?.view().players[0]);
+    const before = await where();
+    await touch('touchStart', [[sx, sy, 1]]);
+    await touch('touchMove', [[sx + 6, sy - 50, 1]]);
+    await page.waitForTimeout(500);
+    // A second finger, while the first is still steering.
+    const [hx, hy] = await at('hit');
+    await touch('touchStart', [[sx + 6, sy - 50, 1], [hx, hy, 2]]);
+    await page.waitForTimeout(90);
+    const mid = await where();
+    await look('swing');
+    await touch('touchEnd', []);
+    await page.waitForTimeout(500);
+    if (before && !(mid.y < before.y - 40)) errors.push(`phone ${way}: the stick did not walk`);
+    if (before && mid.state !== 'attack') errors.push(`phone ${way}: Hit did not swing (${mid.state})`);
+    if (before) {
+      const near = async (x: number, y: number) => {
+        await cheat(page, `Object.assign(w.players[0], { x: ${x}, y: ${y}, state: 'free' });`);
+        await page.waitForTimeout(500);
+      };
+      const lamp = ZONES.drawer!.lamps[0]!;
+      await near(lamp.x, lamp.y + 30);
+      await page.locator('.thumb.hand').tap({ force: true });
+      await page.waitForSelector('.panel');
+      await page.waitForTimeout(250);
+      await look('lamp');
+      await page.getByRole('button', { name: 'Charms' }).tap();
+      await page.waitForTimeout(200);
+      await page.locator('.panel > .btn.main').tap();
+      const desk = ZONES.drawer!.curios!.find((c) => c.id === 'desk')!;
+      await near(desk.x + 10, desk.y + 45);
+      await page.locator('.thumb.hand').tap({ force: true });
+      await page.waitForSelector('.curio');
+      await page.waitForTimeout(250);
+      await look('curio');
+      await page.locator('.curio .btn').tap();
+      const a = ZONES.drawer!.arenas.find((r) => r.id === 'snapper' || r.id === 'baron') ?? ZONES.drawer!.arenas[0]!;
+      await near(a.x, a.y + a.r * 0.5);
+      await page.waitForTimeout(2600);
+      await look('boss');
+    }
+    await page.locator('.thumb.small').nth(1).tap();
+    await page.waitForTimeout(250);
+    await look('pause');
+    await page.getByRole('button', { name: 'Save and leave' }).tap();
+    await page.waitForSelector('.title', { state: 'visible' });
+    await page.close();
+  }));
+}
+
+const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, zones, biomes, bosses, secrets, journey, road, moments, pads, online, phone };
 const picked = wants.length ? wants : Object.keys(all);
 const jobs = picked.map((w) => {
   const [name, ids] = w.split(':');

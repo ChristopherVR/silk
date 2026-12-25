@@ -66,6 +66,8 @@ export interface WeaponDef {
   type: WeaponType;
   power: number;
   perk: Perk;
+  /** Packs: whose drawing to borrow. */
+  looks?: string;
 }
 export const WEAPONS = {
   darning: { name: 'Darning Needle', type: 'needle', power: 1, perk: 'none' },
@@ -80,6 +82,9 @@ export const WEAPONS = {
   sling: { name: 'Button Sling', type: 'sling', power: 1, perk: 'none' },
   popgun: { name: 'Cork Popgun', type: 'sling', power: 1.12, perk: 'charge' },
   silver: { name: 'Silver Bodkin', type: 'needle', power: 1.25, perk: 'leech' },
+  ripper: { name: 'Seam Ripper', type: 'hook', power: 1.22, perk: 'bleed' },
+  baton: { name: "Maestro's Baton", type: 'needle', power: 1.2, perk: 'spark' },
+  arrow: { name: 'Weather Arrow', type: 'hook', power: 1.16, perk: 'charge' },
 } as const satisfies Record<string, WeaponDef>;
 export type WeaponId = keyof typeof WEAPONS;
 export const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
@@ -120,8 +125,10 @@ export interface CharmDef {
   says: string;
   /** Added to the base value, or multiplied when the key is in SCALES. */
   mod: Partial<Mods>;
+  /** Packs: whose picture to borrow. */
+  looks?: string;
 }
-const SCALES: (keyof Mods)[] = ['speed', 'regen', 'dodgeCost', 'power', 'poise', 'thread', 'revive', 'greed', 'luck'];
+export const SCALES: (keyof Mods)[] = ['speed', 'regen', 'dodgeCost', 'power', 'poise', 'thread', 'revive', 'greed', 'luck'];
 
 export const CHARMS = {
   spare: { name: 'Spare Button', says: '+25 health.', mod: { hp: 25 } },
@@ -140,6 +147,18 @@ export const CHARMS = {
   whistle: { name: 'Kettle Whistle', says: 'Specials cost 15 less meter.', mod: { specialCost: -15 } },
   padding: { name: 'Cotton Padding', says: 'Take 12% less damage.', mod: { armor: 0.12 } },
   gauze: { name: 'Royal Gauze', says: '+12% damage, and hits mend you a touch.', mod: { power: 1.12, leech: 1 } },
+  tape: { name: 'Tape Measure', says: '+5% speed, and rolls cost a little less.', mod: { speed: 1.05, dodgeCost: 0.85 } },
+  pair: { name: 'The Other Sock', says: 'Threads bite harder, and friends mend faster.', mod: { thread: 1.5, revive: 1.6 } },
+  crust: { name: 'Pie Crust', says: '+15 health, and 6% less damage.', mod: { hp: 15, armor: 0.06 } },
+  wobble: { name: 'Lead Bottom', says: 'Your blows shake things a third harder.', mod: { poise: 1.33 } },
+  slipper: { name: 'Satin Slipper', says: 'Longer safety while rolling, and rolls cost less.', mod: { iframes: 3, dodgeCost: 0.85 } },
+  winder: { name: 'Winding Key', says: 'Stamina comes back a quarter faster.', mod: { regen: 1.25 } },
+  tempo: { name: 'Perfect Time', says: 'Parries are easier, and sting whatever you parried.', mod: { parryTo: 3, riposte: 18 } },
+  compass: { name: 'Brass Compass', says: '+6% speed, and better drops.', mod: { speed: 1.06, luck: 1.4 } },
+  kitetail: { name: 'Kite Tail', says: '+10 stamina, and 8 more health.', mod: { stamina: 10, hp: 8 } },
+  thorns: { name: 'Potted Cutting', says: 'Parries bite back, and you bruise less.', mod: { riposte: 20, armor: 0.05 } },
+  moonlight: { name: 'Jar of Moonlight', says: '+10% damage, and +25% more when nearly undone.', mod: { power: 1.1, desperate: 0.25 } },
+  patchwork: { name: 'Patchwork Heart', says: 'A little of everything.', mod: { hp: 12, stamina: 10, power: 1.05, heal: 6 } },
 } as const satisfies Record<string, CharmDef>;
 export type CharmId = keyof typeof CHARMS;
 export const CHARM_IDS = Object.keys(CHARMS) as CharmId[];
@@ -212,7 +231,7 @@ export const STAT_SAYS: Record<Stat, string> = { vigor: '+12 health', grit: '+8 
 export const levelCost = (s: Stats) => 40 + 24 * (s.vigor + s.grit + s.edge);
 
 /** Penny Purse's stall. `after` is how many big bosses must be beaten first. */
-export const SHOP: { kind: 'item' | 'charm' | 'weapon' | 'wax'; id: string; price: number; after: number }[] = [
+export const SHOP: { kind: 'item' | 'charm' | 'weapon' | 'wax'; id: string; price: number; after: number; pack?: string }[] = [
   { kind: 'item', id: 'pepper', price: 30, after: 0 },
   { kind: 'item', id: 'sugar', price: 35, after: 0 },
   { kind: 'item', id: 'starch', price: 45, after: 1 },

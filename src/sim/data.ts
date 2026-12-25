@@ -7,6 +7,7 @@ export * from './items.ts';
 export const PLAYER = {
   radius: 22,
   dodge: { ticks: 27, speed: 640 },
+  run: { speed: 1.5, drain: 16 },
   parry: { ticks: 24, from: 1, stamina: 10, meter: 25, poise: 38 },
   heal: { ticks: 52, at: 32 },
   special: { ticks: 36, at: 15, damage: 62, poise: 24 },
@@ -14,6 +15,11 @@ export const PLAYER = {
   hurt: { ticks: 20, iframes: 46 },
   thread: { drain: 9, range: 640, slow: 0.6, poise: 0.42, damage: 6 },
   revive: { range: 85, ticks: 70, hp: 0.4 },
+  /** Ticks in the air off a spring. */
+  fly: 48,
+  /** Units a second along a ribbon. */
+  zip: 1150,
+  fall: { ticks: 36, damage: 9 },
   /** Presses to tear free of a pin: alone, or when a friend could have come. */
   struggle: { solo: 7, party: 20, help: 0.4, bleed: 5 },
   bleed: 22 * 60,
@@ -50,6 +56,8 @@ export const TIERS = Object.keys(DIFFICULTY) as Difficulty[];
 export const SCALE = {
   bossHp: 1.05,
   mobHp: 0.45,
+  /** What regulars pay. There are a great many of them. */
+  bounty: 0.55,
   /** Extra poise per extra player, so a crowd cannot stun-lock a boss. */
   poise: 0.75,
   /** Shorter rests per extra player, since each one is a smaller target. */

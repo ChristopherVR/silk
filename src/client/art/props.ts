@@ -1,4 +1,7 @@
 import type { ShotKind } from '../../sim/types.ts';
+import { FOUND } from './found.ts';
+import { drawPicture } from './pictures.ts';
+import { SCENES } from './scenery.ts';
 import { INK, PINK, blob, blobPath, glove, gouache, grin, hose, line, pen, pieEye, round, shoe, star, type Ctx, type Pt } from './ink.ts';
 
 const box = (c: Ctx, x: number, y: number, w: number, h: number, q = 10) => () => {
@@ -200,6 +203,12 @@ const PROPS: Record<string, Draw> = {
     for (const [a, b] of [[[6, -8], [34, -22]], [[-8, -34], [-38, -44]], [[14, -66], [38, -84]], [[-8, -34], [-26, -8]]] as [Pt, Pt][]) line(c, [a, b], 6);
     line(c, [[0, -30], [6, -46]], 3, '#f2c230');
   },
+  /** A wall with nothing wrong with it, except that somebody left a thread hanging. */
+  slack: (c) => {
+    line(c, [[-6, -34], [-2, -20], [-9, -6], [-1, 6]], 4.5, 'rgba(29,20,16,.55)');
+    line(c, [[-6, -34], [-2, -20], [-9, -6], [-1, 6]], 2, '#e9d8b0');
+    line(c, [[7, -30], [4, -18], [9, -12]], 3, 'rgba(29,20,16,.4)');
+  },
   /** A seam in the world. i: 0 = shut with stitches, 1.. = open and breathing. */
   exit: (c, i, r) => {
     const open = i > 0;
@@ -285,7 +294,11 @@ const PROPS: Record<string, Draw> = {
     blob(c, round(-36, -40, 7, 5, r), '#e88f8f', { line: 0, shade: 0 });
   },
 };
-export const drawProp = (c: Ctx, kind: string, i: number): void => PROPS[kind]!(c, i, pen(i + 3));
+/** `pic:<pack>/<name>` is a picture from a pack. */
+export function drawProp(c: Ctx, kind: string, i: number): void {
+  if (kind.startsWith('pic:')) drawPicture(c, kind.slice(4), 0, 4, 150, 170);
+  else (PROPS[kind] ?? FOUND[kind] ?? SCENES[kind] ?? PROPS.button)!(c, i, pen(i + 3));
+}
 
 /** Everything that flies, pointing right. */
 const SHOTS: Record<ShotKind, (c: Ctx, pink: boolean, i: number, r: () => number) => void> = {
@@ -334,6 +347,25 @@ const SHOTS: Record<ShotKind, (c: Ctx, pink: boolean, i: number, r: () => number
   },
   dust: (c, pink, i, r) => {
     for (const [x, y, q] of [[-10, 4, 11], [7, 6, 12], [0, -7, 13]] as const) blob(c, round(x, y, q + (i % 2), q, r, 0.06), pink ? PINK : '#b9a8bd', { line: 4, dx: -3, dy: -3 });
+  },
+  note: (c, pink, i, r) => {
+    // Kept the right way up as far as it can be: the renderer turns it to face where it is going.
+    c.rotate(Math.sin(i * 1.57) * 0.3);
+    line(c, [[9, 8], [9, -26]], 9);
+    line(c, [[9, -26], [24, -20], [26, -8]], 9);
+    if (pink) line(c, [[9, 6], [9, -24]], 3.5, '#fff');
+    blob(c, round(0, 10, 14, 11, r), pink ? PINK : '#3a4a7a', { line: 5, dx: -3, dy: -3 });
+  },
+  feather: (c, pink, i, r) => {
+    c.rotate((i % 2) * 0.24 - 0.12);
+    gouache(c, () => blobPath(c, [[-30, -3], [-10, -13], [22, -9], [36, 0], [22, 9], [-10, 13], [-30, 3]]), pink ? PINK : '#2f6f7a', { line: 4.5, dx: -2, dy: -4 });
+    line(c, [[-44, 0], [22, 0]], 4, pink ? '#fff' : '#dfe6e4');
+    for (const x of [-8, 6]) line(c, [[x, 0], [x - 7, -8]], 2.5);
+    void r;
+  },
+  snow: (c, pink, i, r) => {
+    line(c, [[-34 - i * 2, -4], [-16, -3]], 6, 'rgba(255,255,255,.8)');
+    blob(c, round(0, 0, 15, 14, r, 0.04), pink ? PINK : '#ffffff', { line: 4.5, dx: -3, dy: -3 });
   },
   spark: (c, _pink, i) => {
     star(c, 0, 0, 20, '#ffd36a', 6, i * 0.5);

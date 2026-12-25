@@ -1,4 +1,6 @@
+import { MOBS } from '../../sim/enemies/mobs.ts';
 import type { MobKind } from '../../sim/types.ts';
+import { drawPicture, hasPicture } from './pictures.ts';
 import { INK, blob, blobPath, glove, gouache, grin, hose, line, pen, pieEye, round, shoe, star, type Ctx, type EyeMood, type Pt } from './ink.ts';
 
 export type MobAnim = 'sleep' | 'stalk' | 'windup' | 'active' | 'recover' | 'stagger';
@@ -215,13 +217,298 @@ const cog: Draw = (c, b) => {
   if (rolling) for (const k of [0, 1]) line(c, [[-44 - k * 8, -12 + k * 22], [-64 - k * 8, -12 + k * 22]], 5);
 };
 
-const DRAW: Record<MobKind, Draw> = { lint, moth, peg, soldier, sock, popper, cog };
+const mouse: Draw = (c, b) => {
+  const { anim, i, s, r } = b;
+  const dash = anim === 'active';
+  const low = anim === 'sleep' || anim === 'recover';
+  c.translate(anim === 'windup' ? -i * 5 : 0, dash ? -4 : anim === 'stalk' ? -Math.abs(s) * 4 : 0);
+  for (const x of [-20, 18]) {
+    blob(c, round(x, -8, 11, 11, r, 0.01), '#d9a13a', { line: 4.5, dx: -2, dy: -2 });
+    line(c, [[x + Math.cos(b.t * 6.28) * 7, -8 + Math.sin(b.t * 6.28) * 7], [x - Math.cos(b.t * 6.28) * 7, -8 - Math.sin(b.t * 6.28) * 7]], 3);
+  }
+  hose(c, [-38, -22], [-76, -30 + s * 9], 14, 5);
+  gouache(c, () => blobPath(c, [[-42, -14], [-40, -46], [-6, -60], [30, -42], [54, -20], [44, -10], [0, -8]]), '#8d98a4', { line: 5, dx: -6, dy: -6 });
+  line(c, [[-20, -54], [-14, -32], [-18, -12]], 3, 'rgba(29,20,16,.55)');
+  for (const [x, y] of [[-30, -22], [-8, -18], [8, -46]] as const) blob(c, round(x, y, 2.6, 2.6, r), INK, { line: 0, shade: 0 });
+  blob(c, round(10, -58, 13, 14, r), '#e8b0a0', { line: 4.5, dx: -2, dy: -2 });
+  blob(c, round(54, -20, 6, 5, r), '#d8432f', { line: 3.5, shade: 0 });
+  pieEye(c, 30, -34, 6.5, 9, b.eye, [0.5, 0.2], 0.3);
+  if (dash || anim === 'windup') grin(c, 38, -16, 9, 7, 4, false);
+  // The key. It stops when the mouse does.
+  c.save();
+  c.translate(-18, -62);
+  c.scale(low ? 1 : Math.cos(b.t * Math.PI * 2) || 0.2, 1);
+  line(c, [[0, 6], [0, -8]], 8);
+  for (const k of [-1, 1]) {
+    c.beginPath();
+    c.ellipse(k * 9, -17, 9, 8, 0, 0, Math.PI * 2);
+    c.lineWidth = 9;
+    c.strokeStyle = INK;
+    c.stroke();
+    c.lineWidth = 4;
+    c.strokeStyle = '#e8bd4a';
+    c.stroke();
+  }
+  c.restore();
+  if (dash) for (const k of [0, 1]) line(c, [[-60 - k * 8, -20 - k * 16], [-82 - k * 8, -20 - k * 16]], 5);
+};
+
+const bee: Draw = (c, b) => {
+  const { anim, i, s, r } = b;
+  const down = anim === 'sleep' || anim === 'recover';
+  c.translate(0, -(down ? 26 : 66 + s * 9));
+  c.rotate(anim === 'active' ? 0.55 : anim === 'windup' ? -0.3 : anim === 'stagger' ? s * 0.5 : 0);
+  const flap = down ? 0.35 : i % 2 ? 0.55 : 1;
+  for (const k of [-0.5, 0.25]) {
+    c.save();
+    c.translate(-4, -18);
+    c.rotate(k);
+    c.scale(1, flap);
+    blob(c, [[0, 0], [-15, -34], [0, -52], [15, -34]], 'rgba(214,236,240,.85)', { line: 4, shade: 0 });
+    c.restore();
+  }
+  // A dressmaker's pin where the sting should be.
+  line(c, [[-30, 4], [-62, 14]], 8);
+  line(c, [[-30, 4], [-62, 14]], 3.5, '#dfe6e4');
+  const body = () => blobPath(c, round(-6, 0, 31, 23, pen(4), 0.01));
+  gouache(c, body, '#f2c230', { line: 5, dx: -5, dy: -5 });
+  c.save();
+  body();
+  c.clip();
+  for (const x of [-24, -6]) line(c, [[x, -26], [x + 5, 0], [x, 26]], 9, '#3b2a24');
+  c.restore();
+  blob(c, round(24, -4, 18, 17, r), '#fbe08a', { line: 4.5, dx: -3, dy: -3 });
+  for (const x of [18, 30]) {
+    hose(c, [x, -20], [x + 8, -36], 5, 3);
+    blob(c, round(x + 8, -38, 4, 4, r), '#d8432f', { line: 2.5, shade: 0 });
+  }
+  pieEye(c, 20, -6, 5.5, 8, b.eye, [0.5, 0.2], -0.3);
+  pieEye(c, 32, -6, 5, 7.5, b.eye, [0.5, 0.2], 0.3);
+};
+
+const duck: Draw = (c, b) => {
+  const { anim, i, s, r } = b;
+  const go = anim === 'active';
+  c.translate(anim === 'windup' ? -i * 5 : 0, go ? -4 : 0);
+  c.rotate(go ? 0.12 * s : anim === 'windup' ? -0.14 : anim === 'stagger' ? s * 0.3 : s * 0.04);
+  gouache(c, () => blobPath(c, [[-52, -30], [-40, -8], [4, -2], [40, -12], [42, -34], [10, -44], [-30, -38], [-58, -52]]), '#f7c92e', { line: 5, dx: -6, dy: -6 });
+  blob(c, [[-28, -30], [-4, -36], [12, -24], [-8, -14]], '#e8a91c', { line: 4, shade: 0 });
+  blob(c, round(24, -64, 27, 26, r, 0.01), '#fbd84a', { line: 5, dx: -5, dy: -5 });
+  const open = go || anim === 'windup' ? 9 : 2;
+  blob(c, [[44, -68], [74, -66 - open], [70, -58 - open], [46, -58]], '#e8602c', { line: 4, shade: 0 });
+  blob(c, [[44, -56], [70, -54 + open], [46, -48]], '#d04a1c', { line: 4, shade: 0 });
+  pieEye(c, 20, -70, 7, 10, b.eye, [0.5, 0], -0.3);
+  pieEye(c, 35, -70, 6, 9, b.eye, [0.5, 0], 0.3);
+  if (go) for (const [x, y] of [[-66, -10], [-80, -26], [-60, -32]] as const) blob(c, round(x, y, 8, 8, r), 'rgba(255,255,255,.9)', { line: 3, shade: 0 });
+};
+
+const ant: Draw = (c, b) => {
+  const { anim, i, s, r } = b;
+  const run = anim === 'stalk' || anim === 'active';
+  c.translate(anim === 'windup' ? -i * 4 : 0, anim === 'active' ? -8 : 0);
+  for (const [x, k] of [[-14, 1], [0, -1], [14, 1]] as const) for (const o of [0, 1]) hose(c, [x, -16], [x + (o ? 10 : -10) + (run ? s * k * 9 : 0), 0], o ? 6 : -6, 4);
+  blob(c, round(-28, -20, 20, 15, r, 0.01), '#7a2f24', { line: 4.5, dx: -4, dy: -4 });
+  blob(c, round(0, -18, 11, 9, r), '#8f3a2c', { line: 4 });
+  blob(c, round(24, -26, 18, 17, r, 0.01), '#a04432', { line: 4.5, dx: -4, dy: -4 });
+  for (const k of [-6, 8]) hose(c, [22 + k * 0.5, -40], [28 + k, -56 + s * 3], 6, 3);
+  pieEye(c, 21, -29, 5.5, 8, b.eye, [0.5, 0], -0.3);
+  pieEye(c, 33, -29, 5, 7.5, b.eye, [0.5, 0], 0.3);
+  if (anim === 'active' || anim === 'windup') line(c, [[38, -18], [48, -14], [40, -10]], 4);
+  // Whatever it has made off with.
+  gouache(c, () => { c.beginPath(); c.roundRect(-40, -54, 24, 20, 3); }, '#fffaf0', { line: 4, dx: -3, dy: -3 });
+};
+
+const car: Draw = (c, b) => {
+  const { anim, i, t, s, r } = b;
+  const go = anim === 'active';
+  c.translate(anim === 'windup' ? -i * 7 : 0, go ? -Math.abs(s) * 4 : 0);
+  c.rotate(go ? -0.08 : anim === 'stagger' ? s * 0.2 : 0);
+  gouache(c, () => blobPath(c, [[-54, -14], [-52, -36], [-30, -42], [-18, -66], [18, -66], [28, -42], [54, -36], [58, -14], [0, -8]]), '#d8432f', { line: 5, dx: -6, dy: -6 });
+  gouache(c, () => { c.beginPath(); c.roundRect(-14, -60, 28, 19, 4); }, '#bfe0ee', { line: 4, shade: 0 });
+  line(c, [[-50, -24], [54, -24]], 5, '#fffaf0');
+  for (const x of [-30, 32]) {
+    blob(c, round(x, -10, 14, 14, r, 0.01), '#2c2a33', { line: 4.5 });
+    const a = t * Math.PI * 2 * (go ? 2 : 1);
+    line(c, [[x + Math.cos(a) * 8, -10 + Math.sin(a) * 8], [x - Math.cos(a) * 8, -10 - Math.sin(a) * 8]], 4, '#f2c230');
+  }
+  pieEye(c, 36, -38, 7, 9, b.eye, [0.5, 0], -0.3);
+  pieEye(c, 50, -38, 6, 8, b.eye, [0.5, 0], 0.3);
+  if (go || anim === 'windup') grin(c, 47, -18, 11, 7, 4, false);
+  // Key in the roof.
+  c.save();
+  c.translate(0, -68);
+  c.scale(anim === 'recover' ? 1 : Math.cos(t * 6.28) || 0.2, 1);
+  line(c, [[0, 2], [0, -10]], 7);
+  for (const k of [-1, 1]) blob(c, round(k * 9, -16, 9, 8, r), '#e8bd4a', { line: 4, shade: 0 });
+  c.restore();
+  if (go) for (const k of [0, 1]) line(c, [[-68 - k * 8, -14 - k * 16], [-92 - k * 8, -14 - k * 16]], 5);
+};
+
+const snip: Draw = (c, b) => {
+  const { anim, i, s, r } = b;
+  const gape = at(b, { windup: 0.5 + i * 0.12, active: 0.02, recover: 0.12 }, 0.28 + s * 0.05);
+  for (const [x, k] of [[-22, 1], [-6, -1], [12, 1]] as const) hose(c, [x, -20], [x - 6 + (anim === 'stalk' ? s * k * 7 : 0), 0], -7, 5);
+  // The blades go in front, and so does it.
+  for (const k of [-1, 1]) {
+    c.save();
+    c.translate(20, -30);
+    c.rotate(k * gape);
+    gouache(c, () => blobPath(c, [[0, -7], [40, -9], [76, 0], [40, 6], [0, 7]]), '#dfe6e4', { line: 4.5, dx: -3, dy: -3 });
+    line(c, [[8, 0], [60, 0]], 2.5, 'rgba(29,20,16,.4)');
+    c.restore();
+  }
+  gouache(c, () => blobPath(c, [[-46, -16], [-44, -48], [-10, -62], [22, -48], [26, -20], [-8, -8]]), '#3f8a6a', { line: 5, dx: -6, dy: -6 });
+  line(c, [[-14, -61], [-10, -10]], 4);
+  for (const [x, y] of [[-30, -42], [-28, -24], [4, -46]] as const) blob(c, round(x, y, 5, 5, r), '#f2c230', { line: 2.5, shade: 0 });
+  blob(c, round(20, -30, 8, 8, r), '#d9b252', { line: 4 });
+  pieEye(c, 10, -56, 7, 9, b.eye, [0.5, 0.2], -0.3);
+  pieEye(c, 25, -53, 6, 8, b.eye, [0.5, 0.2], 0.3);
+};
+
+const spark: Draw = (c, b) => {
+  const { anim, i, s, r } = b;
+  const low = anim === 'sleep' || anim === 'recover';
+  const hot = anim === 'windup' || anim === 'active';
+  c.translate(0, -(low ? 26 : 52 + s * 7));
+  const burst = (q: number, fill: string, turn: number, ink: number) => gouache(c, () => {
+    c.beginPath();
+    for (let k = 0; k < 16; k++) c.lineTo(Math.cos((k / 16) * 6.283 + turn) * q * (k % 2 ? 0.6 : 1), Math.sin((k / 16) * 6.283 + turn) * q * (k % 2 ? 0.6 : 1));
+    c.closePath();
+  }, fill, { line: ink, shade: 0 });
+  burst((low ? 32 : 46) + (hot ? i * 5 : 0), '#f2a52c', i * 0.2, 5);
+  burst((low ? 24 : 34) + (hot ? i * 3 : 0), '#ffe38a', -i * 0.2, 0);
+  blob(c, round(0, 0, 18, 17, r), '#fffbe6', { line: 4, shade: 0 });
+  pieEye(c, -5, -3, 5.5, 8, b.eye, [0.5, 0], -0.3);
+  pieEye(c, 8, -3, 5.5, 8, b.eye, [0.5, 0], 0.3);
+  if (hot) grin(c, 2, 8, 9, 5, 3, false);
+  if (!low) for (const k of [0, 1, 2]) {
+    const a = k * 2.1 + i * 0.7;
+    line(c, [[Math.cos(a) * 40, Math.sin(a) * 40], [Math.cos(a + 0.16) * 50, Math.sin(a + 0.16) * 50], [Math.cos(a) * 60, Math.sin(a) * 60]], 4, '#fff3b0');
+  }
+};
+
+const spider: Draw = (c, b) => {
+  const { anim, i, s, r } = b;
+  const hung = anim === 'sleep';
+  const up = hung ? 66 + s * 5 : anim === 'active' ? 22 : 0;
+  if (hung) line(c, [[0, -120 - up * 0.3], [0, -400]], 3, 'rgba(240,236,250,.8)');
+  c.translate(anim === 'windup' ? -i * 5 : 0, -up);
+  for (const k of [-1, 1]) for (const [j, reach] of [[0, 54], [1, 42], [2, 30]] as const) {
+    const lift = anim === 'stalk' ? Math.max(0, s * (j % 2 ? k : -k)) * 9 : 0;
+    const foot: Pt = hung ? [k * (20 + j * 8), 8 + j * 5] : [k * reach + (anim === 'active' ? 14 : 0), -lift];
+    line(c, [[k * 12, -30], [k * (reach * 0.8), -58 + j * 10], foot], 5.5);
+  }
+  // The body is a bobbin, which is where the thread comes from.
+  gouache(c, () => { c.beginPath(); c.roundRect(-24, -56, 48, 38, 6); }, '#7a5aa8', { line: 5, dx: -5, dy: -5 });
+  for (let y = -50; y < -22; y += 7) line(c, [[-22, y], [22, y]], 2.4, 'rgba(29,20,16,.45)');
+  for (const x of [-26, 26]) blob(c, round(x, -37, 7, 25, r, 0.01), '#d79c57', { line: 4.5 });
+  for (const [x, y, q] of [[-9, -42, 7], [9, -42, 7], [-3, -28, 4], [6, -28, 4]] as const) q > 5 ? pieEye(c, x, y, q, q + 2, hung ? 'shut' : b.eye, [0.3, 0.2], x < 0 ? -0.3 : 0.3) : blob(c, round(x, y, q, q, r), '#fffaf0', { line: 2.5, shade: 0 });
+  if (anim === 'active' || anim === 'windup') for (const x of [-6, 6]) line(c, [[x, -20], [x + 1, -8]], 5, '#fffaf0');
+};
+
+const dancer: Draw = (c, b) => {
+  const { anim, i, t, s, r } = b;
+  const spin = anim === 'active';
+  const turn = spin ? Math.cos(t * 6.28) : 1;
+  c.translate(0, anim === 'stalk' ? -Math.abs(s) * 6 : 0);
+  c.rotate(anim === 'windup' ? -0.12 * i : anim === 'recover' ? 0.16 + s * 0.06 : anim === 'stagger' ? s * 0.4 : 0);
+  line(c, [[0, 0], [0, -36]], 6);
+  blob(c, [[-7, 0], [0, -12], [7, 0]], '#e58aa0', { line: 3.5, shade: 0 });
+  if (!spin) line(c, [[0, -34], [18, -22 + s * 3], [8, -14]], 5);
+  gouache(c, () => blobPath(c, [[-42, -36], [-30, -52], [0, -58], [30, -52], [42, -36], [20, -30], [0, -34], [-20, -30]]), '#f7c4d0', { line: 4.5, dx: -5, dy: -5 });
+  blob(c, [[-11, -52], [-13, -78], [0, -84], [13, -78], [11, -52]], '#d86a8a', { line: 4.5, dx: -3, dy: -3 });
+  const arm = spin ? 34 * turn : 22;
+  for (const k of [-1, 1]) hose(c, [k * 9, -76], [k * arm, spin ? -78 : -104 - s * 3], k * 6, 4);
+  blob(c, round(0, -100, 19, 19, r, 0.01), '#fff3e2', { line: 4.5, dx: -3, dy: -3 });
+  blob(c, round(0, -124, 10, 10, r), '#5b3a24', { line: 4 });
+  blob(c, [[-19, -102], [-12, -120], [12, -120], [19, -102], [0, -112]], '#5b3a24', { line: 3.5, shade: 0 });
+  pieEye(c, -5 + turn * 3, -98, 5, 8, b.eye, [0.4, 0], -0.3);
+  pieEye(c, 8 * (turn || 0.2) + 1, -98, 5, 8, b.eye, [0.4, 0], 0.3);
+  if (spin) for (const y of [-40, -80]) line(c, [[-50, y], [-30, y + 7], [30, y + 7], [50, y]], 4, 'rgba(255,250,230,.9)');
+};
+
+const snowman: Draw = (c, b) => {
+  const { anim, i, s, r } = b;
+  const throwing = anim === 'active';
+  c.translate(0, anim === 'stalk' ? -Math.abs(s) * 5 : 0);
+  c.rotate(anim === 'windup' ? -0.05 * i : throwing ? 0.1 : anim === 'stagger' ? s * 0.25 : s * 0.02);
+  blob(c, round(0, -26, 38, 30, r, 0.01), '#f4f9fd', { line: 5, dx: -7, dy: -7 });
+  blob(c, round(2, -72, 26, 25, r, 0.01), '#ffffff', { line: 5, dx: -5, dy: -5 });
+  for (const y of [-34, -20]) blob(c, round(8, y, 4, 4, r), INK, { line: 1, shade: 0 });
+  line(c, [[-22, -52], [0, -46], [26, -52]], 13);
+  line(c, [[-22, -52], [0, -46], [26, -52]], 7, '#d8432f');
+  line(c, [[-12, -48], [-18, -26]], 11);
+  line(c, [[-12, -48], [-18, -26]], 5.5, '#d8432f');
+  // A helmet, and a carrot.
+  gouache(c, () => blobPath(c, [[-26, -84], [-20, -112], [4, -122], [26, -110], [30, -84], [2, -90]]), '#2f4a7a', { line: 5, dx: -4, dy: -4 });
+  star(c, 4, -102, 9, '#f2c230');
+  blob(c, [[16, -76], [46, -70], [16, -64]], '#e8802c', { line: 4, shade: 0 });
+  pieEye(c, 2, -78, 6, 8, b.eye, [0.5, 0], -0.3);
+  pieEye(c, 17, -80, 5, 7, b.eye, [0.5, 0], 0.3);
+  const hand: Pt = throwing ? [58, -60] : anim === 'windup' ? [-34, -96 - i * 5] : [34, -36];
+  hose(c, [18, -46], hand, 8, 5, '#5b3a24');
+  if (anim === 'windup') blob(c, round(hand[0], hand[1] - 8, 13, 13, r), '#ffffff', { line: 4 });
+};
+
+const robin: Draw = (c, b) => {
+  const { anim, i, s, r } = b;
+  const low = anim === 'sleep' || anim === 'recover';
+  const fly = anim === 'active';
+  c.translate(anim === 'windup' ? -i * 5 : 0, fly ? -26 : anim === 'stalk' ? -Math.abs(s) * 16 : 0);
+  c.rotate(fly ? 0.2 : anim === 'windup' ? -0.25 : anim === 'stagger' ? s * 0.4 : 0);
+  if (!fly) for (const x of [-6, 8]) line(c, [[x, -14], [x + 2, 0], [x + 11, 0]], 4);
+  blob(c, [[-34, -30], [-66, -46], [-60, -28]], '#6a4a34', { line: 4.5, shade: 0 });
+  blob(c, round(0, -36, 35, low ? 25 : 30, r, 0.01), '#7a563c', { line: 5, dx: -5, dy: -5 });
+  blob(c, [[12, -58], [34, -38], [22, -12], [2, -18], [0, -42]], '#e0502c', { line: 3.5, shade: 0.1, dx: -3, dy: -3 });
+  c.save();
+  c.translate(-8, -40);
+  c.rotate(fly ? -0.9 + (i % 2) * 1.2 : 0.2);
+  blob(c, [[0, -6], [-34, -10], [-42, 6], [-10, 12]], '#5a3d2a', { line: 4.5, dx: -3, dy: -3 });
+  c.restore();
+  blob(c, [[34, -54], [54, -46], [34, -42]], '#e3a72f', { line: 4, shade: 0 });
+  pieEye(c, 15, -55, 6, 8, b.eye, [0.5, 0], -0.3);
+  pieEye(c, 28, -56, 5.5, 7.5, b.eye, [0.5, 0], 0.3);
+};
+
+const flake: Draw = (c, b) => {
+  const { anim, i, t, s, r } = b;
+  const hot = anim === 'windup' || anim === 'active';
+  const k = hot ? 1.08 + i * 0.12 : anim === 'sleep' ? 0.85 : 1;
+  c.translate(0, -(anim === 'sleep' ? 34 : 46 + s * 6));
+  c.scale(k, k);
+  c.save();
+  c.rotate(t * 1.047 * (hot ? 2 : 1));
+  for (const [w, col] of [[13, INK], [6.5, '#d6f0fa']] as const) for (let q = 0; q < 6; q++) {
+    const a = q * 1.047;
+    const p = (d: number, o: number): Pt => [Math.cos(a + o) * d, Math.sin(a + o) * d];
+    line(c, [[0, 0], p(42, 0)], w, col);
+    line(c, [p(38, -0.34), p(27, 0), p(38, 0.34)], w * 0.8, col);
+  }
+  c.restore();
+  blob(c, round(0, 0, 20, 20, r, 0.01), hot ? '#ffffff' : '#bfe6f5', { line: 4.5, dx: -3, dy: -3 });
+  pieEye(c, -5, -3, 6, 8.5, b.eye, [0.5, 0], -0.3);
+  pieEye(c, 9, -3, 6, 8.5, b.eye, [0.5, 0], 0.3);
+  if (hot) grin(c, 3, 9, 10, 6, 4, false);
+  else line(c, [[-3, 10], [3, 8], [9, 10]], 3);
+};
+
+const DRAW: Record<MobKind, Draw> = { lint, moth, peg, soldier, sock, popper, cog, mouse, bee, duck, ant, car, snip, spark, spider, dancer, snowman, robin, flake };
 
 /** Origin at the feet, facing right. */
 export function drawMob(c: Ctx, kind: MobKind, anim: MobAnim, i: number): void {
   const t = i / MOB_FRAMES[anim];
   const eye: EyeMood = anim === 'sleep' ? 'shut' : anim === 'stagger' ? 'cross' : anim === 'recover' ? 'shut' : 'angry';
   c.save();
-  DRAW[kind](c, { anim, i, t, s: Math.sin(t * Math.PI * 2), eye, r: pen(i * 13 + anim.length + kind.length) });
+  const { looks, art } = MOBS[kind];
+  const s = Math.sin(t * Math.PI * 2);
+  if (hasPicture(art)) {
+    // One picture has to do for everything, so it breathes, rears back and lunges.
+    const [squash, tilt, up] = anim === 'sleep' ? [0.94 + s * 0.03, 0, 0] : anim === 'stalk' ? [1 + s * 0.06, s * 0.08, Math.abs(s) * 9] : anim === 'windup' ? [0.84, -0.2 - i * 0.06, 0]
+      : anim === 'active' ? [1.12, 0.32, 8] : anim === 'recover' ? [0.86 + s * 0.03, 0.05, 0] : [0.9, s * 0.3, 0];
+    c.translate(0, -up);
+    c.rotate(tilt);
+    c.scale(1 / Math.sqrt(squash), squash);
+    drawPicture(c, art, 0, 2, 110, 110);
+  } else (DRAW[kind] ?? DRAW[looks ?? 'lint'])(c, { anim, i, t, s, eye, r: pen(i * 13 + anim.length + kind.length) });
   c.restore();
 }

@@ -1,22 +1,31 @@
 import '@fontsource/limelight';
 import '@fontsource/ranchers';
 import './style.css';
-import { HEROES, HERO_IDS } from '../sim/data.ts';
+import { HEROES, HERO_IDS, PLAYER } from '../sim/data.ts';
 import { BOSSES } from '../sim/enemies/bosses.ts';
-import { LINES, NAMES, SCENES, sceneAt, talkFor } from '../sim/story.ts';
-import { DT, type BossKind, type HeroId } from '../sim/types.ts';
+import { CURIOS, LINES, NAMES, SCENES, sceneAt, talkFor } from '../sim/story.ts';
+import { Btn, DT, type BossKind, type HeroId } from '../sim/types.ts';
 import { SQUASH } from './art/ground.ts';
+import { LIVELY } from './art/found.ts';
+import { drawProp } from './art/props.ts';
 import { audioState, playEvent, setTrack, startAudio, toggleMute } from './audio.ts';
+import { openBook } from './book.ts';
 import { Hud } from './hud.ts';
-import { NEUTRAL, endInputTick, joiners, padNav, pads, read, setMenus, startInput, type Device } from './input.ts';
-import { buildTitle, heroPicks, openControls, openSettings, sheet, type TitleChoice } from './menus.ts';
+import { NEUTRAL, endInputTick, joiners, padNav, pads, read, setMenus, startInput, type Device, type Nav } from './input.ts';
+import { HANDHELD, SOLO, buildTitle, heroPicks, openControls, openSettings, sheet, type TitleChoice } from './menus.ts';
+import { loadPacks } from './packs.ts';
 import { Panels } from './panels.ts';
 import { Renderer } from './renderer.ts';
-import { loadHero, loadStory, mergeStory, resetStory, saveHero, saveStory } from './saves.ts';
+import { loadHero, loadStory, mergeStory, resetStory, saveHero, saveStory, slip } from './saves.ts';
 import { Session, type Local, type View } from './session.ts';
 import { onSettings, settings } from './settings.ts';
 import { Speech } from './speech.ts';
+import { puzzleFlag } from '../sim/puzzles.ts';
+import { spotNear, zoneOf } from '../sim/world.ts';
+import { mountTouch, tapTouch, updateTouch } from './touch.ts';
+import { ZONES } from '../sim/zone.ts';
 import { anyScreen, button, closeScreen, el, navigate, onScreens, openScreen } from './ui.ts';
+import { store } from './store.ts';
 
 const stage = document.querySelector<HTMLElement>('#stage')!;
 const menu = document.querySelector<HTMLElement>('#menu')!;
@@ -27,6 +36,8 @@ const speech = new Speech();
 let session: Session | null = null;
 let lastView: View | null = null;
 let guest = false;
+/** Whether the last thing to touch the page was a finger. */
+let thumbs = HANDHELD;
 /** The one device a menu listens to, when it belongs to one player. */
 let owner: Device | null = null;
 let paused: (() => void) | null = null;
@@ -43,11 +54,11 @@ settle();
 
 // ---- title
 
-let hero: HeroId = HERO_IDS.find((h) => h === localStorage.getItem('silk:hero')) ?? 'bobbin';
+let hero: HeroId = HERO_IDS.find((h) => h === store.get('silk:hero')) ?? 'bobbin';
 let title = { note: (_: string) => {} };
 function showTitle(why = ''): void {
   const code = new URLSearchParams(location.search).get('room')?.slice(0, 4).toUpperCase() ?? '';
-  title = buildTitle(menu, loadStory(), { hero, name: localStorage.getItem('silk:name') ?? '', code }, {
+  title = buildTitle(menu, loadStory(), { hero, name: store.get('silk:name') ?? '', code }, {
     play: (c) => start({ online: false }, c),
     host: (c) => start({ online: true, code: '' }, c),
     join: (c, room) => start({ online: true, code: room }, c),
@@ -64,17 +75,17 @@ function start(mode: { online: false } | { online: true; code: string }, c: Titl
   if (session) return;
   startAudio();
   hero = c.hero;
-  localStorage.setItem('silk:name', c.name);
-  localStorage.setItem('silk:hero', hero);
+  store.set('silk:name', c.name);
+  store.set('silk:hero', hero);
   title.note(mode.online ? 'Threading the line…' : '');
   guest = mode.online && mode.code !== '';
   // Whoever pressed Play with a pad plays with the pad.
   const pad = pads().find((p) => p.buttons.some((b) => b.pressed));
-  const device: Device = pad ? (`pad${pad.index}` as Device) : 'keys';
+  const device: Device = pad ? (`pad${pad.index}` as Device) : thumbs ? 'touch' : 'keys';
   const me: Session = session = new Session(mode, [{ profile: loadHero(0, hero, c.name), device }], { ...loadStory(), difficulty: c.tier }, {
     onReady: (room) => {
       closeScreen(menu);
-      sticky.add(device);
+      if (device !== 'touch') sticky.add(device);
       hud.show(true);
       if (!room) return;
       history.replaceState(null, '', `?room=${room}`);
@@ -124,6 +135,7 @@ function pause(): void {
   owner = null;
   paused = sheet(document.body, s.online ? 'Menu' : 'Paused', [
     ...(s.online ? [el('p', 'hint', `Room ${s.room}. The game goes on without you, so stand somewhere safe.`)] : []),
+    button('Scrapbook', '', () => openBook(document.body, s.campaign.flags)),
     button('Settings', '', () => openSettings(document.body)), button('Controls', '', () => openControls(document.body)),
     ...extra, button('Save and leave', '', () => leave()),
   ], 'Back to it', () => void (paused = null));
@@ -170,6 +182,30 @@ function converse(l: Local, npc: string, view: View): void {
   openScreen(root, stop);
 }
 
+/** A closer look at something odd. */
+function examine(l: Local, id: string): void {
+  const curio = CURIOS[id];
+  if (!session || !curio || anyScreen()) return;
+  const look = Object.values(ZONES).flatMap((z) => z.curios ?? []).find((c) => c.id === id)?.look ?? id;
+  const art = el('canvas');
+  art.width = art.height = 300;
+  const c = art.getContext('2d')!;
+  c.translate(142, 226);
+  c.scale(1.2, 1.2);
+  drawProp(c, look, LIVELY[look] ? 1 : 0);
+  owner = l.device;
+  const root = el('div', 'veil low', '', el('div', 'card talk curio', '', art, el('div', '', '', el('h2', '', curio.name), el('p', '', curio.text)), button('Leave it be', 'main', () => stop())));
+  document.body.append(root);
+  const stop = () => {
+    if (!talk) return;
+    talk = null;
+    closeScreen(root);
+    root.remove();
+  };
+  talk = { stop };
+  openScreen(root, stop);
+}
+
 /** Someone new pressed a button: ask who they would like to be. */
 function invite(device: Device): void {
   if (!session || anyScreen()) return;
@@ -183,6 +219,32 @@ function invite(device: Device): void {
     sticky.add(device);
   })], 'Never mind');
 }
+
+/** Ten presses on the title screen that some hands still remember. */
+const KNOCK: Nav[] = ['up', 'up', 'down', 'down', 'left', 'right', 'left', 'right', 'back', 'ok'];
+const KNOCK_KEYS: Record<string, Nav> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyB: 'back', KeyA: 'ok' };
+let knocks = 0;
+/** Returns whether this press belongs to the knock alone, and should do nothing else. */
+function knock(nav: Nav | undefined): boolean {
+  if (session) return false;
+  if (nav !== KNOCK[knocks]) {
+    // A third "up" is still two ups.
+    if (!(nav === 'up' && knocks === 2)) knocks = Number(nav === 'up');
+    return false;
+  }
+  if (++knocks === KNOCK.length) {
+    knocks = 0;
+    const again = store.get('silk:knock');
+    if (!again) slip(0, hero, 30);
+    store.set('silk:knock', '1');
+    title.note(again ? 'Nobody in. They left you thirty buttons last time.' : `Thirty extra buttons for ${HEROES[hero].name}. Somebody remembered the knock.`);
+    return true;
+  }
+  return knocks === KNOCK.length - 1;
+}
+addEventListener('keydown', (e) => {
+  if (!e.repeat && knock(KNOCK_KEYS[e.code])) e.preventDefault();
+}, true);
 
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
@@ -202,12 +264,59 @@ addEventListener('keydown', (e) => {
   if (l) {
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (lastView?.fight === 'active') hud.say('No time to rummage');
-    else if (!lastView?.scene) openPanel(l, 'kit');
+    rummage(l);
   }
 }, true);
+function rummage(l: Local): void {
+  if (lastView?.fight === 'active') hud.say('No time to rummage');
+  else if (!lastView?.scene) openPanel(l, 'kit');
+}
+
+addEventListener('pointerdown', (e) => {
+  thumbs = e.pointerType === 'touch';
+  if (thumbs) session?.swapDevice('keys', 'touch');
+}, true);
+addEventListener('keydown', () => {
+  thumbs = false;
+  session?.swapDevice('touch', 'keys');
+}, true);
+mountTouch(document.body, {
+  kit: () => {
+    const l = session?.locals.find((o) => o.device === 'touch');
+    if (l && !anyScreen()) rummage(l);
+  },
+  pause,
+});
+
+/**
+ * A thumb cannot point, so swings go for whoever is nearest, then for a part of a puzzle or a loose
+ * wall in reach. With nothing about, they go the way you are walking.
+ */
+function aimFor(l: Local): { ax: number; ay: number } {
+  const [v, p] = [lastView, l.now];
+  if (!v || !p) return { ax: 0, ay: 0 };
+  const z = zoneOf(v);
+  const near = (all: { x: number; y: number }[], reach: number) => {
+    let best: { x: number; y: number } | null = null;
+    for (const o of all) {
+      const d = Math.hypot(o.x - p.x, o.y - p.y);
+      if (d >= reach) continue;
+      reach = d;
+      best = o;
+    }
+    return best;
+  };
+  const at = near(v.enemies.filter((e) => e.hp > 0 && e.z >= 0), v.fight === 'active' ? 900 : 380)
+    ?? near([...(z.puzzles ?? []).filter((q) => !v.flags.includes(puzzleFlag(q)) && !['step', 'path', 'lure'].includes(q.kind)).flatMap((q) => q.parts), ...z.switches.filter((s) => s.kind !== 'lever' && !v.flags.includes(s.sets))], 170);
+  if (!at) return { ax: 0, ay: 0 };
+  const d = Math.hypot(at.x - p.x, at.y - p.y) || 1;
+  return { ax: (at.x - p.x) / d, ay: (at.y - p.y) / d };
+}
 addEventListener('pagehide', persist);
+document.addEventListener('visibilitychange', () => void (document.hidden && persist()));
 addEventListener('pointerdown', startAudio, { once: true });
+// Phones only count a finished tap, and may stop the sound again whenever a call comes in.
+addEventListener('click', startAudio);
 addEventListener('keydown', startAudio, { once: true });
 
 // ---- main loop
@@ -219,6 +328,7 @@ let narrating = false;
 
 function handlePads(now: number): void {
   for (const { nav, device } of padNav(now)) {
+    if (knock(nav)) continue;
     if (anyScreen()) {
       if (!owner || owner === device || nav === 'pause') navigate(nav);
     } else if (session?.usedDevices.includes(device)) {
@@ -236,7 +346,7 @@ function tick(s: Session): void {
   }
   s.step((l) => {
     if (panels.owner === l.pid || (talk && owner === l.device) || (paused && !s.online)) return NEUTRAL;
-    const i = read(l.device, l.now ? renderer.toScreen(l.now.x, l.now.y) : { x: 0, y: 0 }, SQUASH);
+    const i = l.device === 'touch' ? { ...read(l.device, { x: 0, y: 0 }, SQUASH), ...aimFor(l) } : read(l.device, l.now ? renderer.toScreen(l.now.x, l.now.y) : { x: 0, y: 0 }, SQUASH);
     if (!sticky.has(l.device)) return i;
     if (!i.buttons) sticky.delete(l.device);
     return { ...i, buttons: 0 };
@@ -248,9 +358,11 @@ function tick(s: Session): void {
 function score(view: View): void {
   if (view.scene) return setTrack(SCENES[view.scene.id]!.music);
   if (view.wipe) return setTrack('');
-  if (view.fight !== 'active') return setTrack(view.zone);
+  const z = zoneOf(view);
+  if (view.fight !== 'active') return setTrack(z.song ?? z.theme);
   const boss = view.enemies.find((e) => e.kind === view.arena);
-  setTrack(BOSSES[view.arena as BossKind].mini ? 'mini' : view.arena, 1 + ((boss?.phase ?? 1) - 1) * 0.045);
+  const def = BOSSES[view.arena as BossKind];
+  setTrack(def.song ?? (def.secret ? 'secret' : def.mini ? 'mini' : view.arena), 1 + ((boss?.phase ?? 1) - 1) * 0.045);
 }
 
 function hear(view: View, s: Session): void {
@@ -269,6 +381,7 @@ function hear(view: View, s: Session): void {
     else if (e.e === 'wipe') speech.cut('lose1');
     const l = 'who' in e ? s.locals.find((o) => o.pid === e.who) : undefined;
     if (l && e.e === 'talk') converse(l, e.npc, view);
+    if (l && e.e === 'curio') examine(l, e.id);
     if (l && e.e === 'rest') openPanel(l, 'lamp');
   }
 }
@@ -282,6 +395,7 @@ function frame(now: number): void {
   if (!s) {
     setTrack('title');
     renderer.drawTitle(dt);
+    updateTouch(undefined, { show: false, near: false, pals: false, fighting: false });
     return;
   }
   // Alone in this tab, paused means paused. Online, the others are still playing.
@@ -309,19 +423,32 @@ function frame(now: number): void {
   renderer.draw(view, s.locals.map((l) => l.pid), s.online, frozen ? 0 : dt);
   hud.subtitle(talk ? '' : speech.current, !!view.scene);
   hud.update(view, s, anyScreen());
+  const thumb = s.locals.find((l) => l.device === 'touch');
+  const me = thumb && view.players.find((p) => p.id === thumb.pid);
+  document.body.classList.toggle('touch', !!thumb);
+  updateTouch(me, {
+    show: !!thumb && !view.scene && !anyScreen(), near: !!me && (!!spotNear(view, me) || view.players.some((o) => o !== me && (o.state === 'down' || o.state === 'pinned') && Math.hypot(o.x - me.x, o.y - me.y) < PLAYER.revive.range)),
+    pals: view.players.length > 1, fighting: view.fight === 'active',
+  });
   skip.hidden = !view.scene || anyScreen();
-  if (view.scene) skip.textContent = `${s.locals[0]?.device === 'keys' ? 'Space' : 'A'}: skip${view.players.length > 1 ? `  (${view.scene.votes.length}/${view.players.length})` : ''}`;
+  if (view.scene) skip.textContent = `${thumb ? 'Skip' : `${s.locals[0]?.device === 'keys' ? 'Space' : 'A'}: skip`}${view.players.length > 1 ? `  (${view.scene.votes.length}/${view.players.length})` : ''}`;
   if ((sinceSave += dt) > 5) {
     sinceSave = 0;
     persist();
   }
 }
-const skip = el('div', 'skip');
+const skip = el('button', 'skip');
+skip.type = 'button';
+skip.tabIndex = -1;
+skip.onclick = () => tapTouch(Btn.Dodge);
 document.querySelector('#hud')!.append(skip);
 
-showTitle();
 startInput(stage);
-await renderer.init(stage);
+// A page of its own may not be allowed to build code as it runs, which Pixi otherwise does.
+if (SOLO) await import('pixi.js/unsafe-eval');
+// Packs first: a save may mention things that only they know about.
+await Promise.all([loadPacks(), renderer.init(stage)]);
+showTitle();
 requestAnimationFrame(frame);
 
 // Handle for scripts/shots.ts and the console; stripped from production builds.

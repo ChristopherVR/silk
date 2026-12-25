@@ -5,6 +5,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { PROTOCOL, parseClientMsg, type ServerMsg } from '../net/protocol.ts';
 import { Room } from '../net/room.ts';
+import { loadMods } from './mods.ts';
 import { MAX_PLAYERS, TICK_RATE, type Campaign } from '../sim/types.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -14,6 +15,10 @@ const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2',
   '.woff': 'font/woff', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.ogg': 'audio/ogg', '.opus': 'audio/ogg',
 };
+
+/** Read once, at the start: everyone who plays here plays with the same packs. */
+const mods = loadMods(process.env.SILK_MODS ?? join(import.meta.dirname, '../../mods'));
+const modsBody = JSON.stringify(mods);
 
 const rooms = new Map<string, Room>();
 
@@ -30,6 +35,7 @@ function openRoom(campaign: Campaign): Room {
 
 const http = createServer(async (req, res) => {
   const path = decodeURIComponentSafe(new URL(req.url ?? '/', 'http://x').pathname);
+  if (path === '/mods.json') return void res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(modsBody);
   const file = normalize(join(DIST, path === '/' ? 'index.html' : path));
   if (!file.startsWith(DIST + sep)) return void res.writeHead(403).end();
   try {
@@ -72,6 +78,7 @@ wss.on('connection', (ws: WebSocket) => {
     if (seat) return seat.receive(m);
     if (m.t !== 'hello') return;
     if (m.v !== PROTOCOL) return refuse('Your game is out of date. Refresh the page.');
+    if (m.mods !== mods.print) return refuse('This house has had some rooms added. Refresh the page.');
     if (!m.players.length) return refuse('No players.');
     if (!m.room && rooms.size >= MAX_ROOMS) return refuse('The server is full.');
     const room = m.room ? rooms.get(m.room) : openRoom(m.campaign);

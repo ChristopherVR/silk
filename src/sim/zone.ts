@@ -1,19 +1,33 @@
 import { clamp, dist } from './math.ts';
 import type { CharmId, ItemId, WeaponId } from './items.ts';
+import { PLACES } from './places.ts';
+import type { Puzzle } from './puzzles.ts';
+import { nearestInside, type Shape } from './shape.ts';
+import { blinkLeft, rideAt, type Blink, type Ride, type Spill, type Trap, type Zip } from './terrain.ts';
 import type { BossKind, MobKind } from './types.ts';
 
-export type Shape =
-  | { kind: 'rect'; x0: number; y0: number; x1: number; y1: number }
-  | { kind: 'circle'; x: number; y: number; r: number };
-
+export type { Shape };
 /** Floor that may only exist once a flag is set: shortcuts and secrets. */
-export type Floor = Shape & { needs?: string };
+export type Floor = Shape & { needs?: string; /** What it is made of, if not what the rest of the place is: see SKINS in art/ground.ts. */ skin?: string };
 
 export interface Arena {
   id: BossKind;
   x: number;
   y: number;
   r: number;
+  /** Nobody is home until this flag is set. */
+  needs?: string;
+}
+/** Something odd to look at. Its words are in story.ts, under the same id. */
+export interface Curio {
+  id: string;
+  /** Drawing, if it is not the id. */
+  look?: string;
+  x: number;
+  y: number;
+  /** Where it turns up once you have looked at it. */
+  then?: { x: number; y: number };
+  loot?: Loot;
 }
 export interface Loot {
   weapon?: WeaponId;
@@ -23,191 +37,113 @@ export interface Loot {
   wax?: number;
   buttons?: number;
 }
-export type Theme = 'box' | 'drawer' | 'laundry' | 'pantry' | 'attic' | 'machine' | 'jar' | 'floor';
+export type Theme = 'box' | 'drawer' | 'laundry' | 'pantry' | 'attic' | 'machine' | 'jar' | 'floor' | 'musicbox' | 'sill';
 
 export interface Zone {
   id: string;
   name: string;
+  /** Floor, colours and music. */
   theme: Theme;
+  /** A line under its name when you arrive. */
+  says?: string;
+  /** How tough the regulars are here: [health, damage]. */
+  depth?: [number, number];
+  /** The boss whose fall gives the place its colour back. */
+  keeper?: BossKind;
+  /** The pack it came in. It is not there at all for a party that has the pack switched off. */
+  pack?: string;
   /** Walkable space is the union of these. Neighbours must overlap by more than a body width. */
   floor: Floor[];
-  /** Round obstacles. */
+  /** Round obstacles. The drawing grows with `r`. */
   props: { kind: string; x: number; y: number; r: number }[];
   arenas: Arena[];
   /** The first lamp is where you arrive. */
-  lamps: { id: string; x: number; y: number }[];
-  mobs: { kind: MobKind; x: number; y: number }[];
-  /** Pulled with Interact (lever) or broken open with any attack (crack). */
-  switches: { kind: 'lever' | 'crack'; x: number; y: number; sets: string }[];
+  lamps: { id: string; x: number; y: number; name?: string }[];
+  /** `walk`: goes up and down between home and there until it sees somebody. */
+  mobs: { kind: MobKind; x: number; y: number; walk?: { x: number; y: number } }[];
+  /** Pulled with Interact (lever), broken open with any attack (crack) or lit the same way (wick). `faint`: a crack that hardly shows. */
+  switches: { kind: 'lever' | 'crack' | 'wick'; x: number; y: number; sets: string; faint?: true }[];
+  /** Where feet have worn the floor. Follow one and you get to the boss; the good things are elsewhere. */
+  trails?: [number, number][][];
   /** `guard`: will not open while anything nearby is alive. */
-  chests: { id: string; x: number; y: number; guard?: boolean; loot: Loot }[];
-  exits: { x: number; y: number; to: string; lamp?: string; needs?: string[]; label: string; locked?: string }[];
+  chests: { id: string; x: number; y: number; guard?: boolean; needs?: string[]; locked?: string; loot: Loot }[];
+  /** `secret`: not there, and not mentioned, until this flag is set. */
+  exits: { x: number; y: number; to: string; lamp?: string; needs?: string[]; label: string; locked?: string; secret?: string }[];
   npcs: { id: string; x: number; y: number }[];
+  puzzles?: Puzzle[];
+  curios?: Curio[];
+  /** 0 to 1: how little you can see past your own light. */
+  dark?: number;
+  // Everything below goes by the tick or never changes, so the client can predict it exactly. See terrain.ts.
+  rides?: Ride[];
+  spills?: Spill[];
+  blinks?: Blink[];
+  traps?: Trap[];
+  zips?: Zip[];
+  /** Floor that turns, and everyone on it with it. `spin` is radians a second; minus is anticlockwise. */
+  discs?: { x: number; y: number; r: number; spin: number; /** Only from this far out. */ r0?: number }[];
+  /** Floor that slides. */
+  belts?: { x0: number; y0: number; x1: number; y1: number; vx: number; vy: number }[];
+  /** Step on it and it throws you at tx, ty. The only way over a gap. */
+  springs?: { x: number; y: number; tx: number; ty: number }[];
+  /** Wind that comes and goes. Both in ticks. */
+  gusts?: { every: number; lasts: number; x: number; y: number };
+  /** Packs: its own song, instead of the theme's. */
+  song?: string;
 }
+export const SPRING_R = 40;
 
-const rect = (x0: number, y0: number, x1: number, y1: number, needs?: string): Floor => ({ kind: 'rect', x0, y0, x1, y1, ...(needs ? { needs } : {}) });
-const disc = (x: number, y: number, r: number): Floor => ({ kind: 'circle', x, y, r });
-const mob = (kind: MobKind, ...at: [number, number][]) => at.map(([x, y]) => ({ kind, x, y }));
-const prop = (kind: string, r: number, ...at: [number, number][]) => at.map(([x, y]) => ({ kind, x, y, r }));
-const home = (x: number, y: number) => ({ x, y, to: 'box', lamp: 'box', label: 'The Sewing Box' });
-
-export const THREADS = ['thread:red', 'thread:blue', 'thread:gold', 'thread:green'];
-
-const list: Zone[] = [
-  {
-    id: 'box', name: 'The Sewing Box', theme: 'box',
-    floor: [rect(-660, -420, 660, 460), rect(-110, -640, 110, -330)],
-    props: [...prop('spool', 58, [-420, 360], [440, 350]), ...prop('button', 60, [-250, -330]), ...prop('cushion', 62, [260, -320])],
-    arenas: [], lamps: [{ id: 'box', x: 0, y: 60 }], mobs: [], switches: [],
-    chests: [],
-    exits: [
-      { x: -600, y: 180, to: 'drawer', label: 'The Haberdashery Drawer' },
-      { x: -600, y: -190, to: 'laundry', needs: ['boss:baron'], label: 'The Washing Line', locked: 'Tied shut. The Baron keeps the scissors.' },
-      { x: 600, y: -190, to: 'pantry', needs: ['boss:baron'], label: 'The Pantry', locked: 'Tied shut. The Baron keeps the scissors.' },
-      { x: 600, y: 180, to: 'attic', needs: ['boss:mangle', 'boss:kettle'], label: 'The Attic', locked: 'The hatch wants two colours: blue and gold.' },
-      { x: 0, y: -590, to: 'machine', needs: THREADS, label: 'The Machine', locked: 'Four threads open this door: red, blue, gold and green.' },
-    ],
-    npcs: [{ id: 'specs', x: -170, y: -70 }, { id: 'iron', x: 330, y: 60 }, { id: 'penny', x: -330, y: 90 }],
-  },
-  {
-    id: 'drawer', name: 'The Haberdashery Drawer', theme: 'drawer',
-    floor: [
-      rect(-640, 760, 640, 1560), rect(-130, 240, 130, 900, 'lever:drawer'),
-      rect(-880, 1080, -550, 1220), disc(-1180, 1150, 400), rect(-1250, 240, -1110, 860), rect(-1340, 40, -960, 380),
-      rect(-1050, 120, -110, 260), rect(-210, 0, 210, 340), rect(-130, -60, 130, 130), disc(0, -640, 720),
-      rect(550, 1080, 870, 1220), rect(780, 880, 1400, 1440),
-    ],
-    props: [...prop('spool', 58, [-430, 930], [470, 1400], [1290, 990]), ...prop('button', 62, [420, 980], [-480, 1420], [900, 1350])],
-    arenas: [{ id: 'baron', x: 0, y: -640, r: 720 }, { id: 'biglint', x: -1180, y: 1150, r: 400 }],
-    lamps: [{ id: 'drawer', x: 0, y: 1330 }],
-    mobs: [...mob('lint', [-240, 960], [260, 860], [-1170, 520], [-700, 190], [-420, 190]), ...mob('soldier', [1290, 1180], [-1150, 170]), ...mob('peg', [1010, 1050], [60, 160])],
-    switches: [{ kind: 'lever', x: 150, y: 250, sets: 'lever:drawer' }],
-    chests: [
-      { id: 'drawer1', x: 1090, y: 960, loot: { charm: 'spare', item: 'pepper', n: 2 } },
-      { id: 'drawer2', x: -1270, y: 110, loot: { wax: 1, buttons: 80 } },
-    ],
-    exits: [home(-560, 1330)], npcs: [],
-  },
-  {
-    id: 'laundry', name: 'The Washing Line', theme: 'laundry',
-    floor: [
-      rect(-560, -320, 420, 420), rect(330, -70, 950, 80), rect(860, -380, 1580, 380), rect(1140, -950, 1290, -290),
-      disc(1210, -1270, 410), rect(150, -1340, 900, -1190), rect(-440, -1500, 240, -1020),
-      rect(-190, -1110, -40, -230, 'lever:laundry'), rect(-190, -1870, -40, -1410), disc(-115, -2500, 740),
-      rect(1130, 290, 1290, 690), rect(1000, 600, 1420, 900),
-    ],
-    props: [...prop('soap', 56, [-420, 310], [1470, -280]), ...prop('basket', 64, [300, 320], [960, 280]), ...prop('soap', 56, [-350, -1410])],
-    arenas: [{ id: 'mangle', x: -115, y: -2500, r: 740 }, { id: 'snapper', x: 1210, y: -1270, r: 410 }],
-    lamps: [{ id: 'laundry', x: -260, y: 60 }],
-    mobs: [...mob('peg', [640, 0], [1060, -200], [1380, 200], [420, -1260]), ...mob('sock', [1210, 40], [1210, -640], [-60, -1240]), ...mob('moth', [1420, -160], [620, -1260], [-260, -1130]), ...mob('lint', [1200, 700])],
-    switches: [{ kind: 'lever', x: -330, y: -1130, sets: 'lever:laundry' }],
-    chests: [
-      { id: 'laundry1', x: 1210, y: 800, loot: { weapon: 'icicle', item: 'sugar', n: 1 } },
-      { id: 'laundry2', x: 1480, y: 280, loot: { charm: 'hem', wax: 1 } },
-      { id: 'laundry3', x: 130, y: -1430, loot: { wax: 2, buttons: 120 } },
-    ],
-    exits: [home(-490, 60)], npcs: [],
-  },
-  {
-    id: 'pantry', name: 'The Pantry', theme: 'pantry',
-    floor: [
-      rect(-440, -320, 440, 380), rect(350, -70, 850, 80), rect(760, -760, 1320, 320), rect(960, -900, 1100, -670),
-      disc(1030, -1180, 390), rect(210, -1250, 740, -1110), rect(-380, -1440, 300, -940),
-      rect(-90, -1030, 70, -230, 'lever:pantry'), rect(-90, -1810, 70, -1350), disc(-10, -2420, 730),
-      rect(1230, 20, 1700, 180, 'crack:jar'),
-      rect(-930, -70, -350, 80), rect(-1240, -260, -840, 280),
-    ],
-    props: [...prop('tin', 58, [-330, 280], [1220, -640]), ...prop('bottle', 48, [330, -220], [860, 230]), ...prop('cup', 58, [-280, -1340], [-1140, -170])],
-    arenas: [{ id: 'kettle', x: -10, y: -2420, r: 730 }, { id: 'marshal', x: 1030, y: -1180, r: 390 }],
-    lamps: [{ id: 'pantry', x: 0, y: 120 }],
-    mobs: [...mob('popper', [600, 0], [980, -380], [1130, -380], [470, -1180], [-640, 0]), ...mob('sock', [1040, 60]), ...mob('soldier', [1220, -120], [-200, -1040]), ...mob('lint', [900, -160], [-1000, 160], [-1080, 60]), ...mob('moth', [60, -1180])],
-    switches: [{ kind: 'lever', x: 210, y: -1020, sets: 'lever:pantry' }, { kind: 'crack', x: 1290, y: 100, sets: 'crack:jar' }],
-    chests: [
-      { id: 'pantry1', x: -1160, y: 0, loot: { weapon: 'poker', item: 'starch', n: 1 } },
-      { id: 'pantry2', x: 1240, y: -720, loot: { charm: 'oilcan', wax: 1 } },
-      { id: 'pantry3', x: -300, y: -1010, loot: { wax: 2, buttons: 120 } },
-    ],
-    exits: [home(375, 250), { x: 1620, y: 100, to: 'jar', label: 'A jar with the lid ajar' }], npcs: [],
-  },
-  {
-    id: 'attic', name: 'The Attic', theme: 'attic',
-    floor: [
-      rect(-470, -360, 470, 380), rect(-950, -70, -380, 80), rect(-1620, -520, -860, 520),
-      rect(-1310, 430, -1160, 950), rect(-1580, 860, -900, 1320), rect(-1310, -1030, -1160, -430),
-      disc(-1235, -1360, 420), rect(-910, -1430, -130, -1280), rect(-230, -1660, 440, -1060),
-      rect(30, -1150, 180, -270, 'lever:attic'), rect(30, -2030, 180, -1570), disc(105, -2670, 740),
-      rect(-990, 1020, -520, 1170, 'crack:floor'),
-    ],
-    props: [...prop('blocks', 60, [-1500, -400], [360, -260]), ...prop('drum', 62, [-990, 400], [-120, -1560]), ...prop('blocks', 60, [-1470, 1210])],
-    arenas: [{ id: 'jack', x: 105, y: -2670, r: 740 }, { id: 'crackjaw', x: -1235, y: -1360, r: 420 }],
-    lamps: [{ id: 'attic', x: 0, y: 100 }],
-    mobs: [...mob('soldier', [-1480, -120], [-1480, 0], [-1480, 120], [-600, -1350], [340, -1160]), ...mob('cog', [-1200, 250], [-1235, -720], [100, -1300]), ...mob('moth', [-1100, -300], [-1240, 1080]), ...mob('popper', [-1380, 980], [-1240, 700]), ...mob('peg', [-660, 0])],
-    switches: [{ kind: 'lever', x: 350, y: -1560, sets: 'lever:attic' }, { kind: 'crack', x: -910, y: 1095, sets: 'crack:floor' }],
-    chests: [
-      { id: 'attic1', x: -1500, y: 960, loot: { charm: 'wing', item: 'patchkit', n: 1 } },
-      { id: 'attic2', x: -1550, y: 430, loot: { charm: 'knot', wax: 1 } },
-      { id: 'attic3', x: 370, y: -1370, loot: { wax: 3, buttons: 220 } },
-    ],
-    exits: [home(410, 60), { x: -580, y: 1095, to: 'floor', label: 'Down through the loose board' }], npcs: [],
-  },
-  {
-    id: 'machine', name: 'The Machine', theme: 'machine',
-    floor: [
-      rect(-420, -270, 420, 400), rect(-90, -1130, 90, -180), disc(0, -1370, 340), rect(250, -1450, 910, -1290), disc(1160, -1370, 350),
-      rect(330, 0, 1230, 140, 'lever:machine'), rect(1080, -1110, 1230, 110, 'lever:machine'),
-      rect(1080, -2070, 1230, -1630), rect(900, -2380, 1420, -1980), rect(1080, -2690, 1230, -2290), disc(1155, -3360, 780),
-      rect(-810, -1450, -250, -1290), rect(-1180, -1640, -720, -1120),
-    ],
-    props: [...prop('gear', 62, [-300, 290], [0, -1370], [1160, -1370]), ...prop('spring', 48, [320, -170], [-1090, -1540], [980, -2070])],
-    arenas: [{ id: 'stitcher', x: 1155, y: -3360, r: 780 }],
-    lamps: [{ id: 'machine', x: 0, y: 130 }, { id: 'needleplate', x: 1160, y: -2180 }],
-    mobs: [...mob('cog', [0, -500], [0, -820], [600, -1370], [1155, -1800], [-500, -1370]), ...mob('soldier', [-200, -1500], [1330, -1260], [1340, -1470], [-1080, -1220]), ...mob('sock', [150, -1200], [1000, -1230]), ...mob('popper', [980, -1500], [-950, -1380], [-850, -1250]), ...mob('moth', [-1000, -1520], [160, -1520])],
-    switches: [{ kind: 'lever', x: 1300, y: -1180, sets: 'lever:machine' }],
-    chests: [
-      { id: 'machine1', x: -1080, y: -1370, loot: { charm: 'spool', wax: 2 } },
-      { id: 'machine2', x: 1370, y: -2060, loot: { item: 'patchkit', n: 2, wax: 2 } },
-    ],
-    exits: [home(-350, 90)], npcs: [],
-  },
-  {
-    id: 'jar', name: 'The Button Jar', theme: 'jar',
-    floor: [disc(0, 0, 500), rect(-260, 400, 260, 740)],
-    props: prop('button', 60, [-250, -60], [250, 90], [30, -270]),
-    arenas: [], lamps: [{ id: 'jar', x: 70, y: 590 }],
-    mobs: [...mob('lint', [-300, 100], [330, -40], [-130, 20]), ...mob('popper', [-330, -160], [330, -140]), ...mob('soldier', [-130, -390], [150, -400]), ...mob('cog', [60, -90])],
-    switches: [],
-    chests: [{ id: 'jar1', x: 0, y: -410, guard: true, loot: { charm: 'penny', weapon: 'popgun', wax: 2, buttons: 400 } }],
-    exits: [{ x: -190, y: 630, to: 'pantry', label: 'Back to the pantry' }], npcs: [],
-  },
-  {
-    id: 'floor', name: 'Under the Floorboards', theme: 'floor',
-    floor: [rect(-320, -220, 320, 320), rect(-75, -950, 75, -130), rect(-520, -1270, 520, -860), rect(-75, -1690, 75, -1180), disc(0, -2320, 730)],
-    props: prop('candle', 40, [-420, -960], [420, -960], [240, 220]),
-    arenas: [{ id: 'mothking', x: 0, y: -2320, r: 730 }],
-    lamps: [{ id: 'floor', x: 0, y: 70 }],
-    mobs: [...mob('moth', [0, -480], [-200, -1060], [200, -1060], [0, -1420]), ...mob('sock', [0, -700], [-350, -1060], [350, -1060])],
-    switches: [],
-    chests: [{ id: 'floor1', x: -440, y: -1190, loot: { charm: 'sequin', wax: 3 } }],
-    exits: [{ x: -260, y: 90, to: 'attic', label: 'Back up to the attic' }], npcs: [],
-  },
-];
-
-export const ZONES: Record<string, Zone> = Object.fromEntries(list.map((z) => [z.id, z]));
-export const LAMPS = list.flatMap((z) => z.lamps.map((l) => ({ ...l, zone: z.id })));
+export const ZONES: Record<string, Zone> = {};
+export const LAMPS: { id: string; x: number; y: number; name?: string; zone: string }[] = [];
+/** Adds a place to the house. Packs call this too. */
+export function addZone(z: Zone): void {
+  ZONES[z.id] = z;
+  LAMPS.push(...z.lamps.map((l) => ({ ...l, zone: z.id })));
+}
+PLACES.forEach(addZone);
+/** Is this part of the house there for this party? */
+export const stands = (z: { pack?: string } | undefined, flags: string[]): boolean => !!z && (!z.pack || flags.includes(`pack:${z.pack}`));
+export const exitsOf = (z: Zone, flags: string[]) => z.exits.filter((e) => !e.secret || flags.includes(e.secret));
+/** Curios move about when nobody is looking. */
+export const curioAt = (c: Curio, flags: string[]) => (c.then && flags.includes(`curio:${c.id}`) ? c.then : c);
 export const lampAt = (id: string) => LAMPS.find((l) => l.id === id) ?? LAMPS[0]!;
 
-export const openMask = (z: Zone, flags: string[]) =>
-  z.floor.reduce((m, f, i) => (!f.needs || flags.includes(f.needs) ? m | (1 << i) : m), 0);
-
-function nearestInside(s: Shape, x: number, y: number, r: number): [number, number] {
-  if (s.kind === 'rect') return [clamp(x, s.x0 + r, s.x1 - r), clamp(y, s.y0 + r, s.y1 - r)];
-  const d = dist(x, y, s.x, s.y);
-  const max = s.r - r;
-  return d <= max ? [x, y] : [s.x + ((x - s.x) / d) * max, s.y + ((y - s.y) / d) * max];
+/** How fast the floor is carrying whatever stands here. */
+export function driftAt(z: Zone, x: number, y: number): [number, number] {
+  let [vx, vy] = [0, 0];
+  for (const d of z.discs ?? []) {
+    const q = dist(x, y, d.x, d.y);
+    if (q >= d.r || q < (d.r0 ?? 0)) continue;
+    vx -= (y - d.y) * d.spin;
+    vy += (x - d.x) * d.spin;
+  }
+  for (const b of z.belts ?? []) {
+    if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) continue;
+    vx += b.vx;
+    vy += b.vy;
+  }
+  return [vx, vy];
+}
+export const springAt = (z: Zone, x: number, y: number) => z.springs?.find((s) => dist(x, y, s.x, s.y) < SPRING_R);
+/** The weather, at a given tick. It builds up and dies away. */
+export function gustAt(z: Zone, tick: number): { x: number; y: number } {
+  const g = z.gusts;
+  const t = g ? tick % g.every : 0;
+  const k = g ? clamp(Math.min(t - (g.every - g.lasts), g.every - t) / 40, 0, 1) : 0;
+  return { x: k * (g?.x ?? 0), y: k * (g?.y ?? 0) };
 }
 
-/** Closest legal spot for a body of radius r. `sealed` confines it to one arena. */
-export function confine(zone: Zone, x: number, y: number, r: number, open: number, sealed: Arena | null): [number, number] {
+/** One bit for each floor that is not always there, in the order they are listed. */
+export const openMask = (z: { floor: Floor[] }, flags: string[]) =>
+  z.floor.filter((f) => f.needs).reduce((m, f, i) => (flags.includes(f.needs!) ? m | (1 << i) : m), 0);
+/** The floors that are there. */
+export function floorsOf(z: { floor: Floor[] }, open: number): Floor[] {
+  let bit = 0;
+  return z.floor.filter((f) => !f.needs || open & (1 << bit++));
+}
+
+/** Closest legal spot for a body of radius r. `sealed` confines it to one arena. Only those who say what time it is may use floors that come and go. */
+export function confine(zone: Zone, x: number, y: number, r: number, open: number, sealed: Arena | null, tick?: number): [number, number] {
   if (sealed) return nearestInside({ kind: 'circle', x: sealed.x, y: sealed.y, r: sealed.r }, x, y, r);
   for (const p of zone.props) {
     const d = dist(x, y, p.x, p.y);
@@ -220,14 +156,22 @@ export function confine(zone: Zone, x: number, y: number, r: number, open: numbe
   }
   let best: [number, number] = [x, y];
   let bestD = Infinity;
-  for (let i = 0; i < zone.floor.length; i++) {
-    if (!(open & (1 << i))) continue;
-    const q = nearestInside(zone.floor[i]!, x, y, r);
+  const on = (f: Shape) => {
+    const q = nearestInside(f, x, y, r);
     const d = dist(x, y, q[0], q[1]);
     if (d < bestD) {
       bestD = d;
       best = q;
     }
+    return d === 0;
+  };
+  let bit = 0;
+  for (const f of zone.floor) {
+    if (f.needs && !(open & (1 << bit++))) continue;
+    if (on(f)) return best;
   }
+  if (tick === undefined) return best;
+  for (const f of zone.rides ?? []) if (!f.hits && on({ kind: 'circle', ...rideAt(f, tick), r: f.r })) return best;
+  for (const f of zone.blinks ?? []) if (blinkLeft(f, tick) && on(f.at)) return best;
   return best;
 }

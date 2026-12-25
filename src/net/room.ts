@@ -1,4 +1,4 @@
-import { clamp } from '../sim/math.ts';
+import { clamp, dist } from '../sim/math.ts';
 import { TICK_RATE, type Campaign, type PlayerInput, type Profile, type World } from '../sim/types.ts';
 import { addPlayer, applyAct, campaignOf, createWorld, removePlayer, stepWorld } from '../sim/world.ts';
 import type { ClientMsg, ServerMsg, Snapshot } from './protocol.ts';
@@ -28,16 +28,18 @@ interface Peer {
 }
 
 export function snapshot(w: World): Snapshot {
-  const { tick, zone, players, graves, wind, fight, arena, open, scene, wipe, events, rites } = w;
+  const { tick, zone, players, graves, wind, fight, arena, puzzles, open, scene, wipe, events, rites } = w;
   return {
-    tick, zone, players, wind, fight, arena, open, scene, wipe, events, rites,
+    tick, zone, players, wind, fight, arena, puzzles, open, scene, wipe, events, rites,
     graves: graves.filter((g) => g.zone === zone),
-    enemies: w.enemies.map(({ mem: _mem, ...e }) => ({ ...e, x: round(e.x), y: round(e.y), z: round(e.z) })),
+    enemies: w.enemies.filter((e) => players.some((p) => dist(p.x, p.y, e.x, e.y) < EARSHOT)).map(({ mem: _mem, ...e }) => ({ ...e, x: round(e.x), y: round(e.y), z: round(e.z) })),
     projectiles: w.projectiles.map((b) => ({ ...b, x: round(b.x), y: round(b.y), vx: round(b.vx), vy: round(b.vy), hit: [] })),
     rings: w.rings.map((r) => ({ ...r, struck: [] })),
     hazards: w.hazards.map((h) => ({ ...h, x: round(h.x), y: round(h.y), x2: round(h.x2), y2: round(h.y2), struck: [] })),
   };
 }
+/** Regulars further off than this from everybody are not worth mentioning. Wider than any screen. */
+const EARSHOT = 2600;
 const round = (v: number) => Math.round(v * 10) / 10;
 
 /** One party's game. Knows nothing about sockets or browsers. */

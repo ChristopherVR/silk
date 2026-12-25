@@ -1,15 +1,19 @@
+import { SCENES as SCENES_, SORTS } from '../src/client/art/scenery.ts';
 import '@fontsource/ranchers';
 import '@fontsource/limelight';
 import { drawBoss, BOSS_FRAMES, type BossAnim } from '../src/client/art/boss.ts';
 import { drawCard } from '../src/client/art/cards.ts';
-import { drawGround, groundBox } from '../src/client/art/ground.ts';
+import { SQUASH, drawGround, groundBox } from '../src/client/art/ground.ts';
 import { HERO_FRAMES, drawHero, type HeroAnim } from '../src/client/art/hero.ts';
 import type { Ctx } from '../src/client/art/ink.ts';
 import { MOB_FRAMES, drawMob, type MobAnim } from '../src/client/art/mobs.ts';
+import { FOUND } from '../src/client/art/found.ts';
+import { drawIcon } from '../src/client/art/icons.ts';
 import { drawProp, drawShot } from '../src/client/art/props.ts';
-import { HEROES, HERO_IDS, WEAPON_IDS } from '../src/sim/data.ts';
+import { CHARM_IDS, HEROES, HERO_IDS, WEAPON_IDS } from '../src/sim/data.ts';
 import { BOSSES } from '../src/sim/enemies/bosses.ts';
 import { MOBS } from '../src/sim/enemies/mobs.ts';
+import { puzzleFlag } from '../src/sim/puzzles.ts';
 import { SCENES } from '../src/sim/story.ts';
 import type { BossKind, MobKind, ShotKind } from '../src/sim/types.ts';
 import { ZONES, openMask } from '../src/sim/zone.ts';
@@ -44,16 +48,22 @@ function grid(cells: { name: string; draw: (c: Ctx) => void }[], w: number, h: n
 }
 
 const bosses = Object.keys(BOSSES) as BossKind[];
-if (show === 'bosses') grid(bosses.flatMap((b) => (['stalk', 'sweep_w', 'cast_a', 'stagger'] as BossAnim[]).map((a, i) => ({ name: `${b} ${a}`, draw: (c: Ctx) => drawBoss(c, b, a, 1, a === 'cast_a' ? BOSSES[b].phases.length + 1 : 1, i === 1) }))), 400, 330, 190, 300, 0.66);
+if (show === 'bosses') grid(bosses.filter((b) => !arg || arg === b || (arg === 'secret' && BOSSES[b].secret)).flatMap((b) => (['stalk', 'sweep_w', 'cast_a', 'stagger'] as BossAnim[]).map((a, i) => ({ name: `${b} ${a}`, draw: (c: Ctx) => drawBoss(c, b, a, 1, a === 'cast_a' ? BOSSES[b].phases.length + 1 : 1, i === 1) }))), 400, 330, 190, 300, 0.66);
 if (show === 'poses') grid((Object.keys(BOSS_FRAMES) as BossAnim[]).map((a) => ({ name: a, draw: (c) => drawBoss(c, (arg ?? 'baron') as BossKind, a, Math.min(1, BOSS_FRAMES[a] - 1), 2, false) })), 266, 220, 126, 195, 0.44);
 if (show === 'mobs') grid((Object.keys(MOBS) as MobKind[]).flatMap((m) => (Object.keys(MOB_FRAMES) as MobAnim[]).map((a) => ({ name: `${m} ${a}`, draw: (c: Ctx) => drawMob(c, m, a, 1) }))), 228, 210, 100, 185, 1.3);
 if (show === 'heroes') grid(HERO_IDS.flatMap((h, s) => (Object.keys(HERO_FRAMES) as HeroAnim[]).map((a) => ({ name: `${h} ${a}`, draw: (c: Ctx) => drawHero(c, h, s, a, Math.min(2, HERO_FRAMES[a] - 1), false, HEROES[h].start) }))), 200, 190, 85, 165, 1);
 if (show === 'weapons') grid(WEAPON_IDS.map((w, i) => ({ name: w, draw: (c) => drawHero(c, HERO_IDS[i % 4]!, i % 4, 'attack0', 3, false, w) })), 266, 220, 90, 190, 1.1);
 if (show === 'props') {
   grid(['spool', 'button', 'cushion', 'soap', 'basket', 'tin', 'bottle', 'cup', 'blocks', 'drum', 'gear', 'spring', 'candle', 'lamp', 'unlit', 'grave', 'lever', 'chest', 'crack', 'exit', 'specs', 'iron', 'penny'].flatMap((k) => (['lever', 'chest', 'exit'].includes(k) ? [0, 1] : [0]).map((i) => ({ name: `${k} ${i}`, draw: (c: Ctx) => drawProp(c, k, i) }))), 200, 200, 100, 180, 0.95);
-  grid((['pin', 'needle', 'button', 'bubble', 'lid', 'ball', 'card', 'shot', 'dust', 'spark', 'bomb'] as ShotKind[]).map((k) => ({ name: k, draw: (c) => drawShot(c, k, false, 1) })), 200, 110, 100, 60, 1);
+  grid((['pin', 'needle', 'button', 'bubble', 'lid', 'ball', 'card', 'shot', 'dust', 'spark', 'bomb', 'note', 'feather', 'snow'] as ShotKind[]).map((k) => ({ name: k, draw: (c) => drawShot(c, k, false, 1) })), 200, 110, 100, 60, 1);
 }
-if (show === 'ground') {
+if (show === 'found') {
+  const states: Record<string, number[]> = { tine: [0, 3, 6], arrow: [0, 3, 16, 36], pot: [0, 1], boinger: [0, 1], bell: [0, 3, 4, 7], tap: [0, 1], letter: [83, 73, 76, 75], treadle: [0, 1], pan: [0, 1, 3] };
+  grid(Object.keys(FOUND).flatMap((k) => (states[k] ?? [0]).map((i) => ({ name: `${k} ${i}`, draw: (c: Ctx) => drawProp(c, k, i) }))), 228, 200, 110, 165, 1.1);
+  grid(CHARM_IDS.map((id) => ({ name: id, draw: (c) => drawIcon(c, id) })), 100, 110, 50, 62, 0.9);
+}
+if (show === 'scenery') grid(Object.keys(SCENES_).flatMap((k) => Array.from({ length: k === 'wick' ? 2 : (SORTS[k] ?? 1) }, (_, i) => ({ name: `${k} ${i}`, draw: (c: Ctx) => drawProp(c, k, i) }))), 250, 240, 120, 210, 1);
+if (show === 'ground' || show === 'map') {
   const z = ZONES[arg ?? 'box']!;
   const b = groundBox(z);
   const k = Math.min(1600 / (b.r - b.l), 1500 / (b.b - b.t));
@@ -63,7 +73,38 @@ if (show === 'ground') {
   const c = canvas.getContext('2d')!;
   c.scale(k, k);
   c.translate(-b.l, -b.t);
-  drawGround(c, z, openMask(z, z.switches.map((s) => s.sets)));
+  drawGround(c, z, openMask(z, [...z.switches.map((s) => s.sets), ...(z.puzzles ?? []).map(puzzleFlag)]));
+  if (show === 'map') {
+    // What is where, for whoever is drawing the place up.
+    const dot = (o: { x: number; y: number }, r: number, color: string, text = '') => {
+      c.beginPath();
+      c.ellipse(o.x, o.y * SQUASH, r, r * SQUASH, 0, 0, 7);
+      c.fillStyle = color;
+      c.fill();
+      c.lineWidth = 8;
+      c.strokeStyle = '#000';
+      c.stroke();
+      if (!text) return;
+      c.font = 'bold 170px sans-serif';
+      c.lineWidth = 30;
+      c.strokeText(text, o.x + r + 20, o.y * SQUASH + 50);
+      c.fillStyle = '#fff';
+      c.fillText(text, o.x + r + 20, o.y * SQUASH + 50);
+    };
+    z.props.forEach((o) => dot(o, o.r, '#7a5a3a'));
+    z.rides?.forEach((o) => !o.loop && o.stops.forEach(([x, y]) => dot({ x, y }, o.r, '#f0b4c4')));
+    z.blinks?.forEach((o) => o.at.kind === 'circle' && dot(o.at, o.at.r, '#f7d6de'));
+    z.zips?.forEach((o) => [[o.x, o.y], [o.tx, o.ty]].forEach(([x, y]) => dot({ x: x!, y: y! }, 90, '#ff3030')));
+    z.mobs.forEach((o) => dot(o, 34, '#e0402c'));
+    z.chests.forEach((o) => dot(o, 60, '#ffd040'));
+    z.curios?.forEach((o) => dot(o, 60, '#40d0ff'));
+    z.puzzles?.forEach((p) => p.parts.forEach((o) => dot(o, 45, '#ff70e0')));
+    z.springs?.forEach((o) => dot(o, 60, '#80ff60'));
+    z.exits.forEach((o) => dot(o, 80, '#ffffff', o.to));
+    z.switches.forEach((o) => dot(o, 70, '#c060ff', o.sets));
+    z.lamps.forEach((o) => dot(o, 90, '#ffff90', o.name));
+    z.arenas.forEach((o) => dot(o, 110, o.needs ? '#a02020' : '#ff2020', o.id));
+  }
   document.body.append(canvas);
 }
 if (show === 'cards') grid(Object.entries(SCENES).flatMap(([id, s]) => s.cards.map((card, i) => ({ name: `${id} ${i}`, draw: (c: Ctx) => drawCard(c, card, 0) }))), 400, 225, 0, 0, 0.25);

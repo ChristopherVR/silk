@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { cleanProfile } from '../src/net/protocol.ts';
+import { BOSSES } from '../src/sim/enemies/bosses.ts';
 import { Btn, type BossKind } from '../src/sim/types.ts';
 import { addPlayer, campaignOf, createWorld, newCampaign, zoneOf } from '../src/sim/world.ts';
 import { ZONES } from '../src/sim/zone.ts';
@@ -34,8 +35,20 @@ function play(secrets: boolean) {
     if (w.zone === to) watch();
     return w.zone === to;
   };
+  /** Hit a wall that sounds hollow. All of these are on the left of the room they are in. */
+  const breakIn = (flag: string) => {
+    const crack = zoneOf(w).switches.find((s) => s.sets === flag)!;
+    w.enemies = w.enemies.filter((e) => e.kind in BOSSES);
+    put(crack.x + 60, crack.y);
+    run(w, 40, (_p, t) => ({ ax: -1, buttons: t % 20 < 2 ? Btn.Attack : 0 }));
+    expect(w.flags).toContain(flag);
+  };
   const beat = (kind: BossKind) => {
     const a = zoneWith(kind).arenas.find((q) => q.id === kind)!;
+    if (a.needs) {
+      expect(w.enemies.some((e) => e.kind === kind), `${kind} is hidden`).toBe(false);
+      breakIn(a.needs);
+    }
     put(a.x, a.y + a.r * 0.5);
     run(w, 5);
     expect(w.fight, `${kind} wakes`).not.toBe('none');
@@ -64,9 +77,7 @@ function play(secrets: boolean) {
   beat('jack');
   if (secrets) {
     expect(go('floor'), 'hidden behind a cracked wall').toBe(false);
-    const crack = zoneOf(w).switches.find((s) => s.kind === 'crack')!;
-    put(crack.x - 80, crack.y);
-    run(w, 40, () => ({ ax: 1, buttons: Btn.Attack }));
+    breakIn('crack:floor');
     expect(go('floor')).toBe(true);
     beat('mothking');
     go('attic');

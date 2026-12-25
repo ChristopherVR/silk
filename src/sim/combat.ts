@@ -20,7 +20,9 @@ export const setEnemy = (e: Enemy, state: Enemy['state'], move = e.move) => {
   e.t = 0;
 };
 
-const BIG = new Set<string>(['baron', 'mangle', 'kettle', 'jack', 'stitcher', 'mothking', 'biglint', 'snapper', 'marshal', 'crackjaw']);
+/** Filled in by bosses.ts and by packs, which would otherwise import each other in a circle. */
+const BIG = new Set<string>();
+export const markBoss = (id: string) => void BIG.add(id);
 export const isBoss = (e: { kind: string }) => BIG.has(e.kind);
 
 export const isTargetable = (e: Enemy) =>

@@ -1,10 +1,12 @@
-import { WEAPONS, type WeaponId, type WeaponType } from '../../sim/data.ts';
-import { INK, blob, blobPath, gouache, line, round, star, type Ctx } from './ink.ts';
+import { WEAPONS, type WeaponDef, type WeaponId, type WeaponType } from '../../sim/data.ts';
+import { drawPicture } from './pictures.ts';
+import { INK, blob, blobPath, gouache, line, pen, round, star, type Ctx } from './ink.ts';
 
 /** Main colour of each weapon. Everything else about its look comes from its family. */
 const TINT: Record<WeaponId, string> = {
   darning: '#dfe6e4', thorn: '#7fae5a', icicle: '#bfe6f5', mallet: '', poker: '#e8602c', snips: '#dfe6e4', pinking: '#f0a0b8',
   crochet: '#c9b8e8', crank: '#e0b64c', sling: '#a8713d', popgun: '#c8412f', silver: '#ffffff',
+  ripper: '#7f95d8', baton: '#fffaf0', arrow: '#d9a13a',
 };
 
 const steel = (c: Ctx, path: () => void, fill: string) => {
@@ -24,6 +26,7 @@ const DRAW: Record<WeaponType, (c: Ctx, tint: string, color: string, r: () => nu
     line(c, [[-13, 0], [-6, 0]], 3.5);
     line(c, [[-12, 0], [-30, 22], [-46, 6]], 4, color);
     if (id === 'thorn') for (const x of [16, 38, 58]) line(c, [[x, -4], [x + 5, -13]], 5);
+    if (id === 'baton') blob(c, round(-14, 0, 14, 10, pen(2)), '#8a4a2c', { line: 4, dx: -2, dy: -3 });
     if (id === 'silver') star(c, 84, 0, 9, '#cfe0ff', 4);
   },
   mallet: (c, tint, color, r, id) => {
@@ -84,6 +87,8 @@ const DRAW: Record<WeaponType, (c: Ctx, tint: string, color: string, r: () => nu
       c.stroke();
     }
     line(c, [[-10, 0], [8, 0]], 11, color);
+    if (id === 'arrow') gouache(c, () => blobPath(c, [[104, -16], [156, 0], [104, 16], [114, 0]]), tint, { line: 5, dx: -3, dy: -4 });
+    if (id === 'ripper') blob(c, round(118, -26, 8, 8, pen(4)), '#d8432f', { line: 4, shade: 0 });
     if (id === 'crank') {
       line(c, [[-44, 0], [-44, 22]], 10);
       line(c, [[-44, 0], [-44, 22]], 4.5, tint);
@@ -110,5 +115,8 @@ const DRAW: Record<WeaponType, (c: Ctx, tint: string, color: string, r: () => nu
 
 /** Grip at the origin, business end along +x. `color` is the owner's thread. */
 export function drawWeapon(c: Ctx, id: WeaponId, color: string, r: () => number): void {
-  DRAW[WEAPONS[id].type](c, TINT[id], color, r, id);
+  const { looks } = WEAPONS[id] as WeaponDef;
+  if (looks?.startsWith('pic:')) return drawPicture(c, looks.slice(4), 44, 40, 130, 80);
+  const as = (looks as WeaponId | undefined) ?? id;
+  DRAW[WEAPONS[id].type](c, TINT[as], color, r, as);
 }

@@ -5,14 +5,15 @@ import { clamp } from '../sim/math.ts';
 import {
   ALL_BUTTONS, type Act, type Campaign, type Enemy, type GameEvent, type Player, type PlayerInput, type Profile, type Stats, type World,
 } from '../sim/types.ts';
+import { PACKS } from '../sim/packs.ts';
 import { LAMPS } from '../sim/zone.ts';
 
 /** Bump whenever message shapes or sim behaviour change: mismatched clients are turned away. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 6;
 
 export type EnemyView = Omit<Enemy, 'mem'>;
 
-export type Snapshot = Pick<World, 'tick' | 'zone' | 'projectiles' | 'rings' | 'hazards' | 'rites' | 'graves' | 'wind' | 'fight' | 'arena' | 'open' | 'scene' | 'wipe'> & {
+export type Snapshot = Pick<World, 'tick' | 'zone' | 'projectiles' | 'rings' | 'hazards' | 'rites' | 'graves' | 'wind' | 'fight' | 'arena' | 'puzzles' | 'open' | 'scene' | 'wipe'> & {
   players: Player[];
   enemies: EnemyView[];
   /** Events since the previous snapshot. */
@@ -20,7 +21,8 @@ export type Snapshot = Pick<World, 'tick' | 'zone' | 'projectiles' | 'rings' | '
 };
 
 export type ClientMsg =
-  | { t: 'hello'; v: number; room: string; players: Profile[]; campaign: Campaign }
+  /** `mods` names the exact set of packs the page loaded from this server: see sim/packs.ts. */
+  | { t: 'hello'; v: number; mods: string; room: string; players: Profile[]; campaign: Campaign }
   | { t: 'add'; profile: Profile }
   | { t: 'drop'; pid: number }
   | { t: 'in'; pid: number; i: PlayerInput }
@@ -79,7 +81,8 @@ export function cleanCampaign(raw: unknown): Campaign {
   const c = obj(raw);
   const flags = Array.isArray(c.flags) ? c.flags.filter((f): f is string => typeof f === 'string' && /^[a-z]{2,8}(:[a-z0-9]{1,14})?$/.test(f)) : [];
   return {
-    flags: [...new Set(flags)].slice(0, 150),
+    // A pack this machine does not have cannot be switched on.
+    flags: [...new Set(flags)].filter((f) => !f.startsWith('pack:') || PACKS.some((p) => f === `pack:${p.id}`)).slice(0, 400),
     loop: int(c.loop, 0, 99),
     difficulty: pick(TIERS, c.difficulty) ?? 'snug',
     lamp: LAMPS.find((l) => l.id === c.lamp)?.id ?? 'box',
@@ -98,13 +101,15 @@ export function cleanInput(raw: unknown): PlayerInput {
   };
 }
 
-const ACT_IDS: Record<Act['a'], readonly string[]> = {
-  level: STATS, wield: WEAPON_IDS, wear: CHARM_IDS, item: ITEM_IDS, sharpen: WEAPON_IDS, buy: SHOP.map((s) => s.id), travel: LAMPS.map((l) => l.id), tier: TIERS,
+// Looked up each time, because packs add to these lists.
+const ACT_IDS: Record<Act['a'], () => readonly string[]> = {
+  level: () => STATS, wield: () => WEAPON_IDS, wear: () => CHARM_IDS, item: () => ITEM_IDS, sharpen: () => WEAPON_IDS,
+  buy: () => SHOP.map((s) => s.id), travel: () => LAMPS.map((l) => l.id), tier: () => TIERS,
 };
 export function cleanAct(raw: unknown): Act | null {
   const a = obj(raw);
   const kind = pick(Object.keys(ACT_IDS) as Act['a'][], a.a);
-  const id = kind && pick(ACT_IDS[kind], a.id);
+  const id = kind && pick(ACT_IDS[kind](), a.id);
   return id ? ({ a: kind, id } as Act) : null;
 }
 
@@ -120,6 +125,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return {
         t: 'hello',
         v: num(m.v, 0, 1e6),
+        mods: typeof m.mods === 'string' ? m.mods.slice(0, 40) : '',
         room: typeof m.room === 'string' ? m.room.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8) : '',
         players: Array.isArray(m.players) ? m.players.slice(0, 4).map(cleanProfile) : [],
         campaign: cleanCampaign(m.campaign),

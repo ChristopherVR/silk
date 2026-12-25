@@ -38,6 +38,15 @@ CAST = {
     'snapper': ('bm_fable', 1.12, 1.12, GRAMOPHONE),
     'marshal': ('bm_daniel', 0.98, 0.9, GRAMOPHONE),
     'crackjaw': ('am_eric', 1.12, 0.88, GRAMOPHONE),
+    'measure': ('bf_isabella', 1.0, 0.98, GRAMOPHONE),
+    'oddsock': ('am_puck', 0.98, 0.9, GRAMOPHONE),
+    'crust': ('bm_george', 1.0, 1.06, GRAMOPHONE),
+    'roly': ('am_adam', 1.02, 1.24, GRAMOPHONE),
+    'unpicker': ('bm_fable', 0.9, 0.8, GRAMOPHONE + ',aecho=0.85:0.7:60|100:0.28|0.16'),
+    'prima': ('af_sarah', 1.0, 1.08, GRAMOPHONE + ',' + ROOM),
+    'vane': ('bm_lewis', 1.12, 1.1, GRAMOPHONE + ',' + ROOM),
+    'metronome': ('bm_daniel', 1.0, 1.0, GRAMOPHONE),
+    'cactus': ('am_fenrir', 0.94, 1.12, GRAMOPHONE),
 }
 ANNOUNCED = {'go1', 'go2', 'go3', 'win1', 'lose1'}
 

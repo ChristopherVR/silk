@@ -4,7 +4,7 @@ import { Room } from '../src/net/room.ts';
 import { stepPlayer } from '../src/sim/player.ts';
 import { Btn } from '../src/sim/types.ts';
 import { envOf, newCampaign } from '../src/sim/world.ts';
-import { input } from './helpers.ts';
+import { input, party } from './helpers.ts';
 
 const hero = cleanProfile({ name: 'A', hero: 'bobbin' });
 const started = { ...newCampaign(), flags: ['seen:intro'] };
@@ -97,4 +97,16 @@ test('leaving frees the seat', () => {
   a.leave();
   expect(room.empty).toBe(true);
   expect(room.playerCount).toBe(0);
+});
+
+test('you only hear about what is near you', () => {
+  const room = open(1);
+  const { pid, last } = connect(room);
+  room.world.zone = 'box';
+  const w = room.world;
+  const me = w.players.find((p) => p.id === pid)!;
+  const bug = (id: number, x: number) => ({ ...structuredClone(party(['bobbin']).w.enemies[0]!), id, x, y: me.y });
+  w.enemies = [bug(9001, me.x + 1500), bug(9002, me.x + 9000)];
+  room.tick();
+  expect(last().enemies.map((e) => e.id)).toEqual([9001]);
 });
