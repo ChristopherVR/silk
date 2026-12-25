@@ -1,5 +1,6 @@
 import type { ShotKind } from '../../sim/types.ts';
 import { INK, PINK, blob, blobPath, glove, gouache, grin, hose, line, pen, pieEye, round, shoe, star, type Ctx, type Pt } from './ink.ts';
+import { ALLY_ART, QUILT_PROPS } from './allies.ts';
 import { PLACE_PROPS, PLACE_SHOTS } from './souvenirs/things.ts';
 
 const box = (c: Ctx, x: number, y: number, w: number, h: number, q = 10) => () => {
@@ -22,6 +23,8 @@ const label = (c: Ctx, text: string, x: number, y: number, size: number, fill = 
 /** Standing scenery, about 60 units in radius. Origin at the base centre. */
 const PROPS: Record<string, Draw> = {
   ...PLACE_PROPS,
+  ...QUILT_PROPS,
+  ...ALLY_ART,
   spool: (c, _i, r) => {
     blob(c, round(0, -8, 66, 24, r, 0.01), '#b97a3d', { line: 6 });
     gouache(c, () => blobPath(c, [[-46, -112], [0, -104], [46, -112], [52, -64], [46, -18], [0, -8], [-46, -18], [-52, -64]]), '#3f7f8c', { line: 6, dx: -12, dy: -6 });

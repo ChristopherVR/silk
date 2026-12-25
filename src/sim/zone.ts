@@ -1,3 +1,4 @@
+import { captivesIn, type AllyId, type Captive } from './allies.ts';
 import { clamp, dist } from './math.ts';
 import type { CharmId, ItemId, WeaponId } from './items.ts';
 import type { BossKind, MobKind } from './types.ts';
@@ -24,7 +25,7 @@ export interface Loot {
   wax?: number;
   buttons?: number;
 }
-export type Theme = 'box' | 'drawer' | 'laundry' | 'pantry' | 'attic' | 'machine' | 'jar' | 'floor'
+export type Theme = 'box' | 'drawer' | 'laundry' | 'pantry' | 'attic' | 'machine' | 'jar' | 'floor' | 'quilt'
   | 'globe' | 'spice' | 'reef' | 'jungle' | 'moon';
 
 export interface Zone {
@@ -33,29 +34,67 @@ export interface Zone {
   theme: Theme;
   /** Walkable space is the union of these. Neighbours must overlap by more than a body width. */
   floor: Floor[];
-  /** Round obstacles. */
-  props: { kind: string; x: number; y: number; r: number }[];
+  /** Round obstacles. `of`: somebody's home, sewn shut until they are free to live in it. */
+  props: { kind: string; x: number; y: number; r: number; of?: AllyId }[];
   arenas: Arena[];
   /** The first lamp is where you arrive. */
   lamps: { id: string; x: number; y: number }[];
+  /** Parts of a big place that have names of their own. */
+  isles?: Isle[];
   mobs: { kind: MobKind; x: number; y: number }[];
   /** Pulled with Interact (lever) or broken open with any attack (crack). */
   switches: { kind: 'lever' | 'crack'; x: number; y: number; sets: string }[];
   /** `guard`: will not open while anything nearby is alive. */
   chests: { id: string; x: number; y: number; guard?: boolean; loot: Loot }[];
   exits: { x: number; y: number; to: string; lamp?: string; needs?: string[]; label: string; locked?: string; art?: string }[];
-  npcs: { id: string; x: number; y: number }[];
+  /** `needs`: only there once this flag is set. */
+  npcs: { id: string; x: number; y: number; needs?: string }[];
+  captives: Captive[];
+}
+export type Patch = 'middle' | 'baize' | 'wash' | 'crumbs' | 'moonlit' | 'cove' | 'rock' | 'step';
+export interface Isle {
+  id: Patch;
+  name: string;
+  /** The lamp there. */
+  lamp: string;
+  x: number;
+  y: number;
+  r: number;
 }
 
 const rect = (x0: number, y0: number, x1: number, y1: number, needs?: string): Floor => ({ kind: 'rect', x0, y0, x1, y1, ...(needs ? { needs } : {}) });
 const disc = (x: number, y: number, r: number): Floor => ({ kind: 'circle', x, y, r });
 const mob = (kind: MobKind, ...at: [number, number][]) => at.map(([x, y]) => ({ kind, x, y }));
 const prop = (kind: string, r: number, ...at: [number, number][]) => at.map(([x, y]) => ({ kind, x, y, r }));
-const home = (x: number, y: number) => ({ x, y, to: 'box', lamp: 'box', label: 'The Sewing Box' });
+const home = (x: number, y: number, lamp: string) => ({ x, y, to: 'quilt', lamp, label: 'Back to the Patchwork' });
+/** Somebody's house, and them outside it once they are free. */
+const lodging = (of: AllyId, x: number, y: number, dx: number, dy: number) => ({
+  prop: { kind: `home_${of}`, x, y, r: 66, of }, npc: { id: of, x: x + dx, y: y + dy, needs: `ally:${of}` },
+});
+const LODGINGS = [
+  lodging('penny', -400, -90, 125, 30), lodging('iron', 390, 70, -60, 130),
+  lodging('tuppence', -1240, 60, -50, 120),
+  lodging('lather', -960, -1600, 50, 125), lodging('dolly', -580, -1590, -20, 125),
+  lodging('crumb', 1470, -520, -30, 125), lodging('cosy', 1640, -150, -125, 40),
+  lodging('colette', 680, -1930, -40, 125), lodging('wick', 780, -1440, -125, 30),
+  lodging('flurry', 960, 790, 75, 110), lodging('salt', 1270, 720, 10, 130), lodging('cork', 1540, 920, -40, 125), lodging('bulb', 1540, 1240, -120, -30), lodging('nod', 1270, 1390, 125, -20),
+];
+/** The islands of the Patchwork, and what stands between here and there. */
+const ISLES: Isle[] = [
+  { id: 'middle', name: 'The Middle Patch', lamp: 'qmiddle', x: 0, y: 0, r: 520 },
+  { id: 'baize', name: 'Baize Hill', lamp: 'qbaize', x: -1400, y: 300, r: 420 },
+  { id: 'wash', name: 'Washday Green', lamp: 'qwash', x: -790, y: -1375, r: 470 },
+  { id: 'crumbs', name: 'Crumb Corner', lamp: 'qcrumbs', x: 1350, y: -250, r: 430 },
+  { id: 'moonlit', name: 'The Moonlit Patch', lamp: 'qmoonlit', x: 500, y: -1650, r: 460 },
+  { id: 'cove', name: 'Keepsake Cove', lamp: 'qcove', x: 1200, y: 1050, r: 470 },
+  { id: 'rock', name: 'Thimble Rock', lamp: 'qrock', x: 2080, y: 430, r: 270 },
+  { id: 'step', name: 'The Doorstep', lamp: 'qstep', x: -640, y: 1400, r: 380 },
+];
+export const isleAt = (z: Zone, x: number, y: number): Isle | undefined => z.isles?.find((i) => dist(i.x, i.y, x, y) < i.r + 40);
 
 export const THREADS = ['thread:red', 'thread:blue', 'thread:gold', 'thread:green'];
 
-const list: Zone[] = [
+const list: Omit<Zone, 'captives'>[] = [
   {
     id: 'box', name: 'The Sewing Box', theme: 'box',
     floor: [rect(-660, -420, 660, 460), rect(-110, -640, 110, -330)],
@@ -63,15 +102,60 @@ const list: Zone[] = [
     arenas: [], lamps: [{ id: 'box', x: 0, y: 60 }], mobs: mob('dummy', [150, 340]), switches: [],
     chests: [],
     exits: [
-      { x: -600, y: 180, to: 'drawer', label: 'The Haberdashery Drawer' },
-      { x: -600, y: -190, to: 'laundry', needs: ['boss:baron'], label: 'The Washing Line', locked: 'Tied shut. The Baron keeps the scissors.' },
-      { x: 600, y: -190, to: 'pantry', needs: ['boss:baron'], label: 'The Pantry', locked: 'Tied shut. The Baron keeps the scissors.' },
-      { x: 600, y: 180, to: 'attic', needs: ['boss:mangle', 'boss:kettle'], label: 'The Attic', locked: 'The hatch wants two colours: blue and gold.' },
+      { x: -600, y: 60, to: 'quilt', lamp: 'qmiddle', label: 'The Patchwork, out past the lid' },
       // Not a zone: the trunk lays out a new voyage each time it is opened.
       { x: -80, y: 385, to: 'trunk', art: 'trunk', needs: ['boss:baron'], label: 'The Steamer Trunk', locked: 'A steamer trunk, strapped shut. The Baron keeps the scissors.' },
       { x: 0, y: -590, to: 'machine', needs: THREADS, label: 'The Machine', locked: 'Four threads open this door: red, blue, gold and green.' },
     ],
-    npcs: [{ id: 'specs', x: -170, y: -70 }, { id: 'iron', x: 330, y: 60 }, { id: 'penny', x: -330, y: 90 }],
+    npcs: [{ id: 'specs', x: -170, y: -70 }],
+  },
+  {
+    // The world between the levels: a quilt she never finished. Every patch is an island.
+    id: 'quilt', name: 'The Patchwork', theme: 'quilt', isles: ISLES,
+    floor: [
+      disc(0, 0, 520), disc(-1400, 300, 420), rect(-1070, 230, -330, 370),
+      rect(-1250, -1700, -330, -1050), rect(-470, -1130, -330, -260, 'boss:baron'),
+      disc(1350, -250, 430), rect(330, -320, 1000, -180, 'boss:baron'),
+      disc(500, -1650, 460), rect(-430, -1500, 180, -1360, 'boss:mangle'), rect(1180, -1720, 1320, -580, 'boss:kettle'), rect(880, -1720, 1320, -1580, 'boss:kettle'),
+      disc(1200, 1050, 470), rect(230, 370, 370, 1120, 'boss:baron'), rect(230, 980, 830, 1120, 'boss:baron'),
+      rect(-1000, 1150, -280, 1650), rect(-420, 330, -280, 1260),
+      disc(2080, 430, 270),
+    ],
+    props: [
+      ...LODGINGS.map((l) => l.prop),
+      ...prop('spool', 58, [-1600, 480], [250, -1810]), ...prop('button', 60, [-1190, 500], [1180, -480]), ...prop('blocks', 60, [330, -1420]),
+      ...prop('soap', 56, [-1140, -1160]), ...prop('cup', 58, [1210, 30]), ...prop('wellies', 54, [-900, 1240]), ...prop('cushion', 62, [2210, 540]),
+    ],
+    arenas: [],
+    lamps: [
+      { id: 'qmiddle', x: 0, y: 60 }, { id: 'qbaize', x: -1390, y: 330 }, { id: 'qwash', x: -760, y: -1300 }, { id: 'qcrumbs', x: 1310, y: -190 },
+      { id: 'qmoonlit', x: 470, y: -1600 }, { id: 'qcove', x: 1200, y: 1060 }, { id: 'qrock', x: 2040, y: 520 }, { id: 'qstep', x: -560, y: 1470 },
+    ],
+    mobs: [
+      ...mob('lint', [-1560, 340], [-1330, 560], [-1420, 620]), ...mob('moth', [-1180, -1300], [600, -1330]), ...mob('peg', [-100, -1430]), ...mob('cog', [1250, -1300], [1250, -950]),
+      ...mob('soldier', [2010, 270], [2150, 270]), ...mob('popper', [2210, 380], [1930, 370]),
+    ],
+    switches: [],
+    chests: [
+      { id: 'quilt1', x: -1680, y: 190, loot: { item: 'sugar', n: 2, buttons: 60 } },
+      { id: 'quilt2', x: -420, y: -1600, loot: { wax: 2, item: 'patchkit', n: 1 } },
+      { id: 'quilt3', x: 1250, y: -1655, loot: { wax: 2, buttons: 200 } },
+      { id: 'quilt4', x: 2090, y: 260, guard: true, loot: { wax: 4, buttons: 300 } },
+      { id: 'quilt5', x: -930, y: 1570, loot: { item: 'starch', n: 2, buttons: 40 } },
+    ],
+    exits: [
+      { x: 60, y: -400, to: 'box', lamp: 'box', label: 'The Sewing Box' },
+      { x: -1530, y: 60, to: 'drawer', label: 'The Haberdashery Drawer' },
+      { x: -1150, y: -1420, to: 'laundry', needs: ['boss:baron'], label: 'The Washing Line', locked: 'Tied shut. The Baron keeps the scissors.' },
+      { x: 1210, y: -360, to: 'pantry', needs: ['boss:baron'], label: 'The Pantry', locked: 'Tied shut. The Baron keeps the scissors.' },
+      { x: 440, y: -1980, to: 'attic', needs: ['boss:mangle', 'boss:kettle'], label: 'The Attic', locked: 'The hatch wants two colours: blue and gold.' },
+      // Boats go from one island to another: a way out of the Patchwork that comes straight back in.
+      { x: 980, y: 1330, to: 'quilt', lamp: 'qrock', art: 'boat', label: 'The paper boat, to Thimble Rock' },
+      { x: 1910, y: 560, to: 'quilt', lamp: 'qcove', art: 'boat', label: 'The paper boat, to Keepsake Cove' },
+      // Nothing sets this flag yet. It is where the story leaves the house.
+      { x: -600, y: 1220, to: 'outside', art: 'frontdoor', needs: ['outside'], label: 'Outside', locked: 'The front door, sewn right round. Through the letterbox: rain, long grass, and something enormous, humming.' },
+    ],
+    npcs: LODGINGS.map((l) => l.npc),
   },
   {
     id: 'drawer', name: 'The Haberdashery Drawer', theme: 'drawer',
@@ -90,7 +174,7 @@ const list: Zone[] = [
       { id: 'drawer1', x: 1090, y: 960, loot: { charm: 'spare', item: 'pepper', n: 2 } },
       { id: 'drawer2', x: -1270, y: 110, loot: { wax: 1, buttons: 80 } },
     ],
-    exits: [home(-560, 1330)], npcs: [],
+    exits: [home(-560, 1330, 'qbaize')], npcs: [],
   },
   {
     id: 'laundry', name: 'The Washing Line', theme: 'laundry',
@@ -110,7 +194,7 @@ const list: Zone[] = [
       { id: 'laundry2', x: 1480, y: 280, loot: { charm: 'hem', wax: 1 } },
       { id: 'laundry3', x: 130, y: -1430, loot: { wax: 2, buttons: 120 } },
     ],
-    exits: [home(-490, 60)], npcs: [],
+    exits: [home(-490, 60, 'qwash')], npcs: [],
   },
   {
     id: 'pantry', name: 'The Pantry', theme: 'pantry',
@@ -131,7 +215,7 @@ const list: Zone[] = [
       { id: 'pantry2', x: 1240, y: -720, loot: { charm: 'oilcan', wax: 1 } },
       { id: 'pantry3', x: -300, y: -1010, loot: { wax: 2, buttons: 120 } },
     ],
-    exits: [home(375, 250), { x: 1620, y: 100, to: 'jar', label: 'A jar with the lid ajar' }], npcs: [],
+    exits: [home(375, 250, 'qcrumbs'), { x: 1620, y: 100, to: 'jar', label: 'A jar with the lid ajar' }], npcs: [],
   },
   {
     id: 'attic', name: 'The Attic', theme: 'attic',
@@ -152,7 +236,7 @@ const list: Zone[] = [
       { id: 'attic2', x: -1550, y: 430, loot: { charm: 'knot', wax: 1 } },
       { id: 'attic3', x: 370, y: -1370, loot: { wax: 3, buttons: 220 } },
     ],
-    exits: [home(410, 60), { x: -580, y: 1095, to: 'floor', label: 'Down through the loose board' }], npcs: [],
+    exits: [home(410, 60, 'qmoonlit'), { x: -580, y: 1095, to: 'floor', label: 'Down through the loose board' }], npcs: [],
   },
   {
     id: 'machine', name: 'The Machine', theme: 'machine',
@@ -171,7 +255,7 @@ const list: Zone[] = [
       { id: 'machine1', x: -1080, y: -1370, loot: { charm: 'spool', wax: 2 } },
       { id: 'machine2', x: 1370, y: -2060, loot: { item: 'patchkit', n: 2, wax: 2 } },
     ],
-    exits: [home(-350, 90)], npcs: [],
+    exits: [{ x: -350, y: 90, to: 'box', lamp: 'box', label: 'The Sewing Box' }], npcs: [],
   },
   {
     id: 'jar', name: 'The Button Jar', theme: 'jar',
@@ -196,7 +280,7 @@ const list: Zone[] = [
   },
 ];
 
-export const ZONES: Record<string, Zone> = Object.fromEntries(list.map((z) => [z.id, z]));
+export const ZONES: Record<string, Zone> = Object.fromEntries(list.map((z) => [z.id, { ...z, captives: captivesIn(z.arenas) }]));
 
 const charted = new Map<string, Zone>();
 /** Any zone by id: the house, or a stop on a voyage, which is laid out the first time it is asked for. */

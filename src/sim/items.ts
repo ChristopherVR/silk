@@ -251,7 +251,7 @@ export const newBag = (hero: HeroId): Bag => ({
   weapon: HEROES[hero].start, worn: [], item: 'pepper',
 });
 
-export function derive(hero: HeroId, stats: Stats, bag: Bag, trims: readonly TrimId[] = []): Mods {
+export function derive(hero: HeroId, stats: Stats, bag: Bag, trims: readonly TrimId[] = [], favours: readonly Partial<Mods>[] = []): Mods {
   const h = HEROES[hero];
   const m: Mods = {
     hp: h.hp + stats.vigor * 12, stamina: h.stamina + stats.grit * 8, speed: h.speed, regen: 42, dodgeCost: 22, iframes: 15,
@@ -259,7 +259,7 @@ export function derive(hero: HeroId, stats: Stats, bag: Bag, trims: readonly Tri
     desperate: 0, proud: 0, leech: 0, riposte: 0, trail: 0, thorns: 0, echo: 0, feast: 0, slip: 0, reply: 1, juggle: 1, wind: 1, verve: 1,
     power: (1 + stats.edge * 0.08) * WEAPONS[bag.weapon].power * (1 + (bag.weapons[bag.weapon] ?? 0) * 0.1),
   };
-  for (const mod of [h.mod, ...bag.worn.map((c): Partial<Mods> => CHARMS[c].mod), ...trims.map((t): Partial<Mods> => TRIMS[t].mod)]) {
+  for (const mod of [h.mod, ...bag.worn.map((c): Partial<Mods> => CHARMS[c].mod), ...trims.map((t): Partial<Mods> => TRIMS[t].mod), ...favours]) {
     for (const k of Object.keys(mod) as (keyof Mods)[]) m[k] = SCALES.includes(k) ? m[k] * mod[k]! : m[k] + mod[k]!;
   }
   if (WEAPONS[bag.weapon].perk === 'leech') m.leech += 2;

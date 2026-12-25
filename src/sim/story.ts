@@ -1,3 +1,4 @@
+import { ALLY_IDS, type AllyId } from './allies.ts';
 import type { BossKind } from './types.ts';
 import { VOICE_TICKS } from './voice.gen.ts';
 
@@ -6,12 +7,14 @@ import { VOICE_TICKS } from './voice.gen.ts';
  * the voices, so changing a line means re-running it (only changed lines are recorded again).
  */
 export type Speaker =
-  | 'narrator' | 'seamstress' | 'specs' | 'iron' | 'penny'
+  | 'narrator' | 'seamstress' | 'specs' | AllyId
   | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking' | 'biglint' | 'snapper' | 'marshal' | 'crackjaw'
   | 'tusk' | 'cayenne' | 'octavo' | 'flora' | 'lune' | 'slump' | 'humps' | 'pinch' | 'stag' | 'comet';
 
 export const NAMES: Record<Speaker, string> = {
   narrator: '', seamstress: 'The Seamstress', specs: 'Auntie Specs', iron: 'Old Flatiron', penny: 'Penny Purse',
+  lather: 'Mother Lather', dolly: 'Dolly Peg', crumb: 'Crumb', cosy: 'Mrs. Cosy', tuppence: 'Private Tuppence', colette: 'Colette', wick: 'Little Wick',
+  flurry: 'Flurry', salt: 'Sister Salt', cork: 'Captain Cork', bulb: 'Bulb', nod: 'Old Nod',
   baron: 'Baron Pincushion', mangle: 'Madame Mangle', kettle: 'Chef Kettleblack', jack: 'Jolly Jack', stitcher: 'The Great Stitcher',
   mothking: 'The Moth King', biglint: 'Big Lint', snapper: 'Snapper', marshal: 'The Mousetrap Marshal', crackjaw: 'Sergeant Crackjaw',
   tusk: 'Commodore Tusk', cayenne: 'Duchess Cayenne', octavo: 'Professor Octavo', flora: 'Dame Floribunda', lune: 'Monsieur Lune',
@@ -41,6 +44,7 @@ export const LINES: Record<string, Line> = {
   intro7: L('narrator', 'So the Machine waited. It waited the way a machine does. Completely.', 'low .5, plain .45, low slow'),
   intro8: L('stitcher', 'She’ll want the curtains done, for when she’s back. And the windows. We can’t have a draught.', 'soft .5, soft .4, breaking', 'The Machine'),
   intro9: L('narrator', 'It sewed the curtains to the windows. It sewed the windows to the walls. It sewed until there was nothing left in that house that opened.', 'plain .3, low .3, low slow'),
+  intro13: L('narrator', 'And everyone who had ever helped her, it sewed up too. Gently. One by one. So that they’d keep.', 'low .6, soft .4, soft .5, whisper slow'),
   intro10: L('stitcher', 'There. Now nobody else can leave.', 'soft slow .7, whisper slow', 'The Machine'),
   intro11: L('narrator', 'But it never thought to look in the sewing box. And down there, in the dark, one small lamp is still lit.', 'warm .6, soft slow'),
   intro12: L('narrator', 'And somebody has just sat up.', 'sly'),
@@ -75,7 +79,8 @@ export const LINES: Record<string, Line> = {
   true5: L('narrator', 'New spectacles. Same old hat. She looks at the curtains, and the windows, and the great untidy heap of all of you.', 'warm .35, warm .5, sly slow'),
   true6: L('seamstress', 'Well now, and who’s been looking after my house?', 'warm'),
   // --- Auntie Specs
-  specs1: L('specs', 'Oh, you’re up! Good. I’d help you to your feet, only I’m mostly lenses. Now, listen. The door’s held shut by four threads, and Baron Pincushion has the red one, down in the Haberdashery Drawer.', 'bright .2, warm .2, sly .5, low .3, plain'),
+  specs1: L('specs', 'Oh, you’re up! Good. You’re the only ones it missed. Everybody else who ever helped her is sewn up somewhere in this house, with something large sat on top of them.', 'bright .2, warm .4, low .4, sly'),
+  specs10: L('specs', 'Go out past the lid, and find the drawer on Baize Hill. Baron Pincushion has the first of the four threads that hold the door, and he has Penny Purse. I’d like both of them back, please.', 'plain .3, low .4, warm'),
   specs2: L('specs', 'If it’s pink, parry it. If it isn’t pink, be somewhere else. That’s all anyone knows about fighting, dear. The rest is showing off.', 'plain .3, sly .4, warm .3, sly'),
   specs3: L('specs', 'Red! Oh, I’d forgotten red. That’s opened up the Washing Line and the Pantry. Start with whichever frightens you least. I find that’s how most things get done.', 'bright .3, soft .5, plain .3, plain .3, warm'),
   specs4: L('specs', 'Two colours. Two! I can very nearly see the wallpaper. Go on, dear. Fetch me the other one, before I start hoping.', 'plain .2, bright .3, warm .3, plain .2, soft'),
@@ -86,6 +91,47 @@ export const LINES: Record<string, Line> = {
   specs9: L('specs', 'Oh, are we doing this again? I do like this part. They say it’s only a story, but I could swear the knots are tighter.', 'bright .3, warm .4, low'),
   trunk1: L('specs', 'Well, would you look at that. Her old steamer trunk’s come open! She brought something home from everywhere she ever went. I’m afraid some of it has been brooding.', 'bright .3, bright .3, warm .4, sly'),
   trunk2: L('specs', 'It never packs itself the same way twice. Sew on whatever you find in there, but don’t get attached. Trimmings never survive the journey home. You will, though, dear. Hold on to your thread.', 'sly .4, warm .3, low .5, soft .3, warm'),
+  specs11: L('specs', 'That’s everyone. I’ve counted twice. I’d have counted three times, dear, only my lenses have gone all steamy.', 'soft .5, warm .4, breaking'),
+  // --- the Patchwork, and everybody who was sewn up
+  quilt1: L('narrator', 'Past the lid lay the quilt she never finished. Every patch of it was a place. And in every place, somebody was missing.', 'warm .5, soft .5, low slow'),
+  iron_free: L('iron', 'Lint. In my ears. In my steam. Right. Who wants something sharpened?', 'low .4, low .3, loud .5, plain .2, sly'),
+  penny_free: L('penny', 'Darling! Pins everywhere, and not one of them for sale. Come and find me on the Patchwork. I’m opening a stall!', 'bright .2, low .3, warm .2, bright'),
+  lather_free: L('lather', 'Well, I’ve been held under before, love, but never by a clothes peg! Come round to the Green, and I’ll see you right.', 'loud .3, warm'),
+  lather1: L('lather', 'Slippery, that’s the trick of it. They can’t keep hold of what won’t stay held. Here. I’ve put a drop more oil by, for each of you.', 'sly .3, warm .4, soft .2, warm'),
+  lather2: L('lather', 'She used to sing while she scrubbed. Terrible voice. I’d give my last bubble to hear it.', 'warm .3, sly .5, sad slow'),
+  dolly_free: L('dolly', 'Oh! Oh, I can feel my feet! Both of my foot!', 'bright .1, bright .4, loud'),
+  dolly1: L('dolly', 'Watch me, then do as I do. Down, round, and up. You’re rolling like a potato, sweetheart. Roll like a marble!', 'bright .2, quick .5, sly .3, bright'),
+  dolly2: L('dolly', 'Mangle wasn’t cruel, you know. She just kept saying, one more load. I think she was frightened of an empty basket.', 'soft .3, plain .5, sad'),
+  crumb_free: L('crumb', 'There was cheese. I want that written down. There was actual cheese!', 'low .4, plain .3, loud'),
+  crumb1: L('crumb', 'I know every crack in this house. If somebody drops it, I’ve got it. And if I’ve got it, you’ve got half.', 'sly .3, quick .3, warm'),
+  crumb2: L('crumb', 'There’s a paper boat goes out to Thimble Rock, from the cove. Nobody comes back with less than they took. Well. Nearly nobody.', 'low .3, sly .6, plain .4, low'),
+  cosy_free: L('cosy', 'There you are. Sit down. No? Then stand up straight, and let me look at you.', 'warm .3, warm .5, plain .3, warm'),
+  cosy1: L('cosy', 'You can’t save a house on an empty stomach. Drink that. It’s mostly sugar, and a little bit brave.', 'warm .3, plain .5, sly'),
+  cosy2: L('cosy', 'Chef kept the kettle hot, and I kept the pot warm. And neither of us liked to say that she wasn’t coming down.', 'warm .5, sad slow'),
+  tuppence_free: L('tuppence', 'Is he gone? Is the Sergeant gone? I wasn’t hiding. I was guarding this cocoon. From the inside.', 'whisper .2, whisper .4, quick .2, loud .4, low'),
+  tuppence1: L('tuppence', 'Private Tuppence, reporting! I’ve been watching how they stand. Hit them in the knees. Everybody falls over, if you ask the knees.', 'loud .3, low .3, plain .4, sly'),
+  tuppence2: L('tuppence', 'I ran away once, you know. From the toy box. I’d like to be somewhere when it matters, for a change. I thought, here.', 'low .3, sad .5, plain .5, soft'),
+  colette_free: L('colette', 'At last. All winter, upside down, with that laugh.', 'soft .5, sly'),
+  colette1: L('colette', 'Never the same step twice, my dear. A crowd will forgive a fall. It will not forgive a repeat.', 'warm .4, soft .4, low'),
+  colette2: L('colette', 'I know only one tune. When I was small, I thought it was about dancing. It is about somebody coming home.', 'plain .4, soft .6, sad slow'),
+  wick_free: L('wick', 'You can open your eyes now. Oh. No, that was me. I can open my eyes now!', 'whisper .5, plain .3, plain .3, bright'),
+  wick1: L('wick', 'I’m only little. But it’s when it’s nearly out that a candle jumps right up. You watch. You’ll do it too.', 'soft .3, bright .4, low .2, warm'),
+  wick2: L('wick', 'He never ate me. He only looked. I think the King was afraid of the dark as well.', 'plain .3, soft .5, sad'),
+  flurry_free: L('flurry', 'Have you seen another one like me? Same red. Same thumb. Other way round.', 'bright .4, plain .2, plain .2, soft'),
+  flurry1: L('flurry', 'I’ve knitted you something. Don’t say you’re not cold. Everybody says they’re not cold.', 'bright .3, loud .3, warm'),
+  flurry2: L('flurry', 'There were two of us, going out in the snow. She only came home with the one. I’ve nearly stopped being cross about it.', 'soft .4, sad .6, warm'),
+  salt_free: L('salt', 'Sand. In everything. And they call me dry.', 'low .4, low .6, plain'),
+  salt1: L('salt', 'A pinch of this under the tongue. You’ll run further, and you’ll hate every step.', 'plain .4, low'),
+  salt2: L('salt', 'I had a partner. Pepper. Went to pieces. You’re probably carrying some of him.', 'plain .4, sad .5, low .7, sly'),
+  cork_free: L('cork', 'Ahoy! Popped at last! Pressure, says he. I’ll give him pressure!', 'shout .2, loud .4, low .3, shout'),
+  cork1: L('cork', 'A good seal, that’s all a body needs. I’ve stoppered up your oil, so there’s none goes to waste.', 'warm .3, plain'),
+  cork2: L('cork', 'Sailed right round the world in a bottle, I did. Saw all of it. Never smelled a bit of it.', 'loud .3, warm .5, sad'),
+  bulb_free: L('bulb', 'Is it spring? Is it spring yet? Is it now?', 'whisper .4, bright .5, bright'),
+  bulb1: L('bulb', 'When something falls down, something else gets up. That’s called gardening.', 'plain .4, bright'),
+  bulb2: L('bulb', 'There’s a whole garden, outside the front door. I can hear it growing. It’s got ever so big, with nobody to tell it no.', 'bright .4, whisper .5, whisper slow'),
+  nod_free: L('nod', 'Five more minutes. No? No. Quite right. What year is it?', 'soft slow .7, plain .2, plain .3, warm .4, plain'),
+  nod1: L('nod', 'The trick of not being hit is to be somewhere else, dreaming. I can lend you a wink of it.', 'warm .4, sly'),
+  nod2: L('nod', 'She’d stand at the window with me on, and say goodnight to that old paper moon. It never once heard her. I ought to have told it.', 'warm .5, sad .5, breaking'),
   // --- Old Flatiron
   iron1: L('iron', 'Hm. Blunt. That’s blunt as well. What have you been doing, asking them nicely? Bring me wax and buttons. I’ll give you an edge.', 'low .4, plain .3, plain .3, loud .4, plain .2, low'),
   iron2: L('iron', 'Edge is holding. Good. Don’t go hitting pots with it. Hit what’s in the pots.', 'plain .2, low .4, plain .3, sly'),
@@ -210,7 +256,7 @@ export const SCENES: Record<string, { music: string; cards: Card[] }> = {
       { art: 'letter', lines: ['intro5', 'intro6'], from: [780, 400, 1.6], to: [810, 440, 1.02], weather: 'dust', open: 'fade', cues: [['music:letter', 0], ['page', 20]] },
       { art: 'waiting', lines: ['intro7'], from: [520, 450, 1.25], to: [860, 460, 1.04], open: 'fade', lead: 60, weather: 'dust', cues: [['clock', 10]] },
       { art: 'waiting', lines: ['intro8'], from: [1010, 440, 1.7], to: [1010, 420, 2.15], open: 'cut', lead: 30, tail: 40, cues: [['music:dread', 0], ['spark', 14], ['treadle', 'intro8']] },
-      { art: 'shroud', lines: ['intro9'], from: [780, 560, 1.5], to: [820, 440, 1], weather: 'snow', open: 'cut', tail: 60, cues: [['needle', 0], ['stitch', 24], ['stitch', 150], ['stitch', 280], ['thunder', -70]] },
+      { art: 'shroud', lines: ['intro9', 'intro13'], from: [780, 560, 1.5], to: [820, 440, 1], weather: 'snow', open: 'cut', tail: 60, cues: [['needle', 0], ['stitch', 24], ['stitch', 150], ['stitch', 280], ['thunder', -70]] },
       { art: 'machine', lines: ['intro10'], from: [800, 640, 1.3], to: [800, 420, 1.12], weather: 'embers', open: 'cut', lead: 60, tail: 70, cues: [['thunder', 6], ['heart', 'intro10']] },
       { art: 'lamp', lines: ['intro11', 'intro12'], from: [980, 480, 1.5], to: [760, 560, 1.12], weather: 'dust', open: 'fade', lead: 70, tail: 90, cues: [['music:hope', 40], ['match', 'intro11']] },
       { art: 'title', lines: [], from: [800, 450, 1.12], to: [800, 450, 1], open: 'cut', weather: 'embers', tail: 300, cues: [['stitch', 10], ['stitch', 70], ['spool', 150]] },
@@ -291,7 +337,7 @@ export function cuesBetween(id: string, from: number, to: number): string[] {
 
 /** What someone says depends on how far you are. The last entry that fits wins. */
 export const TALK: { npc: string; when: (has: (flag: string) => boolean, loop: number) => boolean; lines: string[] }[] = [
-  { npc: 'specs', when: () => true, lines: ['specs1', 'specs2'] },
+  { npc: 'specs', when: () => true, lines: ['specs1', 'specs10', 'specs2'] },
   { npc: 'specs', when: (_h, loop) => loop > 0, lines: ['specs9'] },
   { npc: 'specs', when: (h) => h('boss:baron'), lines: ['specs3'] },
   { npc: 'specs', when: (h) => h('boss:baron') && !h('boss:mangle') && !h('boss:kettle') && !h('trunk:done'), lines: ['specs3', 'trunk1', 'trunk2'] },
@@ -299,6 +345,9 @@ export const TALK: { npc: string; when: (has: (flag: string) => boolean, loop: n
   { npc: 'specs', when: (h) => h('boss:mangle') && h('boss:kettle'), lines: ['specs5'] },
   { npc: 'specs', when: (h) => h('boss:jack'), lines: ['specs6', 'specs7'] },
   { npc: 'specs', when: (h) => h('boss:mothking'), lines: ['specs8'] },
+  { npc: 'specs', when: (h) => ALLY_IDS.every((id) => h(`ally:${id}`)), lines: ['specs11'] },
+  { npc: 'specs', when: (h) => ALLY_IDS.every((id) => h(`ally:${id}`)) && h('boss:mothking'), lines: ['specs11', 'specs8'] },
+  ...ALLY_IDS.filter((id) => id !== 'iron' && id !== 'penny').map((id) => ({ npc: id, when: () => true, lines: [`${id}1`, `${id}2`] })),
   { npc: 'iron', when: () => true, lines: ['iron1'] },
   { npc: 'iron', when: (h) => h('boss:baron'), lines: ['iron2'] },
   { npc: 'iron', when: (h) => h('boss:jack'), lines: ['iron3'] },

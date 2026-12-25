@@ -122,6 +122,19 @@ const songs: Record<string, () => Song> = {
       [...base(a), p('vibes', solo(a, 11, 8, 65, 84), 0.45, 0.2)], [...base(b), p('clarinet', bt, 0.6, 0.15)], [...base(a), p('piano', at, 0.55, 0.1), p('flute', at, 0.35, 0.25, 1)],
     ] };
   },
+  // The open country between levels: a walking tune with a long view.
+  quilt: () => {
+    const a = chart('D | Bm | G | A7 | D | F#m | G A7 | D');
+    const at = tune('a4 _ d5 _ f#5 _ e5 d5 | f#5 _ _ _ d5 _ b4 _ | b4 _ d5 _ g5 _ f#5 e5 | e5 _ _ _ c#5 _ a4 _ | a4 _ d5 _ a5 _ g5 f#5 | a5 _ _ _ f#5 _ c#5 _ | b4 _ d5 g5 e5 _ c#5 _ | d5 _ _ _ ~ ~ a4 b4');
+    const b = chart('Bm | F#m | G | D | Em7 | A7 | Dmaj7 | A7');
+    const bt = tune('d5 _ f#5 _ b5 _ a5 f#5 | c#5 _ f#5 _ a5 _ _ _ | b5 _ a5 g5 d5 _ g5 _ | f#5 _ _ e5 d5 _ a4 _ | g4 _ b4 d5 g5 _ f#5 e5 | e5 _ c#5 _ a4 _ c#5 e5 | f#5 _ a5 _ c#6 _ a5 _ | g5 _ e5 _ c#5 _ ~ ~');
+    const base = (ch: Chord[][]) => [p('harp', arp(ch, 8, 60), 0.4, -0.35), p('nylon', comp(ch, '~ x ~ x', 58), 0.4, 0.3, 0, 0.6), p('bass', oompah(ch, 4, 40), 0.62), p('strings', pad(ch, 57), 0.26)];
+    return { bpm: 104, beats: 4, swing: 0.56, wet: 0.5, sections: [
+      [...base(a), p('flute', at, 0.58, 0.15)], [...base(a), p('oboe', at, 0.52, 0.1), brushes(8, 0.3)],
+      [...base(b), p('violin', bt, 0.56, -0.1), brushes(8, 0.32)], [...base(a), p('clarinet', at, 0.56, 0.15), p('glock', arp(a, 4, 84), 0.18, 0.4), brushes(8, 0.32)],
+      [...base(b), p('horn', bt, 0.5, -0.1, -1), p('flute', arp(b, 8, 79), 0.3, 0.3), brushes(8, 0.34)], [...base(a), p('strings', at, 0.6, 0.1), p('trumpet', at, 0.36, 0.2), brushes(8, 0.36)],
+    ], heat: hot([a, a, b, a, b, a], { kit: 'swing', low: 'tuba', stab: 'mute', rhythm: '~ [~ x] ~ x', run: 'marimba' }) };
+  },
   drawer: () => {
     const a = chart('Em | Em | Am | B7 | Em | C7 | B7 | Em');
     const at = tune('e3 ~ g3 ~ b3 ~ g3 ~ | e3 ~ f#3 g3 b3 ~ ~ ~ | a3 ~ c4 ~ e4 ~ c4 ~ | b3 ~ a3 f#3 d#3 ~ ~ ~ | e3 ~ g3 ~ b3 ~ e4 ~ | e4 ~ c4 bb3 g3 ~ ~ ~ | f#3 ~ a3 ~ d#4 b3 a3 f#3 | e3 ~ b3 ~ e3 ~ ~ ~');

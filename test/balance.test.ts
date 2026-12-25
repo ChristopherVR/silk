@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import type { AllyId } from '../src/sim/allies.ts';
 import type { BossKind, Difficulty, HeroId } from '../src/sim/types.ts';
 import { bot, duel, run } from './helpers.ts';
 
@@ -9,6 +10,11 @@ const MET_AT: Record<BossKind, [level: number, sharp: number]> = {
   slump: [8, 1], humps: [8, 1], pinch: [8, 1], stag: [8, 1], comet: [8, 1],
   tusk: [8, 1], cayenne: [8, 1], octavo: [8, 1], flora: [8, 1], lune: [8, 1],
 };
+/** Whoever has usually been cut loose by then, helping. */
+const HELPED: Partial<Record<BossKind, AllyId[]>> = {
+  crackjaw: ['lather', 'dolly', 'crumb', 'cosy'], jack: ['lather', 'dolly', 'crumb', 'cosy', 'tuppence'],
+  stitcher: ['lather', 'dolly', 'crumb', 'cosy', 'tuppence', 'colette'], mothking: ['lather', 'dolly', 'crumb', 'cosy', 'tuppence', 'colette'],
+};
 const RUNS = 14;
 
 function rate(kind: BossKind, heroes: HeroId[], skill: number, difficulty: Difficulty = 'snug') {
@@ -16,7 +22,7 @@ function rate(kind: BossKind, heroes: HeroId[], skill: number, difficulty: Diffi
   let ticks = 0;
   const [level, sharp] = MET_AT[kind];
   for (let s = 0; s < RUNS; s++) {
-    const { w } = duel(kind, heroes, { level, sharp, difficulty });
+    const { w } = duel(kind, heroes, { level, sharp, difficulty, flags: ['seen:quilt', ...(HELPED[kind] ?? []).map((id) => `ally:${id}`)] });
     w.rng = s * 7919 + 1;
     const brain = bot(w, skill, s + 1);
     let t = 0;

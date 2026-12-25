@@ -35,6 +35,10 @@
   "stamp": "985992256044a4ea",
   "ticks": 612
  },
+ "intro13": {
+  "stamp": "0a4d05bcfe80dd5d",
+  "ticks": 555
+ },
  "intro10": {
   "stamp": "d04ca2c3bef5a3e4",
   "ticks": 330
@@ -160,8 +164,12 @@
   "ticks": 173
  },
  "specs1": {
-  "stamp": "416db1665a6c06eb",
-  "ticks": 850
+  "stamp": "5787d43757e17218",
+  "ticks": 707
+ },
+ "specs10": {
+  "stamp": "42004bd37069a990",
+  "ticks": 710
  },
  "specs2": {
   "stamp": "8ad6dfcda86ba97c",
@@ -202,6 +210,166 @@
  "trunk2": {
   "stamp": "30fcaa749300e9a1",
   "ticks": 845
+ },
+ "specs11": {
+  "stamp": "a0b8cf68e475d9ba",
+  "ticks": 572
+ },
+ "quilt1": {
+  "stamp": "22ecaf37247dfa37",
+  "ticks": 573
+ },
+ "iron_free": {
+  "stamp": "dcb1be4228729c14",
+  "ticks": 399
+ },
+ "penny_free": {
+  "stamp": "64d39b48288d2050",
+  "ticks": 406
+ },
+ "lather_free": {
+  "stamp": "4a46ee498a6fbcbd",
+  "ticks": 405
+ },
+ "lather1": {
+  "stamp": "154835c72e02f180",
+  "ticks": 539
+ },
+ "lather2": {
+  "stamp": "cf45a06f40db043f",
+  "ticks": 430
+ },
+ "dolly_free": {
+  "stamp": "5d7c674073b9211e",
+  "ticks": 239
+ },
+ "dolly1": {
+  "stamp": "d07016bacce61c8e",
+  "ticks": 460
+ },
+ "dolly2": {
+  "stamp": "535170b471903b9b",
+  "ticks": 428
+ },
+ "crumb_free": {
+  "stamp": "a8d7b611dec953a4",
+  "ticks": 279
+ },
+ "crumb1": {
+  "stamp": "084e743fb3d92486",
+  "ticks": 360
+ },
+ "crumb2": {
+  "stamp": "fd0ea8f5c170f028",
+  "ticks": 510
+ },
+ "cosy_free": {
+  "stamp": "0898f6e3c56b08ca",
+  "ticks": 449
+ },
+ "cosy1": {
+  "stamp": "acb033940760a694",
+  "ticks": 444
+ },
+ "cosy2": {
+  "stamp": "0bec94c6b5dacea0",
+  "ticks": 479
+ },
+ "tuppence_free": {
+  "stamp": "257751c371a0b79f",
+  "ticks": 444
+ },
+ "tuppence1": {
+  "stamp": "9a2d472964edf2bd",
+  "ticks": 485
+ },
+ "tuppence2": {
+  "stamp": "0debdbcbca027b77",
+  "ticks": 473
+ },
+ "colette_free": {
+  "stamp": "f03eb3b2bc9d466d",
+  "ticks": 295
+ },
+ "colette1": {
+  "stamp": "37e2f7dde245eee4",
+  "ticks": 475
+ },
+ "colette2": {
+  "stamp": "21ae419275e35246",
+  "ticks": 569
+ },
+ "wick_free": {
+  "stamp": "e7bd396e0406ca28",
+  "ticks": 474
+ },
+ "wick1": {
+  "stamp": "c472d6125b4a9485",
+  "ticks": 503
+ },
+ "wick2": {
+  "stamp": "15cffcd7baaae3a8",
+  "ticks": 433
+ },
+ "flurry_free": {
+  "stamp": "fc02475a3ca2b2d3",
+  "ticks": 394
+ },
+ "flurry1": {
+  "stamp": "7c5c3378362d1d37",
+  "ticks": 382
+ },
+ "flurry2": {
+  "stamp": "c7e55fab7684361e",
+  "ticks": 483
+ },
+ "salt_free": {
+  "stamp": "63b87bab47faed26",
+  "ticks": 285
+ },
+ "salt1": {
+  "stamp": "05857006e2712352",
+  "ticks": 318
+ },
+ "salt2": {
+  "stamp": "658c2c5c7975f9b1",
+  "ticks": 451
+ },
+ "cork_free": {
+  "stamp": "2bf8236c5c117b49",
+  "ticks": 290
+ },
+ "cork1": {
+  "stamp": "ac028934d3166ad1",
+  "ticks": 344
+ },
+ "cork2": {
+  "stamp": "d75468bdf2c0c2f8",
+  "ticks": 360
+ },
+ "bulb_free": {
+  "stamp": "a4c998cc7601c1c5",
+  "ticks": 257
+ },
+ "bulb1": {
+  "stamp": "bdfa5e1777d71b94",
+  "ticks": 265
+ },
+ "bulb2": {
+  "stamp": "8fa143ff56729ffd",
+  "ticks": 605
+ },
+ "nod_free": {
+  "stamp": "9f5e664bc90a5da5",
+  "ticks": 489
+ },
+ "nod1": {
+  "stamp": "31920922ef58fc36",
+  "ticks": 415
+ },
+ "nod2": {
+  "stamp": "ae0db7e41f833dfc",
+  "ticks": 640
  },
  "iron1": {
   "stamp": "9c785a2e73b0d24d",

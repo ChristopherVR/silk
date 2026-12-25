@@ -7,7 +7,7 @@ import type { View } from './session.ts';
 
 /** What each floor is made of, underfoot. Anything else is wood. */
 const FLOORS: Partial<Record<string, Fx>> = {
-  drawer: 'step_soft', laundry: 'step_soft', pantry: 'step_tile', machine: 'step_tin', jar: 'step_glass', floor: 'step_sand',
+  quilt: 'step_soft', drawer: 'step_soft', laundry: 'step_soft', pantry: 'step_tile', machine: 'step_tin', jar: 'step_glass', floor: 'step_sand',
   globe: 'step_snow', spice: 'step_sand', reef: 'step_sand', jungle: 'step_soft', moon: 'step_paper',
 };
 /** What you hear as well as the blow when you hit something that is not stuffed. */
@@ -50,6 +50,9 @@ export function playEvent(e: GameEvent, view: View): void {
       if (e.what === 'weapon' || e.what === 'charm') sting('found');
       return fx('loot');
     case 'talk': return fx('page');
+    case 'rescue':
+      fx('snap', { at });
+      return sting('found', 3);
     case 'snare': case 'roar': return fx(e.e, { at, gain: 0.9 });
     // The fancier moves, on sounds they can share.
     case 'slip': return fx('evade', { at, rate: 1.3 });

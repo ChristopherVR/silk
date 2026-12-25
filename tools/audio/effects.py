@@ -402,6 +402,7 @@ def places(b):
     return {
         'title': 0.6 * wide(lambda: wind(120, 500, 2)) + scatter(fire, 160, 0.2, 0.9),
         'box': 0.35 * wide(lambda: wind(120, 420, 2)) + beat(tick, 1.0, 0.25) + scatter(fire, 220, 0.2, 0.9) + scatter(creak, 3, 0.3, 0.6),
+        'quilt': 0.9 * wide(lambda: wind(220, 900, 3, 0.2)) + scatter(chirp, 14, 0.1, 0.35) + scatter(lambda: mix(0.7, *[(puff(150, 900, 0.05, 0.2, 0.01), n * 0.12, 1) for n in range(4)]), 9, 0.3, 0.8) + scatter(lambda: bell(r(1500, 2600), 0.6, 1.6), 7, 0.03, 0.12),
         'drawer': 0.8 * wide(lambda: wind(90, 330, 2)) + scatter(creak, 7, 0.4, 0.9) + scatter(lambda: glass(r(1800, 2600), 0.05, 0.2), 10, 0.1, 0.35) + scatter(lambda: puff(200, 900, 0.2, 0.7, 0.1), 8, 0.2, 0.5),
         'laundry': 1.3 * wide(lambda: wind(200, 1300, 4, 0.2)) + scatter(lambda: mix(0.8, *[(puff(120, 900, 0.05, 0.2, 0.01), k * 0.13, 1) for k in range(int(r(2, 6)))]), 14, 0.4, 1) + scatter(chirp, 9, 0.1, 0.3) + scatter(lambda: wood(r(500, 700), 0.03, 0.15), 10, 0.1, 0.3),
         'pantry': 0.3 * wide(lambda: wind(80, 260, 2)) + scatter(bubble, 260, 0.15, 0.6, 0.5) + scatter(sizzle, 6, 0.1, 0.3) + scatter(drip, 14, 0.2, 0.6) + scatter(lambda: tin(r(500, 900), 0.12, 0.5), 5, 0.1, 0.25),

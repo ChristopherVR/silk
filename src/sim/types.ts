@@ -1,3 +1,4 @@
+import type { AllyId } from './allies.ts';
 import type { ArtId } from './arts.ts';
 import type { Bag, CharmId, ItemId, Mods, TrimId, WeaponId } from './items.ts';
 
@@ -316,6 +317,8 @@ export type GameEvent =
   /** Something was gained by one player. */
   | { e: 'loot'; who: number; what: 'weapon' | 'charm' | 'item' | 'wax'; id: string; n: number }
   | { e: 'talk'; who: number; npc: string }
+  /** One of the Seamstress's helpers was cut loose. */
+  | { e: 'rescue'; x: number; y: number; ally: AllyId }
   | { e: 'rest'; who: number }
   | { e: 'line'; id: string }
   | { e: 'fight' | 'victory'; boss: BossKind }

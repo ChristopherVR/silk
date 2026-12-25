@@ -8,7 +8,7 @@ import { MOBS } from '../sim/enemies/mobs.ts';
 import { TAU, clamp, lerp } from '../sim/math.ts';
 import { SCENES, cardTicks, sceneAt, type Card } from '../sim/story.ts';
 import type { BossKind, GameEvent, Hazard, MobKind, Player, Rite } from '../sim/types.ts';
-import { arenaOf, struggleNeeded, tautThreads, zoneOf } from '../sim/world.ts';
+import { arenaOf, captivesOf, npcsOf, struggleNeeded, tautThreads, zoneOf } from '../sim/world.ts';
 import type { Zone } from '../sim/zone.ts';
 import { isStanding } from '../sim/player.ts';
 import { BOSS_FRAMES, LOOPS, drawBoss, type BossAnim } from './art/boss.ts';
@@ -218,6 +218,8 @@ export class Renderer {
   private painted = '';
   /** 0 = shut, 1 = wide open. */
   private hole = 0;
+  /** Whoever has just been cut loose, jumping for joy before they set off home. */
+  private loose: { id: string; x: number; y: number; t: number }[] = [];
 
   async init(host: HTMLElement): Promise<void> {
     await this.app.init({
@@ -332,6 +334,17 @@ export class Renderer {
       case 'snare': this.spark('spark', x, y - 40, 1); break;
       case 'pickup': case 'use': this.spark('star', x, y - 40, 1.2, 5); break;
       case 'victory': this.jolt(24, 1); break;
+      case 'rescue':
+        this.jolt(10, 0.6);
+        this.burst('puff', 6, x, y - 60, 50, 60, 0.9, 5);
+        this.burst('star', 12, x, y - 80, 110, 90, 1.2, 6);
+        this.loose.push({ id: e.ally, x: e.x, y: e.y, t: 0 });
+        break;
+      case 'zone':
+        // A boat trip ends in the zone it began in, but it is still a journey.
+        this.cam.ready = false;
+        this.hole = 0;
+        break;
       default: break;
     }
   }
@@ -410,7 +423,7 @@ export class Renderer {
       const enter = boss && !settings.calm && (boss.state === 'wake' || boss.state === 'roar') ? 1 : 0;
       this.drama = lerp(this.drama, enter, 1 - Math.exp(-dt * (enter ? 5 : 2.6)));
       // A phone on its side comes a little closer; one held upright steps back so there is room to see.
-      const near = Math.max(Math.min(height / 830, width / 760), width / 1900) * (height < 520 ? 1.2 : 1);
+      const near = Math.max(Math.min(height / 830, width / 760), width / 1900) * (height < 520 ? 1.2 : 1) * (view.zone === 'quilt' ? 0.8 : 1);
       const fit = Math.min(width / (x1 - x0 + 520), (height * (1 - this.drama * 0.17)) / (y1 - y0 + (boss ? 100 : 340)));
       const zoom = clamp(fit, near * 0.55, near * (1 + this.drama * 0.16));
       const mean = (of: (p: { x: number; y: number }) => number) => at.reduce((s, p) => s + of(p), 0) / at.length;
@@ -435,11 +448,11 @@ export class Renderer {
   }
 
   /** Everything the zone comes with: scenery, lamps, doors, chests, people. */
-  private drawPlace(view: View): void {
+  private drawPlace(view: View, dt: number): void {
     const z = zoneOf(view);
     const has = (f: string) => view.flags.includes(f);
     const tick = this.clock;
-    z.props.forEach((o, i) => this.prop(`prop${i}`, o.kind, o.kind === 'candle' ? loop(tick, 6, 4) : 0, o.x, o.y, o.r + 18));
+    z.props.forEach((o, i) => this.prop(`prop${i}`, o.kind, o.kind === 'candle' ? loop(tick, 6, 4) : o.of && has(`ally:${o.of}`) ? 1 : 0, o.x, o.y, o.r + 18));
     z.lamps.forEach((l) => this.prop(`lamp${l.id}`, has(`lamp:${l.id}`) ? 'lamp' : 'unlit', has(`lamp:${l.id}`) ? loop(tick, 8, 8) : 0, l.x, l.y - 8, 0));
     z.exits.forEach((e, i) => {
       const open = !e.needs || e.needs.every(has);
@@ -455,7 +468,16 @@ export class Renderer {
       if (s.kind === 'lever') this.prop(`lever${i}`, 'lever', has(s.sets) ? 1 : 0, s.x, s.y, 40);
       else if (!has(s.sets)) this.prop(`crack${i}`, 'crack', 0, s.x, s.y + 30, 0);
     });
-    z.npcs.forEach((n) => {
+    for (const c of captivesOf(view)) this.prop(`captive${c.id}`, 'cocoon', loop(tick, 6, 8), c.x, c.y, 46);
+    for (const f of this.loose) {
+      f.t += dt;
+      const hop = Math.abs(Math.sin(f.t * 7)) * (f.t < 4 ? 34 : 0);
+      const a = this.prop(`loose${f.id}`, f.id, loop(tick, 4, 8), f.x, f.y, 52);
+      a.sprite.position.y -= hop;
+      if (f.t > 9) this.spark('puff', px(f.x, f.y), py(f.x, f.y) - 40, 1.6, 4);
+    }
+    this.loose = this.loose.filter((f) => f.t <= 9);
+    npcsOf(view).forEach((n) => {
       const a = this.prop(`npc${n.id}`, n.id, loop(tick, 7, 8), n.x, n.y, 52);
       const near = view.players.reduce((q, p) => (Math.hypot(p.x - n.x, p.y - n.y) < Math.hypot(q.x - n.x, q.y - n.y) ? p : q), view.players[0]!);
       const side = near ? px(near.x - n.x, near.y - n.y) : 0;
@@ -854,6 +876,7 @@ export class Renderer {
     if (key === this.painted) return;
     const z = zoneOf(view);
     if (view.zone !== this.zone) {
+      this.loose = [];
       this.clearActors();
       dropCels('ground:', 'deep:', 'boss:', 'mob:');
       this.zone = view.zone;
@@ -888,7 +911,7 @@ export class Renderer {
       const kind = z.props[this.near.children.length % Math.max(1, z.props.length)]?.kind;
       const [nx, ny] = [x + r * 0.9 + 330, y + r * 0.9 + 330];
       const clear = [0, 90, 180, 270, 360, 450].every((d) => z.floor.every((o) => outside(o, nx - d, ny - d) > 130 || d > 330));
-      if (!kind || !clear) continue;
+      if (!kind || !clear || z.isles) continue;
       const c = cel(`near:${kind}`, { l: -110, t: -210, r: 130, b: 60 }, 0.45, (g) => drawProp(g, kind, 0));
       this.near.addChild(new Sprite({ texture: c.texture, anchor: c.anchor, scale: c.scale * 2, tint: 0x150c16, label: `${px(nx, ny)},${py(nx, ny)}` }));
     }
@@ -1007,7 +1030,7 @@ export class Renderer {
       this.paintGround(view);
       this.frameCamera(view, mine, dt);
       this.hides = view.players.filter((p) => mine.includes(p.id) && p.state !== 'dead').map((p) => [px(p.x, p.y), py(p.x, p.y)]);
-      this.drawPlace(view);
+      this.drawPlace(view, dt);
       for (const h of view.hazards) this.drawHazard(h);
       for (const r of view.rites) this.drawRite(r, view);
       for (const r of view.rings) {

@@ -1,8 +1,10 @@
+import { ALLIES } from '../sim/allies.ts';
 import { ARTS, CHARMS, GRANDS, HEROES, ITEMS, PLAYER, RANKS, WEAPONS, rankOf, type ArtId, type CharmId, type ItemId, type WeaponId } from '../sim/data.ts';
 import { BOSSES } from '../sim/enemies/bosses.ts';
 import { LINES, NAMES } from '../sim/story.ts';
 import type { BossKind, GameEvent, Player } from '../sim/types.ts';
-import { spotNear, zoneOf } from '../sim/world.ts';
+import { captivesOf, spotNear, zoneOf } from '../sim/world.ts';
+import { isleAt } from '../sim/zone.ts';
 import { SLOT_COLORS } from './art/hero.ts';
 import { keyFor, type Device } from './input.ts';
 import type { Local, Session, View } from './session.ts';
@@ -148,7 +150,14 @@ export class Hud {
         this.place.classList.remove('on');
         this.announce('Needles up!');
         break;
-      case 'victory': this.announce('Unstitched!'); break;
+      case 'victory':
+        this.announce('Unstitched!');
+        if (captivesOf(view).some((c) => c.guard === e.boss)) this.say('Somebody is sewn up in here. Cut them loose!', 9000);
+        break;
+      case 'rescue':
+        this.announce(`${NAMES[e.ally]} is free!`);
+        this.toast(ALLIES[e.ally].says);
+        break;
       case 'wipe': this.announce('Unravelled', true); break;
       case 'voyage':
         if (e.how === 'home') this.announce('Home again!');
@@ -199,9 +208,9 @@ export class Hud {
   update(view: View, session: Session, busy: boolean): void {
     this.play.hidden = !!view.scene;
     if (view.scene) this.place.classList.remove('on');
-    else if (view.zone !== this.zone && view.fight !== 'active') {
-      this.zone = view.zone;
-      put(this.place, zoneOf(view).name);
+    else if (this.whereabouts(view, session) !== this.zone && view.fight !== 'active') {
+      this.zone = this.whereabouts(view, session);
+      put(this.place, this.zone);
       this.place.classList.remove('on');
       void this.place.offsetWidth;
       this.place.classList.add('on');
@@ -245,6 +254,14 @@ export class Hud {
     const tip = busy ? '' : performance.now() < this.noticeUntil ? this.notice : this.hint(view, session);
     this.prompt.hidden = !tip;
     put(this.prompt, tip);
+  }
+
+  /** The name of the place, or of the island you are on. On a bridge you are still where you were. */
+  private whereabouts(view: View, session: Session): string {
+    const z = zoneOf(view);
+    const p = view.players.find((o) => session.locals.some((l) => l.pid === o.id));
+    if (!z.isles || !p) return z.name;
+    return isleAt(z, p.x, p.y)?.name ?? (z.isles.some((i) => i.name === this.zone) ? this.zone : z.name);
   }
 
   private teach(view: View, session: Session): void {
@@ -292,6 +309,7 @@ export class Hud {
     }
     const at = spotNear(view, p);
     switch (at?.what) {
+      case 'captive': return at.ready ? `Press ${key} to cut them loose` : 'Somebody is sewn up in here. Beat whoever is keeping them';
       case 'chest': return at.ready ? `Press ${key} to open` : 'Locked while its guards are standing';
       case 'lever': return `Press ${key} to pull the lever`;
       case 'npc': return `Press ${key} to talk to ${NAMES[at.id as 'specs']}`;

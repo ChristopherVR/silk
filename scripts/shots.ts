@@ -2,7 +2,7 @@
  * Plays the real game in headless Chrome and saves screenshots to ./shots.
  * Needs the dev build running (pnpm dev:up). Exits non-zero on any page error.
  *   pnpm shots                    everything
- *   pnpm shots zones bosses       only some: menus scenes zones bosses voyages journey moments pads online
+ *   pnpm shots zones bosses       only some: menus scenes world zones bosses voyages journey moments pads online
  *   pnpm shots bosses:jack        one boss, more pictures
  */
 import { mkdirSync } from 'node:fs';
@@ -12,6 +12,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { BOSSES } from '../src/sim/enemies/bosses.ts';
 import type { Campaign } from '../src/sim/types.ts';
 import { PLACES, PLACE_IDS } from '../src/sim/voyage.ts';
+import { ALLY_IDS } from '../src/sim/allies.ts';
 import { LAMPS, ZONES, zoneById } from '../src/sim/zone.ts';
 
 const out = join(import.meta.dirname, '../shots');
@@ -21,7 +22,7 @@ const browser = await chromium.launch({ channel: 'chrome', args: [...(process.pl
 const errors: string[] = [];
 const wants = process.argv.slice(2);
 
-const SEEN = ['intro', 'door'].map((s) => `seen:${s}`);
+const SEEN = ['intro', 'door', 'quilt'].map((s) => `seen:${s}`);
 const story = (lamp: string, flags: string[] = []): Campaign => ({ flags: [...SEEN, 'lamp:box', `lamp:${lamp}`, ...flags], loop: 0, difficulty: 'snug', lamp });
 const TIPS = 'move,hit,parry,heal,special,thread,kit';
 
@@ -92,7 +93,12 @@ async function menus(): Promise<void> {
     await shot(b, `menu-lamp-${tab.toLowerCase()}`);
   }
   await b.keyboard.press('Escape');
-  for (const [x, y, name] of [[330, 130, 'smith'], [-330, 160, 'shop']] as const) {
+  await cheat(b, `w.flags.push('ally:iron', 'ally:penny');`);
+  await b.evaluate(async () => (await import('/src/sim/world.ts' as string)).embark((window as any).silk.session().debugWorld, 'quilt'));
+  await b.waitForFunction(() => (window as any).silk.view().zone === 'quilt');
+  await b.waitForTimeout(400);
+  const who = (id: string) => ZONES.quilt!.npcs.find((n) => n.id === id)!;
+  for (const [x, y, name] of [[who('iron').x, who('iron').y + 70, 'smith'], [who('penny').x, who('penny').y + 70, 'shop']] as const) {
     await near(x, y, `menu-${name}-talk`);
     while (await b.getByRole('button', { name: 'Go on' }).count()) await press(b, 'Go on');
     await b.waitForTimeout(200);
@@ -122,6 +128,42 @@ async function scenes(): Promise<void> {
       await shot(a, `scene-${id}-${i}`);
     }
   }
+  await a.close();
+}
+
+/** The Patchwork: every island at the start and with everybody home, the map, and somebody being cut loose. */
+async function world(only: string[]): Promise<void> {
+  const quilt = ZONES.quilt!;
+  const bosses = ['baron', 'mangle', 'kettle', 'jack', 'biglint'].map((b) => `boss:${b}`);
+  for (const [name, flags] of [['early', []], ['late', [...bosses, ...ALLY_IDS.map((id) => `ally:${id}`), ...quilt.lamps.map((l) => `lamp:${l.id}`)]]] as [string, string[]][]) {
+    if (only.length && !only.includes(name)) continue;
+    const a = await open(story('qmiddle', flags));
+    await begin(a);
+    await a.waitForTimeout(1500);
+    for (const i of quilt.isles!.filter((o) => flags.length || ['middle', 'baize', 'step'].includes(o.id))) {
+      const l = quilt.lamps.find((o) => o.id === i.lamp)!;
+      await cheat(a, `Object.assign(w.players[0], { x: ${l.x}, y: ${l.y} + 70, iframes: 900 });`);
+      await a.waitForTimeout(2600);
+      await shot(a, `world-${name}-${i.id}`);
+    }
+    await a.keyboard.press('Tab');
+    await press(a, 'Friends');
+    await a.waitForTimeout(500);
+    await shot(a, `world-${name}-friends`);
+    await a.close();
+  }
+  if (only.length && !only.includes('rescue')) return;
+  const home = ZONES.pantry!;
+  const c = home.captives.find((o) => o.id === 'cosy')!;
+  const a = await open(story(home.lamps[0]!.id, ['boss:kettle', 'boss:marshal']));
+  await begin(a);
+  await cheat(a, `Object.assign(w.players[0], { x: ${c.x} + 60, y: ${c.y} + 40 });`);
+  await a.waitForTimeout(2000);
+  await shot(a, 'world-rescue-0');
+  await a.keyboard.press('KeyE', { delay: 60 });
+  await a.waitForFunction(() => (window as any).silk.view().flags.includes('ally:cosy'));
+  await a.waitForTimeout(700);
+  await shot(a, 'world-rescue-1');
   await a.close();
 }
 
@@ -165,7 +207,7 @@ async function voyages(only: string[]): Promise<void> {
 
 const HOME: Record<string, string> = Object.fromEntries(Object.values(ZONES).flatMap((z) => z.arenas.map((r) => [r.id, z.lamps[0]!.id])));
 async function zones(only: string[]): Promise<void> {
-  for (const z of Object.values(ZONES).filter((z) => z.id !== 'box' && (!only.length || only.includes(z.id)))) {
+  for (const z of Object.values(ZONES).filter((z) => !['box', 'quilt'].includes(z.id) && (!only.length || only.includes(z.id)))) {
     const a = await open(story(LAMPS.find((l) => l.zone === z.id)!.id));
     await begin(a, true);
     await a.waitForTimeout(1300);
@@ -230,6 +272,15 @@ async function walk(p: Page, x: number, y: number): Promise<void> {
     await hold(p, Math.abs(dy) >= Math.abs(dx) ? (dy > 0 ? 's' : 'w') : dx > 0 ? 'd' : 'a', Math.max(40, far * 2.6));
   }
 }
+/** Go through the door we are standing at. A slow machine can miss a short press, so ask again. */
+async function enter(p: Page, zone: string): Promise<void> {
+  for (let i = 0; i < 8 && (await state(p)).zone !== zone; i++) {
+    await hold(p, 'e', 90);
+    await p.waitForTimeout(700);
+  }
+  const now = await state(p);
+  if (now.zone !== zone) throw new Error(`could not walk to ${zone}, stuck at ${JSON.stringify(now)}`);
+}
 /** A first game, played with real keys and no cheating until the boss. */
 async function journey(): Promise<void> {
   const a = await open();
@@ -239,21 +290,25 @@ async function journey(): Promise<void> {
   await a.waitForFunction(() => !(window as any).silk.view().scene);
   await a.waitForTimeout(1200);
   await shot(a, 'journey-0-arrive');
-  // Up and left to Auntie Specs, hear her out, then the lower left door.
+  // Up and left to Auntie Specs, hear her out, then out past the lid.
   await walk(a, -170, -5);
   await hold(a, 'e', 60);
   await a.waitForSelector('.talk');
   await a.waitForTimeout(500);
   await shot(a, 'journey-1-specs');
-  await a.keyboard.press('e');
-  await a.keyboard.press('e');
+  for (let i = 0; i < 3; i++) await a.keyboard.press('e');
   await a.waitForSelector('.talk', { state: 'detached' });
   await a.waitForTimeout(200);
   await walk(a, -170, 230);
-  await walk(a, -590, 200);
-  await hold(a, 'e', 60);
-  await a.waitForTimeout(200);
-  if ((await state(a)).zone !== 'drawer') errors.push(`journey: could not walk to the drawer, stuck at ${JSON.stringify(await state(a))}`);
+  await walk(a, -590, 80);
+  await enter(a, 'quilt');
+  await a.waitForTimeout(1000);
+  await shot(a, 'journey-1-patchwork');
+  // Along the ribbon to Baize Hill, and into the drawer.
+  await walk(a, -250, 300);
+  await walk(a, -1150, 300);
+  await walk(a, -1520, 110);
+  await enter(a, 'drawer');
   await a.waitForTimeout(900);
   await hold(a, 'e', 60);
   await a.waitForSelector('.panel');
@@ -280,6 +335,15 @@ async function journey(): Promise<void> {
   await a.waitForFunction(() => !(window as any).silk.view().scene);
   await a.waitForTimeout(1200);
   await shot(a, 'journey-5-colour');
+  // Penny is still sewn up at the side of the ring.
+  const penny = ZONES.drawer!.captives.find((c) => c.id === 'penny')!;
+  await cheat(a, `Object.assign(w.players[0], { x: ${penny.x} + 90, y: ${penny.y} });`);
+  await a.waitForTimeout(400);
+  await shot(a, 'journey-6-captive');
+  await hold(a, 'e', 90);
+  await a.waitForFunction(() => (window as any).silk.view().flags.includes('ally:penny'));
+  await a.waitForTimeout(250);
+  await shot(a, 'journey-7-free');
   // Coming back later finds everything where it was.
   await a.waitForTimeout(200);
   await a.reload();
@@ -414,7 +478,7 @@ async function online(): Promise<void> {
   if (h.players.length !== 2 || Math.abs(h.players[1].x - g.players[1].x) > 3) errors.push('host and guest disagree about where the guest is');
 }
 
-const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, zones, bosses, voyages, journey, moments, pads, online };
+const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, world, zones, bosses, voyages, journey, moments, pads, online };
 const picked = wants.length ? wants : Object.keys(all);
 const jobs = picked.map((w) => {
   const [name, ids] = w.split(':');

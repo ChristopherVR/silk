@@ -17,6 +17,38 @@ Everyone who keeps a thread is still doing the last thing she asked of them. The
 
 The prologue, three shots for each thread, and both endings are filmed storybook plates: painted sheets of glass at different depths with a camera moving past them, in widescreen, with sounds on cue. The Machine speaks for itself in the prologue, before and after. Auntie Specs says something new at each step.
 
+## Everybody she knew
+
+At the start the heroes and Auntie Specs are the only ones free. The Machine sewed up everybody else who helped the Seamstress, and each boss and mini-boss of the house, and each place in the trunk, keeps one of them: a cocoon at the side of the ring. Beat the keeper, cut them loose, and they go home to the Patchwork and do something for the whole party from then on.
+
+| Friend | Kept by | Home | What they do |
+| --- | --- | --- | --- |
+| Old Flatiron | Big Lint | the Middle Patch | sharpens weapons |
+| Penny Purse | Baron Pincushion | the Middle Patch | keeps a stall |
+| Mother Lather, a bar of soap | Snapper | Washday Green | one more oil |
+| Dolly Peg | Madame Mangle | Washday Green | cheaper rolls |
+| Crumb, a mouse | the Marshal | Crumb Corner | more buttons, better drops |
+| Mrs. Cosy, a teapot | Chef Kettleblack | Crumb Corner | more health |
+| Private Tuppence, a tin soldier | Sergeant Crackjaw | Baize Hill | more poise damage |
+| Colette, out of a musical box | Jolly Jack | the Moonlit Patch | verve builds faster |
+| Little Wick, a candle | the Moth King | the Moonlit Patch | hits harder when nearly undone |
+| Flurry, a mitten | Commodore Tusk | Keepsake Cove | less damage taken |
+| Sister Salt | Duchess Cayenne | Keepsake Cove | more stamina |
+| Captain Cork | Professor Octavo | Keepsake Cove | oil mends more |
+| Bulb | Dame Floribunda | Keepsake Cove | felling things mends you |
+| Old Nod, her nightcap | Monsieur Lune | Keepsake Cove | safer rolls |
+
+Friends stay free in every loop after the first. A save from before there were friends to free keeps whoever its beaten bosses were holding.
+
+## The Patchwork
+
+The open country between the levels: the quilt she never finished, hung in the sky, where every patch is an island. Nobody has to be anywhere. The camera stands back, the fences are low so the next island shows from this one, and Kit > Friends has a painted map with everybody on it.
+
+- Each level's door stands on an island of its own: Baize Hill, Washday Green, Crumb Corner, the Moonlit Patch. The bridges come down as bosses fall.
+- Everybody's house is there from the start, sewn shut and grey. It opens and lights up when they come home.
+- A paper boat goes from Keepsake Cove to Thimble Rock, which has a guarded chest and no other way in.
+- The Doorstep has the front door, sewn right round, with something humming on the other side. **This is where the game leaves the house**, when there is an outside to go to: the exit exists, goes to a zone called `outside`, and opens on the flag `outside`, which nothing sets yet.
+
 ## The look of play
 
 The camera sits low and turned an eighth, so every room is a diamond with a back wall and a drop in front: a toy theatre seen from the good seats. Walls belong to the place (quilted satin, drawer wood, washing on a fence, pantry shelves), and bosses dress their own arena. Rooms are dim and lit by what is in them: lamps, doors, candles, fire, shots and hits. The lamp you light is the brightest thing in the room. A boss's entrance and each change of phase dims the house, puts a spot on them and brings the bars in; players can still move throughout. Danger is never hidden: walls shorten in front of floor, tall things thin when you step behind them, and ambient light stays above half.
@@ -27,7 +59,8 @@ The Sewing Box has a practice dummy that cannot be beaten, and Kit has a Moves p
 
 | Zone | Boss | Mini-boss | Opens |
 | --- | --- | --- | --- |
-| The Sewing Box | hub: Specs, Flatiron (smith), Penny (shop) | | |
+| The Sewing Box | hub: Specs, the trunk, the Machine's door | | |
+| The Patchwork | the islands: every other door, and everybody's home | | |
 | Haberdashery Drawer | Baron Pincushion, red thread | Big Lint | from the start |
 | Washing Line | Madame Mangle, blue | Snapper | after the Baron |
 | Pantry | Chef Kettleblack, gold | Mousetrap Marshal | after the Baron |

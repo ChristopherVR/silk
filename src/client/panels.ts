@@ -3,8 +3,10 @@ import {
   CHARMS, CHARM_SLOTS, DIFFICULTY, ITEMS, ITEM_IDS, MAX_STAT, MAX_WEAPON, MOVESETS, PERKS, SHOP, STATS, STAT_SAYS, TIERS, TRIMS, TRIM_IDS, WEAPONS, levelCost, waxCost, waxFee,
   ARTS, GRANDS, HEROES, HOW, type CharmId, type ItemId, type Press, type TrimId, type WeaponId,
 } from '../sim/data.ts';
+import { ALLIES, ALLY_IDS, freed } from '../sim/allies.ts';
+import { NAMES } from '../sim/story.ts';
 import type { Act, Player } from '../sim/types.ts';
-import { isVoyage } from '../sim/voyage.ts';
+import { PLACES, isVoyage, type Place } from '../sim/voyage.ts';
 import { bossesBeaten } from '../sim/world.ts';
 import { LAMPS, ZONES } from '../sim/zone.ts';
 import { drawIcon } from './art/icons.ts';
@@ -13,6 +15,7 @@ import { SLOT_COLORS } from './art/hero.ts';
 import { pen } from './art/ink.ts';
 import { drawWeapon } from './art/weapons.ts';
 import { keyFor } from './input.ts';
+import { drawMap, heldIn, homeOf } from './map.ts';
 import type { Local, Session, View } from './session.ts';
 import { button, closeScreen, el, openScreen } from './ui.ts';
 
@@ -101,6 +104,14 @@ export class Panels {
     return b;
   }
 
+  /** The Patchwork, with you on it if that is where you are. */
+  private map(view: View, p: Player): HTMLElement {
+    const art = drawMap(view.flags, view.zone === 'quilt' ? p : undefined);
+    const b = button('', 'map', () => b.classList.toggle('big'), art);
+    b.setAttribute('aria-label', 'Map of the Patchwork. Press to make it bigger or smaller.');
+    return b;
+  }
+
   private content(p: Player, l: Local, view: View): Node[] {
     const bag = l.bag!;
     const color = SLOT_COLORS[p.slot] ?? SLOT_COLORS[0];
@@ -113,7 +124,7 @@ export class Panels {
     })));
 
     if (this.kind === 'lamp') tabs(['Mend', 'Weapons', 'Charms', 'Travel', 'Knots']);
-    if (this.kind === 'kit') tabs(['Weapons', 'Moves', 'Charms', 'Items', ...(isVoyage(view.zone) ? ['Trimmings'] : [])]);
+    if (this.kind === 'kit') tabs(['Weapons', 'Moves', 'Charms', 'Items', 'Friends', ...(isVoyage(view.zone) ? ['Trimmings'] : [])]);
     switch (this.kind === 'shop' || this.kind === 'smith' ? this.kind : this.tab) {
       case 'Mend': {
         const cost = levelCost(p.stats);
@@ -174,16 +185,31 @@ export class Panels {
         break;
       case 'Travel': {
         if (isVoyage(view.zone)) out.push(el('p', 'hint', 'Going anywhere from here ends the voyage. Your trimmings will come undone.'));
+        else list.append(this.map(view, p));
         const lit = LAMPS.filter((o) => view.flags.includes(`lamp:${o.id}`));
         for (const o of lit) {
           const here = o.zone === view.zone && Math.hypot(o.x - p.x, o.y - p.y) < 220;
-          const name = o.id === 'needleplate' ? 'The Needle Plate' : ZONES[o.zone]!.name;
-          list.append(this.row(picture((c) => drawProp(c, 'lamp', 0), 40, 88, 0.5), name, here ? 'You are here.' : 'Everyone goes together.', here ? '' : 'Go', here ? null : () => {
+          const name = o.id === 'needleplate' ? 'The Needle Plate' : ZONES[o.zone]!.isles?.find((i) => i.lamp === o.id)?.name ?? ZONES[o.zone]!.name;
+          list.append(this.row(picture((c) => drawProp(c, 'lamp', 0), 40, 88, 0.5), name, here ? 'You are here.' : o.zone === 'quilt' ? 'On the Patchwork. Everyone goes together.' : 'Everyone goes together.', here ? '' : 'Go', here ? null : () => {
             this.act({ a: 'travel', id: o.id });
             this.close();
           }, here));
         }
         if (lit.length < 2) list.append(el('p', 'hint', 'Rest at other lamps to travel between them.'));
+        break;
+      }
+      case 'Friends': {
+        const loose = freed(view.flags);
+        out.push(el('p', 'hint', loose.length === ALLY_IDS.length ? 'Everybody is home.' : `${loose.length} of ${ALLY_IDS.length} cut loose. Each of them does something for the whole party.`));
+        list.append(this.map(view, p));
+        // Whoever is free first, then the ones still to find.
+        for (const id of [...loose, ...ALLY_IDS.filter((a) => !loose.includes(a))]) {
+          const free = loose.includes(id);
+          const b = this.row(picture((c) => drawProp(c, free ? id : 'cocoon', free ? 5 : 0), 46, 90, 0.53),
+            free ? NAMES[id] : 'Somebody', free ? `${ALLIES[id].says} At home: ${homeOf(id)}.` : `Sewn up in ${heldIn(id) || `${PLACES[ALLIES[id].from as Place].name}, by way of the trunk`}.`, '', null);
+          b.classList.add(free ? 'found' : 'lost');
+          list.append(b);
+        }
         break;
       }
       case 'Knots': {

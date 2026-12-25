@@ -1,3 +1,4 @@
+import { ALLIES, ALLY_IDS, favours, type AllyId } from './allies.ts';
 import { addHazard, damageEnemy, emit, enemyPower, hitPlayer, isBoss, isTargetable, random, resolveSwing, setEnemy, shoot, stepPending, stepProjectile } from './combat.ts';
 import {
   CHARM_SLOTS, DIFFICULTY, ITEM_IDS, MAX_ITEM, MAX_STAT, MAX_WEAPON, PLAYER, SCALE, SHOP, TRIM_IDS, TRIM_MAX, WEAPONS, derive, levelCost, swingOf, waxCost, waxFee,
@@ -54,19 +55,26 @@ function setFlag(w: World, flag: string): void {
   w.open = openMask(zoneOf(w), w.flags);
 }
 
+/** Whoever is still sewn up here. */
+export const captivesOf = (w: Pick<World, 'zone' | 'flags'>) => zoneOf(w).captives.filter((c) => !w.flags.includes(`ally:${c.id}`));
+/** Whoever is about: some only once they have been freed. */
+export const npcsOf = (w: Pick<World, 'zone' | 'flags'>) => zoneOf(w).npcs.filter((n) => !n.needs || w.flags.includes(n.needs));
+
 /** What stands within reach, most urgent first. The client uses it for prompts, the server to act. */
 export type Spot =
-  | { what: 'chest'; id: string; ready: boolean } | { what: 'lever'; id: string } | { what: 'npc'; id: string }
+  | { what: 'captive'; id: AllyId; ready: boolean } | { what: 'chest'; id: string; ready: boolean } | { what: 'lever'; id: string } | { what: 'npc'; id: string }
   | { what: 'exit'; to: string; lamp?: string; label: string; needed: boolean; locked?: string } | { what: 'lamp'; id: string };
 export function spotNear(w: Pick<World, 'zone' | 'flags' | 'fight'> & { enemies: { hp: number; x: number; y: number }[] }, p: { x: number; y: number }): Spot | null {
   if (w.fight === 'active') return null;
   const z = zoneOf(w);
   const near = (o: { x: number; y: number }, r = REACH) => dist(o.x, o.y, p.x, p.y) < r;
+  const bound = captivesOf(w).find((c) => near(c, 105));
+  if (bound) return { what: 'captive', id: bound.id, ready: w.flags.includes(`${isVoyage(w.zone) ? 'run' : 'boss'}:${bound.guard}`) };
   const chest = z.chests.find((c) => near(c) && !w.flags.includes(`chest:${c.id}`));
   if (chest) return { what: 'chest', id: chest.id, ready: !chest.guard || !w.enemies.some((e) => e.hp > 0 && dist(e.x, e.y, chest.x, chest.y) < 1100) };
   const lever = z.switches.find((s) => s.kind === 'lever' && near(s) && !w.flags.includes(s.sets));
   if (lever) return { what: 'lever', id: lever.sets };
-  const npc = z.npcs.find((n) => near(n, 100));
+  const npc = npcsOf(w).find((n) => near(n, 100));
   if (npc) return { what: 'npc', id: npc.id };
   const exit = z.exits.find((e) => near(e, 80));
   if (exit) {
@@ -137,6 +145,8 @@ export function createWorld(seed: number, c: Campaign = newCampaign()): World {
     wind: { x: 0, y: 0 }, fight: 'none', arena: '', flags: [...c.flags], open: 0, loop: c.loop, difficulty: c.difficulty, lamp: lamp.id,
     scene: null, next: null, wipe: 0, events: [],
   };
+  // A story begun before anybody needed rescuing: whoever its bosses kept is free already.
+  if (!has(w, 'seen:quilt')) for (const id of ALLY_IDS) if (has(w, `boss:${ALLIES[id].guard}`)) setFlag(w, `ally:${id}`);
   w.open = openMask(zoneOf(w), w.flags);
   setFlag(w, 'lamp:box');
   populate(w);
@@ -184,7 +194,7 @@ function refresh(w: World, p: Player): void {
   const held = w.bags.get(p.id)!;
   held.rev++;
   const before = p.mods.hp;
-  p.mods = derive(p.hero, p.stats, held.bag, p.trims);
+  p.mods = derive(p.hero, p.stats, held.bag, p.trims, favours(w.flags));
   p.mods.flasks = Math.max(1, p.mods.flasks + DIFFICULTY[w.difficulty].flasks);
   p.weapon = held.bag.weapon;
   p.charms = [...held.bag.worn];
@@ -230,6 +240,10 @@ function enterZone(w: World, id: string, lampId = ''): void {
     sendTo(w, p, lampId);
   }
   emit(w, { e: 'zone' });
+  if (id === 'quilt' && !has(w, 'seen:quilt')) {
+    setFlag(w, 'seen:quilt');
+    emit(w, { e: 'line', id: 'quilt1' });
+  }
   if (id === 'machine' && !has(w, 'seen:door')) startScene(w, 'door');
 }
 
@@ -261,10 +275,10 @@ export function startScene(w: World, id: string): void {
   setFlag(w, `seen:${id}`);
 }
 
-/** The story starts over, tighter. Gear, levels and lamps stay. */
+/** The story starts over, tighter. Gear, levels, lamps and friends stay. */
 function nextLoop(w: World): void {
   w.loop++;
-  w.flags = w.flags.filter((f) => /^(seen:intro|lamp:|ended|truth)/.test(f));
+  w.flags = w.flags.filter((f) => /^(seen:intro|seen:quilt|lamp:|ally:|ended|truth)/.test(f));
   w.lamp = 'box';
   for (const p of w.players) restore(p);
   enterZone(w, 'box', 'box');
@@ -315,7 +329,7 @@ export function applyAct(w: World, p: Player, act: Act): boolean {
   if (!held || w.fight === 'active' || w.scene || !isStanding(p)) return false;
   const { bag } = held;
   const lit = zoneOf(w).lamps.find((l) => dist(l.x, l.y, p.x, p.y) < LAMP_RANGE + 60);
-  const beside = (npc: string) => zoneOf(w).npcs.some((n) => n.id === npc && dist(n.x, n.y, p.x, p.y) < 160);
+  const beside = (npc: string) => npcsOf(w).some((n) => n.id === npc && dist(n.x, n.y, p.x, p.y) < 160);
   switch (act.a) {
     case 'level': {
       const cost = levelCost(p.stats);
@@ -408,11 +422,23 @@ function rest(w: World, p: Player, lamp: string): void {
   emit(w, { e: 'rest', who: p.id });
 }
 
+/** Cut somebody loose. They thank you, go home to the Patchwork, and are some use to everybody from then on. */
+function rescue(w: World, id: AllyId): void {
+  const c = zoneOf(w).captives.find((o) => o.id === id)!;
+  setFlag(w, `ally:${id}`);
+  for (const p of w.players) refresh(w, p);
+  emit(w, { e: 'rescue', x: c.x, y: c.y, ally: id });
+  emit(w, { e: 'line', id: `${id}_free` });
+}
+
 function interact(w: World, p: Player): void {
   if (w.players.some((o) => o !== p && (o.state === 'down' || o.state === 'pinned') && dist(o.x, o.y, p.x, p.y) < PLAYER.revive.range)) return;
   const at = spotNear(w, p);
   if (!at) return;
   switch (at.what) {
+    case 'captive':
+      if (at.ready) rescue(w, at.id);
+      break;
     case 'chest': {
       if (!at.ready) return;
       const c = zoneOf(w).chests.find((o) => o.id === at.id)!;

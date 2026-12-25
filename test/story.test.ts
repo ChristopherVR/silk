@@ -3,6 +3,7 @@ import { cleanProfile } from '../src/net/protocol.ts';
 import { Btn, type BossKind } from '../src/sim/types.ts';
 import { addPlayer, campaignOf, createWorld, newCampaign, zoneOf } from '../src/sim/world.ts';
 import { LINES, SCENES, cardTicks, cuesBetween, sceneAt, sceneTicks } from '../src/sim/story.ts';
+import { freed } from '../src/sim/allies.ts';
 import { ZONES } from '../src/sim/zone.ts';
 import { bossOf, run, zoneWith } from './helpers.ts';
 
@@ -44,22 +45,34 @@ function play(secrets: boolean) {
     run(w, 10);
     expect(w.flags).toContain(`boss:${kind}`);
     watch();
+    // Whoever they were keeping is still sewn up until somebody sees to it.
+    for (const c of zoneOf(w).captives.filter((o) => o.guard === kind)) {
+      expect(w.flags).not.toContain(`ally:${c.id}`);
+      put(c.x + 40, c.y + 40);
+      run(w, 2);
+      tap(Btn.Interact);
+      expect(w.flags).toContain(`ally:${c.id}`);
+    }
   };
 
   watch();
-  for (const shut of ['laundry', 'pantry', 'attic', 'machine']) expect(go(shut), `${shut} starts shut`).toBe(false);
+  expect(go('machine'), 'the machine starts shut').toBe(false);
+  expect(go('quilt')).toBe(true);
+  for (const shut of ['laundry', 'pantry', 'attic', 'outside']) expect(go(shut), `${shut} starts shut`).toBe(false);
   expect(go('drawer')).toBe(true);
   beat('biglint');
   beat('baron');
-  go('box');
+  go('quilt');
   for (const [zone, mini, boss] of [['laundry', 'snapper', 'mangle'], ['pantry', 'marshal', 'kettle']] as const) {
     expect(go('attic'), 'the attic wants both colours').toBe(false);
     expect(go(zone)).toBe(true);
     beat(mini);
     beat(boss);
-    go('box');
+    go('quilt');
   }
+  go('box');
   expect(go('machine'), 'the Machine wants all four').toBe(false);
+  go('quilt');
   expect(go('attic')).toBe(true);
   beat('crackjaw');
   beat('jack');
@@ -72,6 +85,8 @@ function play(secrets: boolean) {
     beat('mothking');
     go('attic');
   }
+  go('quilt');
+  expect(w.flags).toContain('ally:colette');
   go('box');
   expect(go('machine')).toBe(true);
   beat('stitcher');
@@ -84,6 +99,8 @@ test('the story can be finished from a new save', () => {
   expect(w.loop).toBe(1);
   expect(w.zone).toBe('box');
   expect(campaignOf(w).flags.some((f) => f.startsWith('boss:'))).toBe(false);
+  // Friends stay friends.
+  expect(freed(campaignOf(w).flags)).toHaveLength(8);
 });
 
 test('finding the silver thread first gives the other ending', () => {
@@ -94,7 +111,7 @@ test('finding the silver thread first gives the other ending', () => {
 
 test('every zone has a way in and every boss a zone', () => {
   const reached = new Set(['box']);
-  for (let i = 0; i < 5; i++) for (const id of [...reached]) ZONES[id]!.exits.forEach((e) => e.to !== 'trunk' && reached.add(e.to));
+  for (let i = 0; i < 5; i++) for (const id of [...reached]) ZONES[id]!.exits.forEach((e) => !['trunk', 'outside'].includes(e.to) && reached.add(e.to));
   expect([...reached].sort()).toEqual(Object.keys(ZONES).sort());
 });
 

@@ -1,3 +1,4 @@
+import { captivesIn } from './allies.ts';
 import { dist } from './math.ts';
 import type { BossKind, MobKind } from './types.ts';
 import type { Floor, Loot, Theme, Zone } from './zone.ts';
@@ -146,10 +147,11 @@ export function chart(id: string): Zone | null {
 
   // ---- side rooms: chests, a guarded chest, Penny passing through, something behind a cracked wall
   const zone: Zone = {
-    id, name: def.name, theme: place as Theme, floor, props: [], mobs: [], switches: [], chests: [], exits: [], npcs: [],
+    id, name: def.name, theme: place as Theme, floor, props: [], mobs: [], switches: [], chests: [], exits: [], npcs: [], captives: [],
     arenas: [{ id: def.boss, ...boss, r: BOSS_R }, { id: def.mini, x: ring.x, y: ring.y, r: MINI_R }],
     lamps: [{ id: 'run0', x: door.x, y: door.y }, { id: 'run1', x: second.x, y: second.y }],
   };
+  zone.captives = captivesIn(zone.arenas);
   const pool = def.mobs;
   const pick = () => pool[r() < 0.6 ? 0 : 1 + Math.floor(r() * (pool.length - 1))]!;
   const crowd = (room: Room, n: number, clear: number) => {

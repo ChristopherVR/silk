@@ -124,6 +124,17 @@ export const WALLS: Record<Exclude<Theme, Place>, WallPaint> = {
     }
     void r;
   },
+  // A picket fence of cotton buds and matchsticks, with daylight between.
+  quilt: (c, w, h, _r, i) => {
+    for (const y of [-h * 0.36, -h * 0.7]) rect(c, INK, 0, y - 5, w + 0.5, 10), rect(c, '#e9d8b0', 0, y - 2, w + 0.5, 4);
+    for (let k = 0; k < 4; k++) {
+      const x = ((k + 0.5) * w) / 4;
+      line(c, [[x, 0], [x, -h + 9]], 12);
+      line(c, [[x, 0], [x, -h + 9]], 6, '#f4e7c5');
+      disc(c, x, -h + 9, 8, INK);
+      disc(c, x, -h + 9, 5, ['#c8412f', '#2f9c95', '#e3a72f'][(i * 4 + k) % 3]!);
+    }
+  },
   drawer: (c, w, h, r, i) => {
     for (let y = 0, k = 0; y < h; y += 54, k++) {
       rect(c, ['#8c5a34', '#7d4e2c', '#966339'][(k + (i >> 2)) % 3]!, 0, -y - 54, w + 0.5, 54.5);

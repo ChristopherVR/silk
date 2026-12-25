@@ -9,7 +9,7 @@ import { isPassing } from '../sim/voyage.ts';
 import { LAMPS } from '../sim/zone.ts';
 
 /** Bump whenever message shapes or sim behaviour change: mismatched clients are turned away. */
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
 
 export type EnemyView = Omit<Enemy, 'mem'>;
 
@@ -80,7 +80,7 @@ export function cleanCampaign(raw: unknown): Campaign {
   const c = obj(raw);
   const flags = Array.isArray(c.flags) ? c.flags.filter((f): f is string => typeof f === 'string' && /^[a-z]{2,8}(:[a-z0-9]{1,14})?$/.test(f) && !isPassing(f)) : [];
   return {
-    flags: [...new Set(flags)].slice(0, 150),
+    flags: [...new Set(flags)].slice(0, 200),
     loop: int(c.loop, 0, 99),
     difficulty: pick(TIERS, c.difficulty) ?? 'snug',
     lamp: LAMPS.find((l) => l.id === c.lamp)?.id ?? 'box',

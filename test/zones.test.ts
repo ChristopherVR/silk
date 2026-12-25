@@ -6,18 +6,29 @@ import { PLACES, PLACE_IDS, STOPS, setSail, type Place } from '../src/sim/voyage
 import { ZONES, confine, openMask, zoneById, type Zone } from '../src/sim/zone.ts';
 
 const STEP = 20;
-/** Every place a player's feet can get to from a zone's first lamp. */
+/** Every place a player's feet can get to from a zone's first lamp, boats included. */
 function reach(z: Zone, flags: string[]): Set<string> {
   const open = openMask(z, flags);
   const ok = (x: number, y: number) => {
     const [cx, cy] = confine(z, x, y, PLAYER.radius, open, null);
     return dist(cx, cy, x, y) < 0.5;
   };
-  const start = z.lamps[0]!;
-  const [sx, sy] = [Math.round(start.x / STEP), Math.round(start.y / STEP)];
-  const seen = new Set([`${sx},${sy}`]);
-  const todo = [[sx, sy]];
-  while (todo.length) {
+  const seen = new Set<string>();
+  const todo: number[][] = [];
+  const land = (l: { x: number; y: number }) => {
+    const [sx, sy] = [Math.round(l.x / STEP), Math.round(l.y / STEP)];
+    if (seen.has(`${sx},${sy}`)) return;
+    seen.add(`${sx},${sy}`);
+    todo.push([sx, sy]);
+  };
+  land(z.lamps[0]!);
+  const boats = z.exits.filter((e) => e.to === z.id);
+  for (;;) {
+    if (!todo.length) {
+      const before = seen.size;
+      for (const b of boats) if (gets(seen, b)) land(z.lamps.find((l) => l.id === b.lamp)!);
+      if (seen.size === before) return seen;
+    }
     const [x, y] = todo.pop()!;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const key = `${x! + dx},${y! + dy}`;
@@ -26,7 +37,6 @@ function reach(z: Zone, flags: string[]): Set<string> {
       todo.push([x! + dx, y! + dy]);
     }
   }
-  return seen;
 }
 const gets = (cells: Set<string>, o: { x: number; y: number }, r = 70) => {
   for (const c of cells) {
@@ -39,14 +49,16 @@ const gets = (cells: Set<string>, o: { x: number; y: number }, r = 70) => {
 describe.each(Object.values(ZONES))('$name', (z) => {
   const flags = z.switches.map((s) => s.sets);
   const cracked = z.switches.filter((s) => s.kind === 'crack').map((s) => s.sets);
-  const plain = reach(z, []);
-  const all = reach(z, flags);
+  // Bridges the story lets down are not shortcuts.
+  const story = z.floor.flatMap((f) => (f.needs?.startsWith('boss:') ? [f.needs] : []));
+  const plain = reach(z, story);
+  const all = reach(z, [...story, ...flags]);
 
   test('everything that matters can be walked to without using a shortcut', () => {
-    for (const o of [...z.arenas, ...z.lamps, ...z.switches, ...z.npcs]) expect(gets(plain, o), JSON.stringify(o)).toBe(true);
+    for (const o of [...z.arenas, ...z.lamps, ...z.switches, ...z.npcs, ...z.captives]) expect(gets(plain, o), JSON.stringify(o)).toBe(true);
     const secret = (o: { to?: string }) => o.to === 'jar' || o.to === 'floor';
     for (const o of [...z.chests, ...z.exits.filter((e) => !secret(e))]) expect(gets(plain, o), JSON.stringify(o)).toBe(true);
-    for (const o of z.exits) expect(gets(reach(z, cracked), o), JSON.stringify(o)).toBe(true);
+    for (const o of z.exits) expect(gets(reach(z, [...story, ...cracked]), o), JSON.stringify(o)).toBe(true);
   });
 
   test('secrets stay shut until cracked', () => {
@@ -55,7 +67,7 @@ describe.each(Object.values(ZONES))('$name', (z) => {
 
   test('nothing stands in a wall', () => {
     for (const m of z.mobs) {
-      const [x, y] = confine(z, m.x, m.y, 28, openMask(z, flags), null);
+      const [x, y] = confine(z, m.x, m.y, 28, openMask(z, [...story, ...flags]), null);
       expect(dist(x, y, m.x, m.y), JSON.stringify(m)).toBeLessThan(6);
     }
     expect(all.size).toBeGreaterThan(plain.size - 1);
@@ -64,6 +76,11 @@ describe.each(Object.values(ZONES))('$name', (z) => {
   test('exits lead somewhere', () => {
     for (const e of z.exits) {
       if (e.to === 'trunk') continue;
+      // The way out of the house is sewn up until there is something out there.
+      if (e.to === 'outside') {
+        expect(e.needs).toEqual(['outside']);
+        continue;
+      }
       expect(ZONES[e.to]).toBeDefined();
       if (e.lamp) expect(ZONES[e.to]!.lamps.some((l) => l.id === e.lamp)).toBe(true);
     }
@@ -92,7 +109,7 @@ describe.each(PLACE_IDS)('voyages from the %s', (place) => {
       const plain = reach(z, []);
       const all = reach(z, ['run:crack']);
       const hidden = z.switches.length > 0;
-      for (const o of [...z.arenas, ...z.lamps, ...z.switches, ...z.npcs, ...z.exits]) expect(gets(plain, o), `${z.id} ${JSON.stringify(o)}`).toBe(true);
+      for (const o of [...z.arenas, ...z.lamps, ...z.switches, ...z.npcs, ...z.exits, ...z.captives]) expect(gets(plain, o), `${z.id} ${JSON.stringify(o)}`).toBe(true);
       for (const o of z.chests) expect(gets(all, o), `${z.id} ${JSON.stringify(o)}`).toBe(true);
       expect(z.chests.filter((o) => !gets(plain, o)).length, `${z.id} hides one chest behind its crack`).toBe(hidden ? 1 : 0);
     }
@@ -131,6 +148,16 @@ describe.each(PLACE_IDS)('voyages from the %s', (place) => {
       expect(z.arenas.map((a) => a.id)).toEqual([PLACES[z.theme as Place].boss, PLACES[z.theme as Place].mini]);
     }
   });
+});
+
+test('the Patchwork is walkable from island to island, and every doorstep is clear', () => {
+  const z = ZONES.quilt!;
+  // From the first morning: the middle, the hill, and the front door.
+  const first = reach(z, []);
+  expect(z.isles!.filter((i) => gets(first, i, 120)).map((i) => i.id)).toEqual(['middle', 'baize', 'step']);
+  for (const o of [...z.lamps, ...z.exits, ...z.npcs, ...z.chests]) for (const p of z.props) expect(dist(o.x, o.y, p.x, p.y), JSON.stringify([o, p])).toBeGreaterThan(p.r + 24);
+  for (const [i, a] of z.props.entries()) for (const b of z.props.slice(i + 1)) expect(dist(a.x, a.y, b.x, b.y), JSON.stringify([a, b])).toBeGreaterThan(a.r + b.r);
+  for (const i of z.isles!) expect(z.lamps.some((l) => l.id === i.lamp && dist(l.x, l.y, i.x, i.y) < i.r), i.name).toBe(true);
 });
 
 test('nonsense is not a voyage', () => {

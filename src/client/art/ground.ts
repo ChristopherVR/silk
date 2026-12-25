@@ -1,6 +1,6 @@
 import type { BossKind } from '../../sim/types.ts';
 import { TAU } from '../../sim/math.ts';
-import type { Arena, Floor, Theme, Zone } from '../../sim/zone.ts';
+import { ZONES, type Arena, type Floor, type Patch, type Theme, type Zone } from '../../sim/zone.ts';
 import { ONTO_FLOOR, SQUASH, px, py } from '../iso.ts';
 import { INK, line, pen, type Ctx } from './ink.ts';
 import { disc, fill, ringOf, starAt } from './brush.ts';
@@ -26,6 +26,8 @@ export interface Look {
   /** Beyond the edge of the floor. */
   void: string;
   drape: [string, string];
+  /** What drifts about far below. Left out, it is the colours of the drape. */
+  deep?: [string, string];
   trim: string;
   /** Paints a 1-tile square at 0,0..n,n. */
   tile: number;
@@ -90,6 +92,35 @@ const planks = (colors: string[], nail: string) => (c: Ctx, n: number, r: Rnd, _
   }
 };
 
+/** The cloth each island is cut from. */
+const PATCHES: Record<Patch, string[]> = {
+  middle: ['#c9a878', '#b8685a', '#6f8f86', '#d6bd8a', '#93708a', '#c08f4e'],
+  baize: ['#6f9462', '#7ea36c', '#5f8558', '#93ad72'],
+  wash: ['#cfe0e4', '#a9cbd6', '#e8e6d8', '#8fb8c8'],
+  crumbs: ['#e2ad5c', '#d08a48', '#e9cd94', '#c06a48'],
+  moonlit: ['#6d74a8', '#5c6396', '#7f86b8', '#8a72a4'],
+  cove: ['#5fa8a0', '#e0c58a', '#78b8a8', '#d9a878'],
+  rock: ['#a7a3b0', '#8d98a4', '#b9b4c0'],
+  step: ['#a8946c', '#8f7f5c', '#7f8f62', '#b8a67c'],
+};
+/** What is sewn on here and there. */
+const SPRIGS: Record<Patch, (c: Ctx, x: number, y: number, r: Rnd) => void> = {
+  middle: (c, x, y) => starAt(c, x, y, 30, '#f4e7c5'),
+  baize: (c, x, y, r) => {
+    for (let k = 0; k < 5; k++) disc(c, x + Math.cos(k * 1.26) * 13, y + Math.sin(k * 1.26) * 13, 9, r() < 0.5 ? '#f4e7c5' : '#f7d9c0');
+    disc(c, x, y, 7, '#e3a72f');
+  },
+  wash: (c, x, y, r) => { for (let k = 0; k < 4; k++) ringOf(c, x + r() * 60 - 30, y + r() * 60 - 30, 7 + r() * 12, 4, 'rgba(255,255,255,.85)'); },
+  crumbs: (c, x, y, r) => { for (let k = 0; k < 7; k++) disc(c, x + r() * 80 - 40, y + r() * 80 - 40, 3 + r() * 6, '#8a4f2c'); },
+  moonlit: (c, x, y) => {
+    disc(c, x, y, 26, '#f7e9c8');
+    disc(c, x + 11, y - 7, 22, '#5c6396');
+  },
+  cove: (c, x, y) => { for (const k of [-16, 0, 16]) line(c, [[x - 34, y + k], [x - 12, y + k - 10], [x + 10, y + k]], 5, '#f4efe2'); },
+  rock: (c, x, y) => { for (let k = 0; k < 9; k++) disc(c, x - 24 + (k % 3) * 24, y - 24 + Math.floor(k / 3) * 24, 7, 'rgba(40,36,50,.45)'); },
+  step: (c, x, y) => { for (const [a, b] of [[-14, -30], [0, -42], [14, -28]] as const) line(c, [[x, y + 18], [x + a * 0.4, y - 10], [x + a, y + b]], 6, '#5f8a48'); },
+};
+
 const LOOKS: Record<Theme, Look> = {
   ...PLACE_LOOKS,
   box: {
@@ -97,6 +128,23 @@ const LOOKS: Record<Theme, Look> = {
     beyond: (c, r) => {
       ringOf(c, 0, 0, 40 + r() * 60, 12, 'rgba(200,120,90,.14)');
       ringOf(c, 0, 0, 24, 8, 'rgba(200,120,90,.12)');
+    },
+  },
+  // Every island is cut from something she had in the house, and the rest is the blue underneath.
+  quilt: {
+    void: '#7fb4c4', drape: ['#c98a5c', '#8a4f4a'], deep: ['#a8d6de', '#5c96b2'], trim: '#f4e7c5', tile: 128,
+    paint: (c, n, r, ix, iy) => {
+      const [x, y] = [(ix - 999.5) * n, (iy - 999.5) * n];
+      const near = (ZONES.quilt!.isles ?? []).reduce((q, i) => (Math.hypot(i.x - x, i.y - y) - i.r < Math.hypot(q.x - x, q.y - y) - q.r ? i : q));
+      // The bridges are strips of the binding.
+      if (Math.hypot(near.x - x, near.y - y) > near.r + 90) return quilt(['#d9b98a', '#c98a5c', '#b9654f'])(c, n, r);
+      quilt(PATCHES[near.id])(c, n, r);
+      if (r() < 0.2) SPRIGS[near.id](c, n / 2, n / 2, r);
+    },
+    beyond: (c, r) => {
+      // Clouds of wadding.
+      const color = 'rgba(255,255,255,.16)';
+      for (const [x, y, q] of [[-60, 0, 34], [-20, -18, 46], [34, -10, 40], [70, 4, 26]] as const) disc(c, x, y, q + r() * 8, color);
     },
   },
   drawer: {
@@ -221,6 +269,7 @@ export const voidColor = (z: Zone) => LOOKS[z.theme].void;
 const mood = (ambient: number, glow: number, color: number, size: number, vx: number, vy: number): Mood => ({ ambient, glow, motes: { color, size, vx, vy } });
 const MOODS: Partial<Record<Theme, Mood>> = {
   box: mood(0xc8b5bf, 0xffd08a, 0xffe9c0, 2.6, 7, -9),
+  quilt: mood(0xf0e6e0, 0xffe8b8, 0xffffff, 4.4, 16, -6),
   drawer: mood(0xbcb2ab, 0xffcf8a, 0xf4e0b0, 2.8, 9, -7),
   laundry: mood(0xe6edf4, 0xfff0c8, 0xffffff, 5, 34, -14),
   pantry: mood(0xc5b1aa, 0xffb868, 0xfff3dc, 2.6, 6, 11),
@@ -450,7 +499,7 @@ export function drawDeep(c: Ctx, zone: Zone, near: boolean): void {
     for (let i = 0; i < 9; i++) {
       const q = 170 + r() * 190;
       const g = c.createRadialGradient(0, 0, 0, 0, 0, q);
-      const color = look.drape[i % 2]!;
+      const color = (look.deep ?? look.drape)[i % 2]!;
       g.addColorStop(0, color);
       g.addColorStop(1, `${color}00`);
       wrapped(r() * DEEP, r() * DEEP, 1, 1, () => {
@@ -466,6 +515,8 @@ export function drawDeep(c: Ctx, zone: Zone, near: boolean): void {
 export function edges(zone: Zone, open: number): { floors: Floor[]; runs: Run[] } {
   const floors = zone.floor.filter((_, i) => open & (1 << i));
   const tall = (f: Floor) => {
+    // Out in the open a wall is only a fence, so you can see the next island from this one.
+    if (zone.theme === 'quilt') return 46;
     if (f.kind === 'rect') return Math.min(f.x1 - f.x0, f.y1 - f.y0) < 240 ? 66 : 176;
     return f.r > 600 ? 280 : 200;
   };
