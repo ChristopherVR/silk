@@ -511,6 +511,25 @@ export const QUILT_PROPS: Record<string, Draw> = {
     line(c, [[0, -126], [0, -158]], 6);
     gouache(c, () => { c.beginPath(); c.moveTo(3, -158); c.lineTo(38 + s * 5, -146); c.lineTo(3, -134); c.closePath(); }, '#c8412f', { line: 4.5 });
   },
+  // A toy theatre, about the size of a hatbox. The lights are on.
+  theatre: (c, i) => {
+    gouache(c, box(c, -104, -34, 208, 38, 5), '#7a3040', { line: 7, dx: -6, dy: -6 });
+    gouache(c, box(c, -92, -186, 184, 156, 4), '#2a1420', { line: 7, shade: 0 });
+    const g = c.createRadialGradient(0, -60, 8, 0, -80, 96);
+    g.addColorStop(0, 'rgba(255,222,140,.95)');
+    g.addColorStop(1, 'rgba(255,190,110,.12)');
+    c.fillStyle = g;
+    c.fillRect(-88, -182, 176, 148);
+    gouache(c, () => { c.beginPath(); c.moveTo(-30, -34); c.lineTo(-30, -84); c.lineTo(-10, -84); c.lineTo(0, -108); c.lineTo(10, -84); c.lineTo(30, -84); c.lineTo(30, -34); c.closePath(); }, '#c9b3b8', { line: 5, dx: -4, dy: -4 });
+    for (const s of [-1, 1]) {
+      const w = Math.sin(i + s) * 3;
+      gouache(c, () => { c.beginPath(); c.moveTo(s * 90, -184); c.lineTo(s * 30, -184); c.quadraticCurveTo(s * 40 + w, -110, s * 76, -92); c.quadraticCurveTo(s * 62 + w, -60, s * 58, -34); c.lineTo(s * 90, -34); c.closePath(); }, '#c23a34', { line: 5.5, dx: -5, dy: 0 });
+      gouache(c, box(c, s * 98 - 14, -192, 28, 160, 4), '#d9b252', { line: 6, dx: -4, dy: -4 });
+    }
+    gouache(c, () => { c.beginPath(); c.moveTo(-118, -184); c.lineTo(-118, -204); c.quadraticCurveTo(-50, -208, 0, -250); c.quadraticCurveTo(50, -208, 118, -204); c.lineTo(118, -184); c.closePath(); }, '#d9b252', { line: 7, dx: -6, dy: -7 });
+    star(c, 0, -212, 16, '#c8412f');
+    for (const x of [-60, -20, 20, 60]) blob(c, round(x, -24, 9, 8, () => 0.5), i % 2 ? '#fff0b8' : '#ffd878', { line: 4, shade: 0 });
+  },
   // Out. Not yet.
   frontdoor: (c, i, r) => {
     gouache(c, box(c, -78, -204, 156, 204, [30, 30, 0, 0]), '#efe3c6', { line: 7 });

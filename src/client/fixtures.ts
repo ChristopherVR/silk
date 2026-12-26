@@ -10,7 +10,7 @@ import { drawDisc } from './art/ground.ts';
 import { lookOf } from './art/looks/index.ts';
 import type { Air } from './art/looks/look.ts';
 import { drawProp } from './art/props.ts';
-import { ONTO_FLOOR, SQUASH, px, py } from './iso.ts';
+import { ONTO_FLOOR, SQUASH, isFront, px, py } from './iso.ts';
 import type { View } from './session.ts';
 import { settings } from './settings.ts';
 
@@ -55,6 +55,7 @@ export class Fixtures {
 
   /** Somewhere new: put the old place's things away and hang this one's. */
   hang(z: Zone): void {
+    this.rafts.visible = this.discs.visible = !isFront();
     for (const old of this.discs.removeChildren()) old.destroy({ children: true });
     for (const s of this.rafts.children) s.visible = false;
     this.sprung.clear();

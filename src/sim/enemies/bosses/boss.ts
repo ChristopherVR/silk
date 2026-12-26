@@ -1,5 +1,5 @@
-import type { BossKind } from '../../types.ts';
-import type { Loot } from '../../zone.ts';
+import type { BossKind, Enemy, Player, World } from '../../types.ts';
+import type { Arena, Loot } from '../../zone.ts';
 import type { Move } from './moves.ts';
 
 /** What the game needs to know about a boss. The classes below fill it in; a pack's bosses come as plain data. */
@@ -40,6 +40,12 @@ export interface BossDef {
   art?: string;
   whole?: true;
   moves: Record<string, Move>;
+  /** How it gets about between attacks, if not by walking up to people. */
+  roam?(w: World, e: Enemy, goal: Player, arena: Arena): void;
+  /** Knocked silly: every tick of it. */
+  sag?(e: Enemy, arena: Arena): void;
+  /** Keep it where it belongs, if that is not a ring. */
+  keepIn?(e: Enemy, arena: Arena): void;
 }
 export type BossTable = Record<BossKind, BossDef>;
 

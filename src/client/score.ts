@@ -9,7 +9,7 @@ import type { View } from './session.ts';
 export const HOT = new Set([
   'drawer', 'laundry', 'pantry', 'attic', 'machine', 'jar', 'floor', 'quilt', 'globe', 'spice', 'reef', 'jungle', 'moon',
   'baron', 'mangle', 'kettle', 'jack', 'stitcher', 'mothking', 'tusk', 'cayenne', 'octavo', 'flora', 'lune', 'mini', 'scrap', 'roam', 'daft',
-  'musicbox', 'sill', 'prima', 'vane', 'secret',
+  'musicbox', 'sill', 'prima', 'vane', 'secret', 'theatre', 'panto', 'undertow', 'rumble',
 ]);
 /** Mini-bosses share four records. Anyone not named here gets `mini`. */
 const MINI: Partial<Record<string, string>> = {
@@ -23,7 +23,7 @@ const PLATES: Partial<Record<string, string>> = {
 };
 /** How big a room is: seconds of ring, and how much of it you hear. */
 export const ROOMS: Record<string, [seconds: number, wet: number]> = {
-  title: [0.8, 0.12], quilt: [1.2, 0.1], box: [0.5, 0.12], drawer: [0.6, 0.18], laundry: [0.9, 0.06], pantry: [0.8, 0.2], attic: [1.3, 0.2], machine: [1.9, 0.26], jar: [1.1, 0.34], floor: [2.4, 0.34], musicbox: [1.5, 0.28], sill: [1.0, 0.08],
+  title: [0.8, 0.12], quilt: [1.2, 0.1], box: [0.5, 0.12], drawer: [0.6, 0.18], laundry: [0.9, 0.06], pantry: [0.8, 0.2], attic: [1.3, 0.2], machine: [1.9, 0.26], jar: [1.1, 0.34], floor: [2.4, 0.34], musicbox: [1.5, 0.28], sill: [1.0, 0.08], theatre: [1.6, 0.24],
   globe: [1.8, 0.32], spice: [0.7, 0.06], reef: [1.6, 0.3], jungle: [0.9, 0.16], moon: [2.8, 0.24], house: [1.4, 0.25],
 };
 

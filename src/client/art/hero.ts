@@ -7,11 +7,11 @@ import { INK, blob, blobPath, glove, gouache, grin, hose, line, pen, pieEye, rou
 export const SLOT_COLORS = ['#d8432f', '#2f9c95', '#e3a72f', '#8562b8'] as const;
 
 export type HeroAnim =
-  | 'idle' | 'run' | 'item' | 'pinned' | 'attack0' | 'attack1' | 'attack2' | 'heavy' | 'rise' | 'spin' | 'cast' | 'dodge' | 'parry' | 'heal' | 'special' | 'thread' | 'hurt' | 'down' | 'dead';
+  | 'idle' | 'run' | 'item' | 'pinned' | 'attack0' | 'attack1' | 'attack2' | 'heavy' | 'rise' | 'spin' | 'cast' | 'dodge' | 'parry' | 'heal' | 'special' | 'thread' | 'hurt' | 'down' | 'dead' | 'jump';
 
 /** Drawings per action. Attack-like ones are split windup / active / recover: see `heroFrame`. */
 export const HERO_FRAMES: Record<HeroAnim, number> = {
-  idle: 8, run: 8, item: 6, pinned: 4, attack0: 6, attack1: 6, attack2: 6, heavy: 7, rise: 6, spin: 6, cast: 5, dodge: 7, parry: 4, heal: 7, special: 6, thread: 4, hurt: 3, down: 6, dead: 1,
+  idle: 8, run: 8, item: 6, pinned: 4, attack0: 6, attack1: 6, attack2: 6, heavy: 7, rise: 6, spin: 6, cast: 5, dodge: 7, parry: 4, heal: 7, special: 6, thread: 4, hurt: 3, down: 6, dead: 1, jump: 4,
 };
 
 interface Pose {
@@ -140,6 +140,15 @@ function poseFor(anim: HeroAnim, i: number): Pose {
       break;
     case 'down':
       p = { stretch: 0.62 + sin(t) * 0.02, left: [-46, -5], right: [48, -4], footL: [-30, 0], footR: [32, 0], nod: 10 + sin(t) * 3, weapon: null, open: true, eye: 'shut', mouth: 'flat' };
+      break;
+    case 'jump':
+      // Off the boards, over the top, and two of coming down again.
+      p = ([
+        { stretch: 1.2, lean: 0.12, left: [-40, -84], right: [44, -90], footL: [-18, 2], footR: [10, -4], weapon: -1.5, mouth: 'teeth' as const },
+        { stretch: 0.96, left: [-50, -66], right: [54, -64], footL: [-22, -20], footR: [24, -16], weapon: -0.9, mouth: 'oh' as const },
+        { stretch: 1.06, lean: 0.06, left: [-50, -92], right: [52, -94], footL: [-24, -8], footR: [20, -12], weapon: -1.3, mouth: 'smile' as const },
+        { stretch: 1.12, lean: 0.06, left: [-46, -102], right: [50, -100], footL: [-20, -2], footR: [18, -10], weapon: -1.4, eye: 'wide' as const, mouth: 'smile' as const },
+      ] satisfies Partial<Pose>[])[i]!;
       break;
     case 'dead':
       p = { stretch: 0.5, left: [-54, -3], right: [54, -3], nod: 12, footL: [-36, 0], footR: [36, 0], weapon: null, open: true, eye: 'cross', mouth: 'flat' };

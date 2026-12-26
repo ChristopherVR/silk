@@ -48,8 +48,15 @@ export function loadStory(): Campaign {
   const c = cleanCampaign(read(STORY));
   return { ...c, flags: [...noPacks(c.flags), ...packsOn().map((id) => `pack:${id}`)] };
 }
+/** Seconds spent in this story. */
+const TIME = 'silk:time';
+export const playTime = (): number => Math.max(0, Number(store.get(TIME)) || 0);
+export const addTime = (seconds: number) => store.set(TIME, String(Math.round(playTime() + seconds)));
 export const saveStory = (c: Campaign) => store.set(STORY, JSON.stringify({ ...c, flags: noPacks(c.flags) }));
-export const resetStory = (difficulty: Campaign['difficulty']) => saveStory({ ...newCampaign(), difficulty });
+export function resetStory(difficulty: Campaign['difficulty']): void {
+  saveStory({ ...newCampaign(), difficulty });
+  store.drop(TIME);
+}
 
 /**
  * What a guest takes home. Same telling of the story: everything either of you has seen.

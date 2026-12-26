@@ -10,9 +10,10 @@ import { MusicBox } from './musicbox.ts';
 import { Pantry } from './pantry.ts';
 import { Patchwork } from './quilt.ts';
 import { Windowsill } from './sill.ts';
+import { PennyTheatre } from './theatre.ts';
 
 /** The house. To add a place, write its class and put it here. */
 export const PLACES: Place[] = [
   new SewingBox(), new Patchwork(), new HaberdasheryDrawer(), new WashingLine(), new Pantry(), new Attic(),
-  new Machine(), new ButtonJar(), new UnderTheFloorboards(), new MusicBox(), new Windowsill(),
+  new Machine(), new ButtonJar(), new UnderTheFloorboards(), new MusicBox(), new Windowsill(), new PennyTheatre(),
 ];

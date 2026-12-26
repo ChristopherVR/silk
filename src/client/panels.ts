@@ -14,7 +14,7 @@ import { drawProp, drawShot } from './art/props.ts';
 import { SLOT_COLORS } from './art/hero.ts';
 import { pen } from './art/ink.ts';
 import { drawWeapon } from './art/weapons.ts';
-import { keyFor } from './input.ts';
+import { keyFor, spell } from './controls/glyphs.ts';
 import { drawMap, heldIn, homeOf } from './map.ts';
 import type { Local, Session, View } from './session.ts';
 import { button, closeScreen, el, openScreen } from './ui.ts';
@@ -143,11 +143,11 @@ export class Panels {
         }
         break;
       case 'Moves': {
-        const key = (b: Press) => keyFor(l.device, b).split(' or ')[0]!;
+        const key = (b: Press) => keyFor(l.device, b);
         const type = WEAPONS[p.weapon].type;
         const line = (name: string, says: string, ...how: string[]) => {
           // Buttons only so that a gamepad can scroll through them.
-          const b = button('', 'item move', () => {}, el('span', 'text', '', el('b', '', name), el('small', '', says)), el('span', 'how', '', ...how.map((h) => el('kbd', '', h))));
+          const b = button('', 'item move', () => {}, el('span', 'text', '', el('b', '', name), el('small', '', says)), el('span', 'how', '', ...how.map((h) => el('span', '', '', ...spell(h)))));
           b.setAttribute('aria-disabled', 'true');
           list.append(b);
         };
@@ -200,7 +200,7 @@ export class Panels {
       }
       case 'Friends': {
         const loose = freed(view.flags);
-        out.push(el('p', 'hint', loose.length === ALLY_IDS.length ? 'Everybody is home.' : `${loose.length} of ${ALLY_IDS.length} cut loose. Each of them does something for the whole party.`));
+        out.push(el('p', 'hint', loose.length === ALLY_IDS.length ? 'Everybody is home.' : 'Each friend you cut loose does something for the whole party.'));
         list.append(this.map(view, p));
         // Whoever is free first, then the ones still to find.
         for (const id of [...loose, ...ALLY_IDS.filter((a) => !loose.includes(a))]) {

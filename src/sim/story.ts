@@ -1,5 +1,5 @@
 import { ALLY_IDS, type AllyId } from './allies.ts';
-import type { BossKind, StrayKind } from './types.ts';
+import type { BossKind, StageKind, StrayKind } from './types.ts';
 import { VOICE_TICKS } from './voice.gen.ts';
 
 /**
@@ -11,7 +11,7 @@ export type Speaker =
   | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking' | 'prima' | 'vane' | 'biglint' | 'snapper' | 'marshal' | 'crackjaw'
   | 'measure' | 'crust' | 'roly' | 'unpicker' | 'metronome' | 'cactus'
   | 'tusk' | 'cayenne' | 'octavo' | 'flora' | 'lune' | 'slump' | 'humps' | 'pinch' | 'stag' | 'comet'
-  | StrayKind | 'rightsock' | 'pair';
+  | StrayKind | 'rightsock' | 'pair' | StageKind | 'basil';
 
 /** Packs add their own speakers. */
 export const NAMES: Record<string, string> = {
@@ -27,6 +27,7 @@ export const NAMES: Record<string, string> = {
   cuckoo: 'Granny Quarter-Past', eight: 'The Black Ball', oddsock: 'The Odd Sock', wobble: 'Lady Blancmange', underbed: 'The Thing Under the Bed',
   fortune: 'Madame Perhaps', goose: 'Goose', brolly: 'Major Downpour', tape: 'Long Measure', soak: 'Old Soak', cheese: 'The Big Cheese', dapple: 'Dapple',
   bunny: 'A Perfectly Ordinary Bunny', enough: 'The Practice Dummy', rightsock: 'The Other Sock', pair: 'the pair of socks',
+  panto: 'The Front Half', basil: 'The Back Half', undertow: 'Old Undertow', rumble: 'Sir Rumbold Sheet',
 } satisfies Record<Speaker, string>;
 
 export interface Line {
@@ -279,6 +280,22 @@ export const LINES: Record<string, Line> = {
   vane_phase2: L('vane', 'Batten the curtains! Now we’ll have some proper weather!', 'shout .15, shout'),
   vane_win: L('vane', 'Blown clean away. I did forecast it.', 'low .4, sly'),
   vane_end: L('vane', 'Calm. Dead calm. I never... saw it... coming.', 'soft .5, sad .5, breaking slow'),
+  // --- the Penny Theatre: it was made for one birthday, and has been waiting for the next performance ever since
+  poster: L('narrator', 'Tonight only, says the poster. The date on it is eleven winters ago. Underneath, somebody small has written: and again tomorrow?', 'warm .4, plain .6, soft slow'),
+  panto_intro: L('panto', 'Ladies and gentlemen! Behold, the dragon! Breathe in, Basil. I said in, Basil!', 'shout .3, loud .5, low .3, shout'),
+  panto_phase2: L('basil', 'Eleven years I’ve been the back half! It’s my turn to lead!', 'loud .2, shout'),
+  panto_win: L('panto', 'And that is what we do with hecklers. Take a bow, Basil. The other way, Basil.', 'sly .4, low .4, low'),
+  panto_end: L('basil', 'Is it finished? Did they clap? Only, I can never see from back here.', 'soft .5, soft .5, sad'),
+  undertow_intro: L('undertow', 'Gaze upon the raging main! And mind the paint. It’s not quite dry.', 'shout .4, low .3, sly'),
+  undertow_phase2: L('undertow', 'Turn up the rollers! All the way up!', 'shout .15, shout'),
+  undertow_phase3: L('undertow', 'There’s a whole ocean in me! In two coats!', 'shout .2, loud'),
+  undertow_win: L('undertow', 'Lost at sea. In four inches of it.', 'low .5, sly'),
+  undertow_end: L('undertow', 'She painted me in one evening, for a birthday. There was only ever... the one performance.', 'soft .6, breaking slow'),
+  rumble_intro: L('rumble', 'Quiet in the wings, please. I am about to be the weather!', 'low .5, shout'),
+  rumble_phase2: L('rumble', 'That was the rumble. This is the thunder!', 'low .3, shout'),
+  rumble_phase3: L('rumble', 'Not once did they put my name in the programme!', 'breaking'),
+  rumble_win: L('rumble', 'And off they go. No stamina, the young.', 'low .4, sly'),
+  rumble_end: L('rumble', 'Listen. That sound. Is that... for me?', 'soft .6, soft .8, breaking slow'),
   // --- the announcer
   go1: L('narrator', 'Needles up!', 'shout'),
   go2: L('narrator', 'Mind the gap... and mend it!', 'shout'),
@@ -345,6 +362,7 @@ export const CURIOS: Record<string, { name: string; text: string }> = {
   sparrow: { name: 'A Persevering Sparrow', text: 'A felt sparrow is trying to fly between two lengths of green hose. It hits the first one. It goes back. Tap it, and it bobs. The best anybody has managed is four, and they will not stop mentioning it.' },
   kerb: { name: 'The Far Side', text: 'A bean-bag frog sits at the edge of five lanes of clockwork traffic, looking at the lily pads opposite. It has a good think. It hops forward once, and back twice. It has all day.' },
   hairpin: { name: 'The Orange Hairpin', text: 'A stout hairpin, bent at one end and painted orange, left beside a pair of spectacles. The moths keep well away from it. Whoever dropped it never said a word.' },
+  poster: { name: 'Tonight Only', text: 'The date on the poster is eleven winters ago. Underneath, in crayon, somebody small has written: and again tomorrow?' },
   telescope: { name: 'The Long Way Round', text: 'A long way off, somebody is looking back at you, through a telescope. They wave.' },
   mat: { name: 'Only More Welcome', text: 'The mat says welcome. You lift up the corner, in case there is a key. There is only more welcome.' },
   sampler: { name: 'The Missing Nine', text: 'A stitch in time saves nine, it says. Somebody has unpicked the nine.' },
@@ -395,8 +413,8 @@ export const SCENES: Record<string, { music: string; cards: Card[] }> = {
     music: 'story',
     cards: [
       { art: 'lane', lines: ['intro1'], from: [900, 330, 1], to: [780, 560, 1.75], weather: 'snow', open: 'fade', lead: 170, tail: 50, cues: [['wind', 0]] },
-      { art: 'duet', lines: ['intro2'], from: [560, 430, 1.3], to: [860, 470, 1.06], weather: 'dust', open: 'fade', cues: [['stitch', 20], ['treadle', 40]] },
-      { art: 'duet', lines: ['intro3'], from: [1010, 420, 1.75], to: [1020, 410, 1.95], weather: 'dust', open: 'cut', lead: 20, tail: 50 },
+      { art: 'duet', lines: ['intro2'], from: [820, 480, 1.42], to: [840, 480, 1.02], weather: 'dust', open: 'fade', cues: [['stitch', 20], ['treadle', 40]] },
+      { art: 'duet', lines: ['intro3'], from: [850, 420, 1.55], to: [870, 410, 1.72], weather: 'dust', open: 'cut', lead: 20, tail: 50 },
       { art: 'leaving', lines: ['intro4'], from: [800, 460, 1.06], to: [800, 500, 1.32], weather: 'snow', open: 'fade', tail: 80, cues: [['wind', 0], ['door', -112]] },
       { art: 'letter', lines: ['intro5', 'intro6'], from: [780, 400, 1.6], to: [810, 440, 1.02], weather: 'dust', open: 'fade', cues: [['music:letter', 0], ['page', 20]] },
       { art: 'waiting', lines: ['intro7'], from: [520, 450, 1.25], to: [860, 460, 1.04], open: 'fade', lead: 60, weather: 'dust', cues: [['clock', 10]] },

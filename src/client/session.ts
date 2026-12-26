@@ -5,7 +5,7 @@ import type { Bag } from '../sim/data.ts';
 import { idlePlayer, stepPlayer } from '../sim/player.ts';
 import type { Act, Campaign, GameEvent, Player, PlayerInput, Profile, World } from '../sim/types.ts';
 import { envOf } from '../sim/world.ts';
-import type { Device } from './input.ts';
+import type { Device } from './controls/input.ts';
 import { housePrint } from './packs.ts';
 
 /** One player sitting at this machine. Runs ahead of the server; corrected by snapshots. */

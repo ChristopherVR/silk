@@ -6,10 +6,11 @@ Co-op action RPG in the browser, seen from a low, turned camera (2.5D). 1930s ru
 
 - `pnpm dev:up`: start the review build at http://localhost:5174 in the background (does nothing if already up). The user reviews there and wants it always running, so check it is up when starting work and still loads after changes. Log: `dev.log`. Stop: `pnpm dev:down`. Ports are `config` in `package.json`. After a big merge, restart it: Vite can hold on to old modules.
 - `pnpm check`: typecheck and tests.
-- `pnpm shots [group[:ids]] ...`: plays the game in headless Chrome, fails on any page error, writes `shots/*.png`. Groups: menus scenes world zones biomes bosses secrets strays voyages journey road moments pads online phone. `biomes` catches each place's trick in the act; `road` runs each trail and times every frame (`SILK_SLOW=4` for a phone). Run the ones you touched and look at the pictures. `sh scripts/montage.sh out.png 3 a.png b.png ...` tiles them.
+- `pnpm shots [group[:ids]] ...`: plays the game in headless Chrome, fails on any page error, writes `shots/*.png`. Groups: menus controls scenes world zones biomes bosses theatre secrets strays voyages journey road moments pads online phone. `biomes` catches each place's trick in the act; `road` runs each trail and times every frame (`SILK_SLOW=4` for a phone). Run the ones you touched and look at the pictures. `sh scripts/montage.sh out.png 3 a.png b.png ...` tiles them.
 - `pnpm sheet bosses,poses:jack,ground:attic,map:attic,cards,moves,found,allies,...`: contact sheets of the drawings alone. `map` is a whole zone from above with everything labelled.
 - `NODE_OPTIONS= node scripts/probe.ts kettle,jack 12`: which attacks hurt the bots most.
 - `pnpm artifact`: the game as plain files with no server (`dist/artifact`, needs ffmpeg), for phones and for hosts that only serve files. Couch play only. Check it with `SILK_URL=<address> pnpm shots phone`.
+- `python tools/audio/eleven.py`: records the voices with ElevenLabs instead of Kokoro. Says what it would cost and does nothing without `--record`. The key comes from `ELEVENLABS_API_KEY` only: never ask for it in chat, never write it to a file.
 - `pnpm pack:mod mods/x.json`: checks a pack and makes one shareable file of it.
 - `pnpm start`: production build and server on one port (8787, or `PORT`).
 
@@ -23,6 +24,8 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 | --- | --- |
 | `src/sim` | The game. Pure TypeScript, 60 Hz fixed step. No DOM, Node, clock or `Math.random` (use `random(world)`). |
 | `src/sim/places` | The maps: one class per place, built on `Place` in `place.ts` and drawn up with `chart.ts` (spots, ways, camps, scattered scenery). `zone.ts` has the types and the rules of standing on a floor. |
+| `src/sim/places/acts` | The acts of the Penny Theatre, one class each: boards, ledges, a lamp and a boss. |
+| `src/sim/stage.ts` | Places seen from the side: gravity, jumping, ledges, wings. A zone is one if it has `stage`. |
 | `src/sim/souvenirs` | The places in the trunk: one class each, built on `Souvenir`, weather and all. `voyage.ts` deals their maps. |
 | `src/sim/enemies/bosses` | One class per boss, built on `Keeper`, `MiniBoss`, `SecretBoss`, `Stray` or `Egg` in `boss.ts`. `moves.ts` is the kit they are made from and `fight.ts` runs every fight. |
 | `src/sim/enemies/mobs` | One class per regular, built on `Mob` in `mob.ts`, or on the regular it takes after. `cast.ts`, a level up, is where everybody can be looked up. |
@@ -33,8 +36,13 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 | `src/server` | Room registry, WebSockets, static files. |
 | `src/client` | Input, prediction, rendering, HUD, menus, sound. |
 | `src/client/iso.ts` | The camera: how floor x and y land on the page, and back. |
+| `src/client/controls` | Everything a hand can do. `bindings.ts`: the list of actions and what each is on. `pads.ts`: any controller, made to look like one. `glyphs.ts`: pictures of keys and buttons. `page.ts`, `teach.ts`: the Controls page. `input.ts`: reading it all. |
+| `src/client/lock.ts` | Locking on. Only turns the aim this browser sends. |
+| `src/client/lobby.ts` | Up to four people on one computer, each picking a hero. |
+| `src/client/front.ts`, `art/sets` | The theatre: sets at depths, curtains, footlights. One class per set. |
 | `src/client/{touch,aim}.ts` | The stick and buttons on a touch screen, and aiming for thumbs. `body.touch` is on while someone plays that way. |
 | `src/client/map.ts` | The map of the Patchwork in Kit > Friends and at lamps. |
+| `src/client/atlas.ts` | The map of everywhere else, drawn as it is walked, and the minimap. |
 | `src/client/light.ts` | Room light: ambient colour, lamps, spots and beams. |
 | `src/client/{audio,score,foley}.ts` | The sound desk; which record suits the moment; and the sounds of what is happening. |
 | `src/client/fixtures.ts` | What a place is fitted with: boats, belts, springs, ribbons, puzzles, curios, weather. |
@@ -52,14 +60,16 @@ This is the cartoon game. The space opera *Orihime* started from the same code b
 - Bump `PROTOCOL` when message shapes or sim behaviour change.
 - Loot is never competitive: every player gets the full reward.
 - Moving floors, springs, wind and everything in `terrain.ts` go through `stepPlayer` and depend only on the tick, so they are predicted. `test/terrain.test.ts` checks that both sides agree.
-- Browser storage can be missing: go through `src/client/store.ts`. Touch is one more device in `input.ts`; its buttons are in `touch.ts`.
+- Browser storage can be missing: go through `src/client/store.ts`. Touch is one more device in `controls/input.ts`; its buttons are in `touch.ts`.
 - Any attack or puzzle that needs two players must have an answer for one.
 - `ZONES`, `BOSSES`, `CHARMS`, `WEAPONS`, `SHOP` and `LAMPS` (and `MOBS`) grow when packs load. Read them when needed, never copy them at import, and ask `stands()` before showing or allowing something that could come from a pack.
 - Packs are data from strangers. Every field goes through `readPack`; new ones need a limit there, a line in `mods/README.md` and a case in `test/packs.test.ts`.
 
 ## The camera
 
-The sim is flat and square-on; only the client turns it. On screen north (-y) runs up and right, west (-x) up and left, and the floor is squashed by `SQUASH`. Never draw at `x, y`: use `px(x, y)` and `py(x, y)` from `iso.ts`, sort by `x + y`, and judge left, right, front and back by `px(dx, dy)` and `py(dx, dy)`. Controls are turned the other way in `input.ts`, so everything past `read()` is in floor directions. Things that must stay bright in a dark room go in `air` or `sparks`; things the room lights go in `floor`, `things` or `front`.
+The sim is flat and square-on; only the client turns it. On screen north (-y) runs up and right, west (-x) up and left, and the floor is squashed by `SQUASH`. Never draw at `x, y`: use `px(x, y)` and `py(x, y)` from `iso.ts`, sort by `x + y`, and judge left, right, front and back by `px(dx, dy)` and `py(dx, dy)`. Controls are turned the other way in `controls/input.ts`, so everything past `read()` is in floor directions. Things that must stay bright in a dark room go in `air` or `sparks`; things the room lights go in `floor`, `things` or `front`.
+
+On a stage (`isFront()`) the camera is square on: `px` is x, `py` is y, and y is height. `iso.ts` knows, so go through it there too.
 
 ## Adding things
 
@@ -70,6 +80,8 @@ Content is built from classes, one to a file, and the base class says what each 
 - To put it in the game, add it to the list in the `index.ts` beside it. Packs are plain data and go into the same tables, so nothing outside may count on a boss being a class.
 
 - **Boss**: a class in `enemies/bosses/keepers` (or `minis`, `secrets`) built from the kit in `moves.ts`, its id in `BossKind`, an arena in its place (or a souvenir's `boss` or `mini`), a rig in `art/bodies.ts`, `<id>_intro/_phase2/_win/_end` lines in `story.ts`, a song with a hot layer (`HOT` in `score.ts`), a `boss_<id>` sound in `tools/audio/effects.py`. Poses are shared, so a new move usually needs no new drawing. Pink attacks are always parryable.
+- **Boss on a stage**: a `StageBoss` in `enemies/bosses/players`, from the kit in `stagecraft.ts`; an `Act` in `places/acts` on the bill in `places/theatre.ts`; a `SetPiece` in `art/sets`; a rig in `art/troupe.ts`; then lines, song and sound as above. Everything must be escapable with one jump and a dash.
+- **Control**: a line in `ACTIONS` in `controls/bindings.ts`, with a key on each layout. To mention it anywhere, use `keyFor(device, id)`, never the name of a key. The minimap, the map and locking on must not show anything the player has not found.
 - **Stray** (a boss nobody has to fight): `StrayKind` in `types.ts`, a `Stray` in `enemies/bosses/strays`, an arena far off the trail in its place (`STRAYS_AT` in `places/quilt.ts` for the Patchwork), a rig in `art/strays.ts`, a floor in `art/arenas.ts`, then lines and sounds as for any boss. Nothing on screen may give one away before it is beaten.
 - **Enemy**: a class in `enemies/mobs`, its id in `MobKind`, a drawing in `art/mobs.ts`, camps in a place or a souvenir's `mobs`, a `mob_<id>` sound in `tools/audio/effects.py`.
 - **Friend to free**: `ALLIES` in `sim/allies.ts` (who keeps them, what they do), a home in `LODGINGS` in `places/quilt.ts`, them and their `home_<id>` in `art/allies.ts`, `<id>_free`, `<id>1`, `<id>2` in `story.ts` and a voice in `voices.py`. Being free is the flag `ally:<id>`.

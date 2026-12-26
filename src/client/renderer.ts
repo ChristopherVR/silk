@@ -12,6 +12,7 @@ import { arenaOf, captivesOf, isGuarded, npcsOf, struggleNeeded, tautThreads, zo
 import { boundsOf } from '../sim/shape.ts';
 import { exitsOf, floorsOf, isFloored, type Zone } from '../sim/zone.ts';
 import { isStanding } from '../sim/player.ts';
+import { BODY, under, wings } from '../sim/stage.ts';
 import { BOSS_FRAMES, LOOPS, drawBoss, turnHue, type BossAnim } from './art/boss.ts';
 import { rigOf } from './art/bodies.ts';
 import { cel, dropCels, type Cel } from './art/cels.ts';
@@ -24,7 +25,9 @@ import { SORTS, WIDTH } from './art/scenery.ts';
 import { createFilm } from './film.ts';
 import { Fixtures, type Easel } from './fixtures.ts';
 import { Stage } from './stage.ts';
-import { SQUASH, bearing, px, py } from './iso.ts';
+import { SQUASH, bearing, isFront, px, py, squash } from './iso.ts';
+import { FrontRow } from './front.ts';
+import { markAt } from './lock.ts';
 import { Lights, blend } from './light.ts';
 import { outside } from './art/rim.ts';
 import type { View } from './session.ts';
@@ -36,6 +39,9 @@ const CREAM = 0xfff3d2;
 const PINK = 0xff7fb0;
 const RED = 0xc23a2a;
 const TEAL = 0x2f9c95;
+
+/** On a stage, who stands in front of whom. */
+const [FOE, FRIEND, SHOT] = [10, 20, 30];
 
 const isBoss = (e: { kind: string }): e is { kind: BossKind } => e.kind in BOSSES;
 /** The house in the snow, before anybody presses anything. */
@@ -64,6 +70,11 @@ function heroCel(p: Player, clock: number, back: boolean): Cel {
   const n = (a: HeroAnim) => HERO_FRAMES[a];
   switch (p.state) {
     case 'free':
+      if (p.air > 3) {
+        anim = 'jump';
+        i = p.sy < -420 ? 0 : p.sy < 160 ? 1 : 2 + loop(clock, 5, 2);
+        break;
+      }
       anim = p.moving ? 'run' : 'idle';
       i = p.moving ? loop(clock, 4, n('run')) : loop(clock + p.id * 11, 6, n('idle'));
       break;
@@ -190,6 +201,7 @@ export class Renderer implements Easel {
   private readonly deep = [0.3, 0.55].map((slide) => ({ slide, sheet: new TilingSprite({ texture: Texture.EMPTY }) }));
   private readonly ground = new Tiles();
   private readonly fixtures = new Fixtures(this);
+  private readonly row = new FrontRow();
   private readonly casts = new Container();
   readonly floor = new Graphics();
   private readonly things = new Container();
@@ -212,6 +224,8 @@ export class Renderer implements Easel {
   private readonly actors = new Map<string, Actor>();
   private readonly seen = new Set<string>();
   private readonly cam = { x: 0, y: 0, zoom: 1, ready: false };
+  /** The camera is as far back as it goes, and somebody could still walk off the edge. */
+  stretched = false;
   /** Where the players on this screen stand on the page. */
   private hides: [number, number][] = [];
   private fx: Fx[] = [];
@@ -241,7 +255,7 @@ export class Renderer implements Easel {
     host.append(this.app.canvas);
     await Promise.all([document.fonts.load('44px Ranchers'), document.fonts.load('44px Limelight')]);
     this.things.sortableChildren = true;
-    this.world.addChild(this.ground.container, this.fixtures.discs, this.fixtures.rafts, this.casts, this.floor, this.things, this.front);
+    this.world.addChild(this.row.back, this.ground.container, this.fixtures.discs, this.fixtures.rafts, this.casts, this.floor, this.things, this.front, this.row.fore);
     this.bright.addChild(this.beams, this.air, this.sparks);
     for (let i = 0; i < 44; i++) {
       const sprite = new Sprite({ texture: this.lights.glow, anchor: 0.5, blendMode: 'add' });
@@ -275,7 +289,9 @@ export class Renderer implements Easel {
 
   react(e: GameEvent, view: View): void {
     const colorOf = (who: number) => slotColor(view.players.find((p) => p.id === who)?.slot ?? 0);
-    const [x, y] = 'x' in e ? [px(e.x, e.y), py(e.x, e.y)] : [0, 0];
+    // On a stage things happen at the middle of somebody, and all of this is measured from their feet.
+    const feet = isFront() && !['slam', 'boom', 'land', 'hop', 'chest', 'lever'].includes(e.e) ? BODY : 0;
+    const [x, y] = 'x' in e ? [px(e.x, e.y), py(e.x, e.y) + feet] : [0, 0];
     const flash = (key: string) => {
       const a = this.actors.get(key);
       if (a) a.flash = 6;
@@ -310,6 +326,8 @@ export class Renderer implements Easel {
       case 'splat': this.spark('pow', x, y - 40, 1); this.jolt(5); break;
       case 'wound': this.burst('spark', 4, x, y - 90, 40, 30, 0.6); break;
       case 'grand': this.jolt(16, 1); this.burst('star', 12, x, y - 50, 120, 90, 1.2, 5); break;
+      case 'hop': this.spark('puff', x, y - 4, 0.45); break;
+      case 'land': this.spark('puff', x - 16, y - 4, 0.4); this.spark('puff', x + 16, y - 4, 0.4); break;
       case 'evade': this.spark('star', x, y - 90, 0.6); break;
       case 'dodge': this.spark('puff', x, y - 6, 0.55); break;
       case 'heal': case 'revived': case 'levelup': case 'freed':
@@ -332,7 +350,7 @@ export class Renderer implements Easel {
       case 'down': this.spark('puff', x, y - 20, 1); break;
       case 'slam':
         this.jolt(20, 1);
-        this.burst('puff', 10, x, y, 135, 95, 1.1);
+        this.burst('puff', 10, x, y, 135, isFront() ? 16 : 95, 1.1);
         break;
       case 'boom':
         this.jolt(8, 0.3);
@@ -386,7 +404,7 @@ export class Renderer implements Easel {
     a.sprite.anchor.set(c.anchor.x, c.anchor.y);
     a.sprite.scale.set(c.scale * a.flip, c.scale);
     a.sprite.position.set(px(x, y), py(x, y) - lift);
-    a.sprite.zIndex = x + y;
+    a.sprite.zIndex = isFront() ? 0 : x + y;
     a.sprite.alpha = 1;
     a.sprite.rotation = 0;
     a.sprite.tint = 0xffffff;
@@ -395,6 +413,7 @@ export class Renderer implements Easel {
   }
   /** Throw a shadow back along the floor, away from the footlights. Call it once the pose is settled. */
   private cast(a: Actor, x: number, y: number, lift = 0): void {
+    if (isFront()) return;
     if (!a.cast) this.casts.addChild(a.cast = new Sprite({ tint: 0x1c0a18 }));
     const { cast, sprite } = a;
     cast.visible = true;
@@ -435,10 +454,18 @@ export class Renderer implements Easel {
   }
 
   private shadow(x: number, y: number, r: number, alpha = 0.3): void {
+    if (isFront()) return;
     this.floor.ellipse(px(x, y), py(x, y), r, r * 0.5).fill({ color: 0x2a1018, alpha });
   }
   ring(x: number, y: number, r: number): Graphics {
-    return this.floor.ellipse(px(x, y), py(x, y), r, r * SQUASH);
+    return this.floor.ellipse(px(x, y), py(x, y), r, r * squash());
+  }
+  /** On a stage: a shadow on whatever is underneath, smaller the further up they are. */
+  private below(view: View, x: number, feet: number, r: number): void {
+    const l = under(zoneOf(view).stage!, x, feet, view.now);
+    if (!l) return;
+    const k = clamp(1 - (l.y - feet) / 620, 0.25, 1);
+    this.floor.ellipse(x, l.y + 3, r * k, r * k * 0.17).fill({ color: 0x2a1018, alpha: 0.42 * k });
   }
 
   private slice(x: number, y: number, a: number, range: number, half: number, color: number, alpha: number, rim: number): void {
@@ -451,7 +478,43 @@ export class Renderer implements Easel {
     this.floor.poly(pts).fill({ color, alpha }).stroke({ color: INK, alpha: rim, width: 5, join: 'round' });
   }
 
-  private frameCamera(view: View, mine: number[], dt: number): void {
+  /** From the front row: the boards stay where they are, and the seat slides along. */
+  private frameStage(view: View, mine: number[], dt: number): void {
+    const z = zoneOf(view);
+    const own = view.players.filter((p) => mine.includes(p.id) && p.state !== 'dead');
+    const focus = own.length ? own : view.players.filter((p) => p.state !== 'dead');
+    const { width, height } = this.app.screen;
+    const a = view.fight === 'active' ? arenaOf(view) : null;
+    const boss = a && view.enemies.find((e) => e.kind === view.arena);
+    if (focus.length) {
+      const xs = focus.map((p) => p.x);
+      const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+      const enter = boss && !settings.calm && (boss.state === 'wake' || boss.state === 'roar') ? 1 : 0;
+      this.drama = lerp(this.drama, enter, 1 - Math.exp(-dt * (enter ? 5 : 2.6)));
+      const full = height / 850;
+      const want = Math.min(full, width / Math.max(980, x1 - x0 + 560));
+      const zoom = clamp(want, Math.min(full, width / 1700), full) * (1 + this.drama * 0.1);
+      this.stretched = focus.length > 1 && x1 - x0 + 200 > width / zoom;
+      const [w, h] = [width / zoom, height / zoom];
+      // Never past the end of the ring, or of what there is to see.
+      const [l, r] = a ? [a.x - a.r - 70, a.x + a.r + 70] : wings(z, view.open);
+      let tx = (x0 + x1) / 2;
+      if (boss) tx = lerp(tx, boss.x, 0.3 + this.drama * 0.4);
+      else if (focus.length === 1 && !settings.calm) tx += focus[0]!.moving ? Math.sign(focus[0]!.dx) * 60 : 0;
+      tx = r - l > w ? clamp(tx, l + w / 2, r - w / 2) : (l + r) / 2;
+      // Under the boards is where the health bars go. On an upright phone there is sky to spare.
+      const ty = Math.max(180 - h / 2, -300);
+      const k = this.cam.ready ? 1 - Math.exp(-dt * 5) : 1;
+      this.cam.x = lerp(this.cam.x, tx, k);
+      this.cam.y = lerp(this.cam.y, ty, k);
+      this.cam.zoom = lerp(this.cam.zoom, zoom, this.cam.ready ? 1 - Math.exp(-dt * 2.5) : 1);
+      this.cam.ready = true;
+    }
+    this.point(dt);
+    this.row.draw(view.now, this.clock, { x: this.cam.x, y: this.cam.y, w: width / this.cam.zoom, h: height / this.cam.zoom }, a);
+  }
+
+  private frameCamera(view: View, mine: number[], dt: number, eyes: Map<number, number>): void {
     const own = view.players.filter((p) => mine.includes(p.id) && p.state !== 'dead');
     const focus = own.length ? own : view.players.filter((p) => p.state !== 'dead');
     const { width, height } = this.app.screen;
@@ -468,20 +531,32 @@ export class Renderer implements Easel {
       // A phone on its side comes a little closer; one held upright steps back so there is room to see.
       const near = Math.max(Math.min(height / 830, width / 760), width / 1900) * (height < 520 ? 1.2 : 1) * (view.zone === 'quilt' ? 0.8 : boss || !zoneOf(view).keeper ? 1 : 0.88);
       const fit = Math.min(width / (x1 - x0 + 520), (height * (1 - this.drama * 0.17)) / (y1 - y0 + (boss ? 100 : 340)));
+      this.stretched = focus.length > 1 && fit < near * 0.56;
       const zoom = clamp(fit, near * 0.55, near * (1 + this.drama * 0.16));
       const mean = (of: (p: { x: number; y: number }) => number) => at.reduce((s, p) => s + of(p), 0) / at.length;
       // Look a little way ahead of whoever is walking.
       const lead = boss || settings.calm ? 0 : 70 / focus.length;
       const [lx, ly] = focus.reduce(([x, y], p) => (p.moving ? [x + px(p.dx, p.dy) * lead, y + py(p.dx, p.dy) * lead] : [x, y]), [0, 0]);
-      const tx = lerp(focus.length > 1 ? (x0 + x1) / 2 : lerp(mean((p) => p.x), big?.x ?? 0, big ? 0.42 : 0), big?.x ?? 0, big ? this.drama * 0.45 : 0) + lx;
+      // Eyes on somebody bring the picture a little their way.
+      const [ex, ey] = boss ? [0, 0] : focus.reduce(([x, y], p) => {
+        const e = view.enemies.find((o) => o.id === eyes.get(p.id));
+        return e ? [x + (clamp(px(e.x - p.x, e.y - p.y), -620, 620) * 0.26) / focus.length, y + (clamp(py(e.x - p.x, e.y - p.y), -460, 460) * 0.26) / focus.length] : [x, y];
+      }, [0, 0]);
+      const tx = lerp(focus.length > 1 ? (x0 + x1) / 2 : lerp(mean((p) => p.x), big?.x ?? 0, big ? 0.42 : 0), big?.x ?? 0, big ? this.drama * 0.45 : 0) + lx + ex;
       // In a fight the foot of the screen belongs to the boss's health, so keep feet above it.
-      const ty = (boss ? (y0 + y1) / 2 : (focus.length > 1 ? (y0 + y1) / 2 : mean((p) => p.y)) - 55) + ly;
+      const ty = (boss ? (y0 + y1) / 2 : (focus.length > 1 ? (y0 + y1) / 2 : mean((p) => p.y)) - 55) + ly + ey;
       const k = this.cam.ready ? 1 - Math.exp(-dt * 5) : 1;
       this.cam.x = lerp(this.cam.x, tx, k);
       this.cam.y = lerp(this.cam.y, ty, k);
       this.cam.zoom = lerp(this.cam.zoom, zoom, this.cam.ready ? 1 - Math.exp(-dt * 2.5) : 1);
       this.cam.ready = true;
     }
+    this.point(dt);
+  }
+
+  /** Put the picture where the camera is, and shake it. */
+  private point(dt: number): void {
+    const { width, height } = this.app.screen;
     this.shake *= Math.exp(-dt * 9);
     const jolt = () => (Math.random() - 0.5) * this.shake * 1.4 * settings.shake;
     this.world.scale.set(this.cam.zoom);
@@ -540,7 +615,8 @@ export class Renderer implements Easel {
   private drawEnemy(e: EnemyView, view: View): void {
     const boss = isBoss(e);
     if (!this.sees(e, 200)) return;
-    const [ex, ey] = [px(e.x, e.y), py(e.x, e.y)];
+    const front = isFront();
+    const [ex, ey] = [px(e.x, e.y), py(e.x, e.y) + (front ? e.radius : 0)];
     if (e.z < 0) {
       // Travelling under the cloth: only a bulge gives it away.
       const r = boss ? 92 : 38;
@@ -552,6 +628,11 @@ export class Renderer implements Easel {
     }
     const c = boss ? bossCel(e as EnemyView & { kind: BossKind }, this.clock) : mobCel(e as EnemyView & { kind: MobKind }, this.clock);
     const a = this.actor(`e${e.id}`, c, e.x, e.y, e.z);
+    if (front) {
+      a.sprite.position.y = ey;
+      a.sprite.zIndex = FOE;
+      this.below(view, e.x, ey, e.radius * 1.1);
+    }
     // Turning mid-swing would mirror the weapon, so only flip between attacks.
     const side = px(e.dx, e.dy);
     if (Math.abs(side) > 0.12 && e.state !== 'active' && e.state !== 'recover') a.flip = Math.sign(side);
@@ -575,7 +656,7 @@ export class Renderer implements Easel {
       return;
     }
     // Never lose track of yourself behind the big fellow.
-    const hiding = view.players.some((p) => p.state !== 'dead' && py(p.x, p.y) < ey && ey - py(p.x, p.y) < 210 && Math.abs(px(p.x, p.y) - ex) < 120);
+    const hiding = !front && view.players.some((p) => p.state !== 'dead' && py(p.x, p.y) < ey && ey - py(p.x, p.y) < 210 && Math.abs(px(p.x, p.y) - ex) < 120);
     if (hiding && e.state !== 'dead') a.sprite.alpha = 0.6;
     const m = BOSSES[e.kind as BossKind].moves[e.move];
     if (!m) return;
@@ -594,17 +675,25 @@ export class Renderer implements Easel {
         }
       } else if (m.pose !== 'roll' && m.pose !== 'grab' && e.t < 10) this.slice(e.x, e.y, face, m.tell.range, m.tell.half, CREAM, 0.7 - e.t * 0.06, 0.8);
     }
+    if (front && m.pose === 'leap' && e.state === 'active') {
+      // Where it is coming down.
+      const l = under(zoneOf(view).stage!, e.tx, e.ty - 20, view.now);
+      if (l) this.floor.ellipse(e.tx, l.y + 2, 150, 20).fill({ color: RED, alpha: 0.5 }).stroke({ color: INK, width: 5, alpha: 0.7 });
+    }
     if (e.state === 'active' && m.pose === 'spin') this.ring(e.x, e.y, e.radius + 42).stroke({ color: CREAM, width: 10, alpha: 0.5 });
     if (e.state === 'active' && m.pose === 'leap' && e.z > 0) this.ring(e.tx, e.ty, 165).fill({ color: RED, alpha: 0.2 }).stroke({ color: INK, width: 5, alpha: 0.7 });
   }
 
   private drawPlayer(p: Player, mine: boolean, online: boolean, view: View): void {
     const old = this.actors.get(`p${p.id}`);
-    const [x, y] = [px(p.x, p.y), py(p.x, p.y)];
-    const back = py(p.dx, p.dy) / SQUASH < (old?.back ? -0.4 : -0.6);
+    const front = isFront();
+    // On a stage somebody is where the middle of them is; everything drawn here goes by their feet.
+    const [x, y] = [px(p.x, p.y), py(p.x, p.y) + (front ? BODY : 0)];
+    const back = !front && py(p.dx, p.dy) / SQUASH < (old?.back ? -0.4 : -0.6);
     const drop = p.state === 'fall' ? clamp(p.t / PLAYER.fall.ticks, 0, 1) : 0;
     const lift = p.state === 'zip' ? 62 + Math.sin(this.clock * 0.3) * 6 : -drop * drop * 260;
-    const a = this.actor(`p${p.id}`, heroCel(p, this.clock, back), p.x, p.y, lift);
+    const a = this.actor(`p${p.id}`, heroCel(p, this.clock, back), p.x, p.y, lift - (front ? BODY : 0));
+    if (front) a.sprite.zIndex = FRIEND + (mine ? 1 : 0);
     a.back = back;
     if (drop) {
       a.sprite.scale.set(a.sprite.scale.x * (1 - drop * 0.8), a.sprite.scale.y * (1 - drop * 0.8));
@@ -612,6 +701,7 @@ export class Renderer implements Easel {
       return;
     }
     if (Math.abs(px(p.dx, p.dy)) > 0.15) a.flip = Math.sign(px(p.dx, p.dy));
+    else if (front) a.flip = p.tx < 0 ? -1 : 1;
     const color = slotColor(p.slot);
     this.drawFlair(p, a, color);
     if (a.flash > 0) a.sprite.tint = 0xff8f7a;
@@ -621,7 +711,10 @@ export class Renderer implements Easel {
     a.sprite.scale.x = Math.abs(a.sprite.scale.x) * a.flip;
     this.cast(a, p.x, p.y, lift);
     this.shadow(p.x, p.y, 28);
-    this.ring(p.x, p.y, 34).stroke({ color, width: 4, alpha: mine ? 0.95 : 0.5 });
+    if (front) {
+      this.below(view, p.x, y, 34);
+      if (!p.air) this.floor.ellipse(x, y + 2, 36, 7).stroke({ color, width: 4, alpha: mine ? 0.95 : 0.5 });
+    } else this.ring(p.x, p.y, 34).stroke({ color, width: 4, alpha: mine ? 0.95 : 0.5 });
     if (p.sugar > 0 && loop(this.clock, 9, 5) === 0 && p.moving) this.spark('star', x, y - 10, 0.4);
     if (mine && isStanding(p) && p.state !== 'pinned') {
       const [nx, ny] = [-p.dy, p.dx];
@@ -629,7 +722,9 @@ export class Renderer implements Easel {
         const [fx, fy] = [p.x + p.dx * f + nx * s, p.y + p.dy * f + ny * s];
         return [px(fx, fy), py(fx, fy)] as const;
       };
-      this.floor.poly([...at(62, 0), ...at(44, 11), ...at(44, -11)]).fill(color).stroke({ color: INK, width: 3 });
+      // On a stage it goes round them at arm's length, over the scenery.
+      const far = front ? 26 : 0;
+      (front ? this.air : this.floor).poly([...at(62 + far, 0), ...at(44 + far, 11), ...at(44 + far, -11)]).fill(color).stroke({ color: INK, width: 3 });
     }
     const dial = (k: number, fill: number) => {
       const top = y - 130;
@@ -687,7 +782,7 @@ export class Renderer implements Easel {
       // Notes of thread circling the feet, one for each rank.
       for (let i = 0; i < rank; i++) {
         const q = this.clock * 0.07 + (i / rank) * TAU;
-        this.floor.circle(x + Math.cos(q) * 46, y + Math.sin(q) * 46 * SQUASH, 5).fill(rank > 3 ? PINK : 0xf2c230).stroke({ color: INK, width: 3 });
+        this.floor.circle(x + Math.cos(q) * 46, y + Math.sin(q) * 46 * squash() + (isFront() ? 8 : 0), 5).fill(rank > 3 ? PINK : 0xf2c230).stroke({ color: INK, width: 3 });
       }
     }
   }
@@ -717,6 +812,7 @@ export class Renderer implements Easel {
   }
 
   private drawThreads(view: View): void {
+    if (isFront()) return;
     const standing = view.players.filter((p) => p.state !== 'dead');
     const taut = new Set([...tautThreads(view.players)].map(([a, b]) => `${a.id}-${b.id}`));
     for (let i = 0; i < standing.length; i++) {
@@ -739,7 +835,8 @@ export class Renderer implements Easel {
 
   /** Pins and thread close the arena while a fight is on. */
   private drawGate(view: View): void {
-    const a = view.fight === 'active' ? arenaOf(view) : null;
+    // On a stage the curtains do this.
+    const a = view.fight === 'active' && !isFront() ? arenaOf(view) : null;
     if (!a) return;
     const n = Math.round(a.r / 17);
     const at = (i: number, up: number): [number, number] => {
@@ -908,7 +1005,7 @@ export class Renderer implements Easel {
         const thick = Math.sin(u * Math.PI) * s.range * 0.24 * (1 - k * 0.7);
         const at = (d: number): [number, number] => {
           const [x, y] = [s.x + Math.cos(q) * d, s.y + Math.sin(q) * d];
-          return [px(x, y), py(x, y) - 34];
+          return [px(x, y), py(x, y) - (isFront() ? 0 : 34)];
         };
         outer.push(...at(s.range * 1.06));
         inner.unshift(...at(s.range - thick));
@@ -923,7 +1020,7 @@ export class Renderer implements Easel {
     const a = arenaOf(view);
     if (f < 5) return;
     // Outdoors there is no ring to fill, so blow across whatever is on screen.
-    if (!a) {
+    if (!a || isFront()) {
       const { width, height } = this.app.screen;
       const [w, h] = [width / this.cam.zoom, height / this.cam.zoom];
       const [ux, uy] = [px(view.wind.x, view.wind.y) / f, py(view.wind.x, view.wind.y) / f];
@@ -955,13 +1052,18 @@ export class Renderer implements Easel {
       this.ground.clear();
       dropCels('deep:', 'boss:', 'mob:', 'prop:');
       this.fixtures.hang(z);
+      this.row.hang(z);
       this.zone = view.zone;
       this.open = -1;
       this.dark = 0;
       this.cam.ready = false;
       this.hole = 0;
     }
-    if (view.open !== this.open) this.dress(z, this.open = view.open);
+    const front = !!z.stage;
+    this.beams.visible = this.near.visible = this.ground.container.visible = !front;
+    for (const { sheet } of this.deep) sheet.visible = !front;
+    if (front) this.open = view.open;
+    else if (view.open !== this.open) this.dress(z, this.open = view.open);
   }
   private paintGround(view: View): void {
     const { width, height } = this.app.screen;
@@ -1004,7 +1106,9 @@ export class Renderer implements Easel {
     const { width, height } = this.app.screen;
     const { x, y, zoom } = this.cam;
     const z = zoneOf(view);
-    const { ambient, glow, motes } = lookOf(z).mood;
+    const { motes, ...mood } = lookOf(z).mood;
+    const set = z.stage && this.row.at(x);
+    const [ambient, glow] = set ? [set.light, set.glow] : [mood.ambient, mood.glow];
     const has = (f: string) => view.flags.includes(f);
     for (const { slide, sheet } of this.deep) {
       sheet.setSize(width, height);
@@ -1114,7 +1218,31 @@ export class Renderer implements Easel {
     this.iris.circle(at.x, at.y, r + wide).stroke({ color: 0x0d080b, width: wide * 2 });
   }
 
-  draw(view: View, mine: number[], online: boolean, dt: number): void {
+  /** A mark on whoever each player here has their eye on. */
+  private drawEyes(view: View, eyes: Map<number, number>): void {
+    const on = new Map<number, number>();
+    for (const [pid, id] of eyes) {
+      const e = view.enemies.find((o) => o.id === id && o.hp > 0 && o.z >= 0);
+      const p = view.players.find((o) => o.id === pid);
+      if (!e || !p) continue;
+      // Two people looking at the same one get a ring each.
+      const n = on.get(id) ?? 0;
+      on.set(id, n + 1);
+      const boss = isBoss(e);
+      const [x, y] = markAt(e, isFront() ? 20 : boss ? 122 * rigOf(e.kind).size : 46);
+      const [r, color, turn] = [(boss ? 30 : 23) + n * 13 + Math.sin(this.clock * 0.12) * 1.5, slotColor(p.slot), settings.calm ? 0 : this.clock * 0.022 * (n % 2 ? -1 : 1)];
+      for (const [width, c] of [[9, INK], [4.5, CREAM]] as const) this.air.moveTo(x + r, y).arc(x, y, r, 0, TAU).stroke({ color: c, width });
+      for (let i = 0; i < 4; i++) {
+        const q = turn + (i / 4) * TAU;
+        const at = (d: number, s: number) => [x + Math.cos(q + s) * d, y + Math.sin(q + s) * d] as const;
+        this.air.poly([...at(r - 13, 0), ...at(r + 10, 0.24), ...at(r + 10, -0.24)]).fill(color).stroke({ color: INK, width: 3.5, join: 'round' });
+      }
+      this.air.circle(x, y, 4.5).fill(color).stroke({ color: INK, width: 3 });
+    }
+  }
+
+  /** `eyes`: who each player on this screen is locked on to. */
+  draw(view: View, mine: number[], online: boolean, dt: number, eyes = new Map<number, number>()): void {
     this.clock += dt * 60;
     this.seen.clear();
     this.floor.clear();
@@ -1123,9 +1251,13 @@ export class Renderer implements Easel {
     this.set.visible = !view.scene;
     if (!view.scene) {
       this.arrive(view);
-      this.frameCamera(view, mine, dt);
-      this.paintGround(view);
-      this.hides = view.players.filter((p) => mine.includes(p.id) && p.state !== 'dead').map((p) => [px(p.x, p.y), py(p.x, p.y)]);
+      const front = isFront();
+      if (front) this.frameStage(view, mine, dt);
+      else {
+        this.frameCamera(view, mine, dt, eyes);
+        this.paintGround(view);
+      }
+      this.hides = front ? [] : view.players.filter((p) => mine.includes(p.id) && p.state !== 'dead').map((p) => [px(p.x, p.y), py(p.x, p.y)]);
       this.drawPlace(view, dt);
       for (const h of view.hazards) this.drawHazard(h);
       for (const r of view.rites) this.drawRite(r, view);
@@ -1139,7 +1271,8 @@ export class Renderer implements Easel {
       for (const p of view.players) this.drawPlayer(p, mine.includes(p.id), online, view);
       for (const b of view.projectiles) {
         const i = loop(this.clock, 4, 4);
-        const a = this.actor(`b${b.id}`, cel(`shot:${b.kind}:${b.pink}:${i}`, { l: -160, t: -50, r: 120, b: 50 }, 1.5, (g) => drawShot(g, b.kind, b.pink, i)), b.x, b.y, 44);
+        const a = this.actor(`b${b.id}`, cel(`shot:${b.kind}:${b.pink}:${i}`, { l: -160, t: -50, r: 120, b: 50 }, 1.5, (g) => drawShot(g, b.kind, b.pink, i)), b.x, b.y, front ? 0 : 44);
+        if (front) a.sprite.zIndex = SHOT;
         a.sprite.rotation = bearing(b.vx, b.vy);
         this.shadow(b.x, b.y, b.r + 2, 0.35);
       }
@@ -1148,6 +1281,7 @@ export class Renderer implements Easel {
       this.drawWind(view);
       this.drawSmears(dt);
       this.drawCasts(view, dt);
+      this.drawEyes(view, eyes);
       this.fixtures.drawAir(view, zoneOf(view), this.cam, this.app.screen.width, this.app.screen.height);
       this.light(view, dt);
     }
@@ -1214,6 +1348,7 @@ export class Renderer implements Easel {
     this.stage.hide();
     this.iris.clear();
     this.ground.clear();
+    this.row.strike();
     for (const { sheet } of this.deep) sheet.texture = Texture.EMPTY;
     this.zone = '';
     this.cam.ready = false;

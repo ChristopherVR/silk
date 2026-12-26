@@ -69,6 +69,7 @@ export function stepBoss(w: World, e: Enemy, def: BossDef, arena: Arena): void {
       break;
     case 'stagger':
       release(w, e);
+      def.sag?.(e, arena);
       if (e.t >= e.stun) setEnemy(e, 'stalk', '');
       break;
     case 'stalk': {
@@ -76,8 +77,9 @@ export function stepBoss(w: World, e: Enemy, def: BossDef, arena: Arena): void {
       const goal = w.players.find((p) => p.id === e.target);
       if (!goal) break;
       const d = dist(e.x, e.y, goal.x, goal.y);
-      turnTo(e, goal.x, goal.y, 0.09);
-      if (d > def.keep) {
+      if (def.roam) def.roam(w, e, goal, arena);
+      else turnTo(e, goal.x, goal.y, 0.09);
+      if (!def.roam && d > def.keep) {
         const v = def.speed * (e.phase > 1 ? 1.3 : 1) * (e.bound > 0 ? 0.3 : 1) * DT;
         e.x += e.dx * v;
         e.y += e.dy * v;
@@ -115,6 +117,7 @@ export function stepBoss(w: World, e: Enemy, def: BossDef, arena: Arena): void {
   }
 
   // Keep it inside the arena.
+  if (def.keepIn) return def.keepIn(e, arena);
   const d = dist(e.x, e.y, arena.x, arena.y);
   const max = arena.r - e.radius;
   if (d > max) {

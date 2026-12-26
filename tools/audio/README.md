@@ -35,6 +35,20 @@ The moods are the `MOODS` table. `--try id ...` records to `<kit>/try` without t
 
 `<whisper>` is `sherpa-onnx-whisper-small.en` from the sherpa-onnx `asr-models` release, with Python's `sherpa-onnx`. It writes down what it hears and lists the shakiest lines last. It cannot tell good acting from bad: use your ears for that.
 
+### With ElevenLabs
+
+    python tools/audio/eleven.py                      what it would record, and roughly what that costs
+    python tools/audio/eleven.py --try baron_intro    one line, to tools/audio/takes, and nothing in the game changes
+    python tools/audio/eleven.py --record [who ...]   everybody who has changed, or only the characters or lines named
+
+Same script, same moods, same rooms; a better actor. Put your key in the `ELEVENLABS_API_KEY` environment variable. It is never written down, and should not be put in a file here or pasted into a chat. Nothing is spent without `--try` or `--record`. This needs none of the kit above, only Python with `numpy`, `scipy`, `soundfile` and `praat-parselmouth`, and ffmpeg.
+
+- **Eleven actors** play everybody (`COMPANY` and `ACTS`), because a plan only keeps so many voices (Creator thirty, Starter ten). The Seamstress has hers to herself. Each is designed from a description the first time it is needed, and the other two that were offered are left in `takes/` to compare. The ids live in `eleven.json`: put any voice you like better there, under `actors`, or give one character their own under `characters`.
+- **Takes are kept** in `takes/` (not in git), so changing a room or a throat costs nothing, and a run that stops halfway goes on from there.
+- **The two can be mixed.** `voices.py` leaves an ElevenLabs line alone until its words or direction change, and then records it with Kokoro again, so run `eleven.py` first. The credits in the game name whoever is in it.
+- **Licence**: recordings follow your plan. The free one wants credit and allows no commercial use.
+- `python tools/audio/test_eleven.py` checks all of it against a pretend ElevenLabs.
+
 ## Music
 
     cd tools/audio/strudel

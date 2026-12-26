@@ -10,7 +10,7 @@ import { isPassing } from '../sim/voyage.ts';
 import { LAMPS, START } from '../sim/zone.ts';
 
 /** Bump whenever message shapes or sim behaviour change: mismatched clients are turned away. */
-export const PROTOCOL = 9;
+export const PROTOCOL = 10;
 
 export type EnemyView = Omit<Enemy, 'mem'>;
 

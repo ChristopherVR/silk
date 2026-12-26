@@ -9,11 +9,20 @@ export interface Settings {
   shake: number;
   calm: boolean;
   grain: boolean;
+  minimap: boolean;
+  /** How far a stick moves before it counts. */
+  deadzone: number;
+  rumble: boolean;
+  /** Buttons on the glass: how big, how solid, and whether they are on the left. */
+  thumbSize: number;
+  thumbInk: number;
+  lefty: boolean;
 }
 /** `calm` starts from the system's reduced-motion preference. */
 const DEFAULTS: Settings = {
   music: 0.6, voice: 0.9, effects: 0.7, subtitles: true, shake: 1, grain: true,
-  calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  minimap: true, deadzone: 0.2, rumble: true, thumbSize: 1, thumbInk: 0.85, lefty: false,
+  calm: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
 };
 const KEY = 'silk:settings';
 

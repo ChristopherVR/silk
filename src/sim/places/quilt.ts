@@ -94,6 +94,7 @@ export class Patchwork extends Place {
     // Boats go from one island to another: a way out of the Patchwork that comes straight back in.
     { x: 1625, y: 1080, to: 'quilt', lamp: 'qrock', art: 'boat', label: 'The paper boat, to Thimble Rock' },
     { x: 1910, y: 560, to: 'quilt', lamp: 'qcove', art: 'boat', label: 'The paper boat, to Keepsake Cove' },
+    { x: -385, y: 1555, to: 'theatre', lamp: 'theatre', art: 'theatre', label: 'The Penny Theatre' },
     // Nothing sets this flag yet. It is where the story leaves the house.
     { x: -600, y: 1220, to: 'outside', art: 'frontdoor', needs: ['outside'], label: 'Outside', locked: 'The front door, sewn right round. Through the letterbox: rain, long grass, and something enormous, humming.' },
   ];

@@ -2,7 +2,7 @@
  * Plays the real game in headless Chrome and saves screenshots to ./shots.
  * Needs the dev build running (pnpm dev:up). Exits non-zero on any page error.
  *   pnpm shots                    everything
- *   pnpm shots zones bosses       only some: menus scenes world zones biomes bosses secrets strays voyages journey road moments pads online phone
+ *   pnpm shots zones bosses       only some: menus scenes world zones biomes bosses secrets strays voyages journey road moments pads controls theatre online phone
  *   pnpm shots bosses:jack        one boss, more pictures
  */
 import { mkdirSync } from 'node:fs';
@@ -11,6 +11,7 @@ import { chromium, type Page } from 'playwright-core';
 import pkg from '../package.json' with { type: 'json' };
 import { loadMods } from '../src/server/mods.ts';
 import { BOSSES, STRAYS } from '../src/sim/enemies/bosses/index.ts';
+import { SCENES, cardTicks } from '../src/sim/story.ts';
 import { puzzleFlag } from '../src/sim/puzzles.ts';
 import type { Campaign } from '../src/sim/types.ts';
 import { PATIENCE } from '../src/sim/world.ts';
@@ -149,23 +150,24 @@ async function menus(): Promise<void> {
   await b.close();
 }
 
-async function scenes(): Promise<void> {
-  const a = await open();
-  await a.locator('.title .btn.main').click();
-  await a.waitForFunction(() => (window as any).silk.view()?.scene);
-  for (const id of ['intro', 'red', 'blue', 'gold', 'green', 'door', 'silver', 'truth', 'ending']) {
-    const n = await a.evaluate(async (id) => (await import('/src/sim/story.ts' as string)).SCENES[id].cards.length as number, id);
-    for (let i = 0; i < n; i++) {
-      await a.evaluate(async ([id, i]) => {
-        const { SCENES, cardTicks } = await import('/src/sim/story.ts' as string);
-        const t = SCENES[id as string].cards.slice(0, i as number).reduce((s: number, c: any) => s + cardTicks(c), 0) + 75;
-        (window as any).silk.session().debugWorld.scene = { id, t, votes: [] };
-      }, [id, i] as const);
+async function scenes(only: string[]): Promise<void> {
+  const all = ['intro', 'red', 'blue', 'gold', 'green', 'door', 'silver', 'truth', 'ending'].filter((id) => !only.length || only.includes(id));
+  const plates = all.flatMap((id) => SCENES[id]!.cards.map((_, i) => [id, i] as const));
+  // A few projectors at once: each plate is a shot of its own, so nothing is lost by it.
+  await Promise.all([0, 1, 2, 3].map(async (n) => {
+    const mine = plates.filter((_, k) => k % 4 === n);
+    if (!mine.length) return;
+    const a = await open();
+    await a.locator('.title .btn.main').click();
+    await a.waitForFunction(() => (window as any).silk.view()?.scene);
+    for (const [id, i] of mine) {
+      const t = SCENES[id]!.cards.slice(0, i).reduce((s, c) => s + cardTicks(c), 0) + 75;
+      await a.evaluate(([id, t]) => void ((window as any).silk.session().debugWorld.scene = { id, t, votes: [] }), [id, t] as const);
       await a.waitForTimeout(450);
       await shot(a, `scene-${id}-${i}`);
     }
-  }
-  await a.close();
+    await a.close();
+  }));
 }
 
 /** The Patchwork: every island at the start and with everybody home, the map, and somebody being cut loose. */
@@ -289,7 +291,7 @@ async function biomes(only: string[]): Promise<void> {
 }
 
 async function bosses(only: string[]): Promise<void> {
-  const ids = (Object.keys(BOSSES) as (keyof typeof BOSSES)[]).filter((id) => HOME[id] && !(id in STRAYS) && (!only.length || only.includes(id)));
+  const ids = (Object.keys(BOSSES) as (keyof typeof BOSSES)[]).filter((id) => HOME[id] && !(STRAYS as string[]).includes(id) && (!only.length || only.includes(id)));
   for (const id of ids) {
     const arena = Object.values(ZONES).flatMap((z) => z.arenas).find((r) => r.id === id)!;
     const home = Object.values(ZONES).find((z) => z.arenas.includes(arena))!;
@@ -382,7 +384,7 @@ async function secrets(only: string[]): Promise<void> {
 /** Bosses nobody has to fight, the practice dummy's patience, and the map with some of them on it. */
 async function strays(only: string[]): Promise<void> {
   const cracks = [...Object.values(ZONES).flatMap((z) => [...z.switches.map((s) => s.sets), ...(z.puzzles ?? []).map(puzzleFlag)]), 'egg:dummy', 'out'];
-  await Promise.all(Object.keys(STRAYS).filter((k) => !only.length || only.includes(k)).map(async (id) => {
+  await Promise.all((STRAYS as string[]).filter((k) => !only.length || only.includes(k)).map(async (id) => {
     const z = Object.values(ZONES).find((o) => o.arenas.some((r) => r.id === id))!;
     const ring = z.arenas.find((r) => r.id === id)!;
     const a = await open(story(z.lamps[0]!.id, cracks));
@@ -545,7 +547,9 @@ async function journey(): Promise<void> {
   await a.waitForTimeout(200);
   await a.reload();
   await a.waitForSelector('.title');
-  if (!(await a.locator('.tag').textContent())?.includes('1 of 6')) errors.push('journey: progress was not saved');
+  const kept = await a.evaluate(() => JSON.parse(localStorage.getItem('silk:story') ?? '{}').flags ?? []);
+  if (!['boss:baron', 'ally:penny'].every((f) => kept.includes(f))) errors.push('journey: progress was not saved');
+  if (!(await a.locator('.tag').textContent())?.includes('level')) errors.push('journey: the title does not say where you were');
   await a.close();
 }
 
@@ -647,7 +651,7 @@ async function pads(): Promise<void> {
   await page.addInitScript(([s, t]) => {
     localStorage.setItem('silk:story', s!);
     localStorage.setItem('silk:tips', t!);
-    const pad = (index: number) => ({ index, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) });
+    const pad = (index: number) => ({ index, id: 'Xbox 360 Controller', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) });
     const all = [pad(0), pad(1), null, null];
     navigator.getGamepads = () => all as any;
     (window as any).pads = all;
@@ -702,6 +706,184 @@ async function pads(): Promise<void> {
   await tap(0, 9);
   await expect('Start closes the pause menu', page.evaluate(() => !document.querySelector('.veil:not([hidden])')));
   await page.close();
+}
+
+/** Everything about hands: changing keys, whose pictures are shown, sitting down together, locking on, and maps. */
+async function controls(): Promise<void> {
+  const expect = async (what: string, ok: Promise<boolean> | boolean) => void ((await ok) || errors.push(`controls: ${what}`));
+  const p = await open(story('drawer', ['lamp:sill', 'boss:baron']));
+  await press(p, 'Controls');
+  await p.waitForTimeout(200);
+  await shot(p, 'controls-keys');
+  // Move Roll to G, by hand.
+  await p.locator('[data-at="dodge:0"]').click();
+  await shot(p, 'controls-asking');
+  await p.keyboard.press('g');
+  await expect('G is on the button', p.locator('[data-at="dodge:0"] .glyph').textContent().then((t) => t === 'G'));
+  await p.getByRole('button', { name: 'Done' }).click();
+  await p.locator('.title .btn.main').click();
+  await p.waitForFunction(() => (window as any).silk.view());
+  await p.waitForTimeout(500);
+  await p.keyboard.press('g', { delay: 50 });
+  await p.waitForFunction(() => (window as any).silk.view().players[0].state === 'dodge', undefined, { timeout: 1500 }).catch(() => errors.push('controls: the new key does not roll'));
+  await p.waitForTimeout(700);
+  await p.keyboard.press('Space', { delay: 50 });
+  await expect('the old key has let go', p.evaluate(() => (window as any).silk.view().players[0].state !== 'dodge'));
+  // Three regulars in a row: lock on, swap, and swing at whoever it is without touching the mouse.
+  await cheat(p, `const me = w.players[0]; const all = w.enemies.filter((e) => e.state === 'sleep' || e.state === 'roam').slice(0, 3); w.enemies = all;
+    [[-220, -40], [40, -240], [250, 40]].forEach(([dx, dy], i) => Object.assign(all[i], { x: me.x + dx, y: me.y + dy, homeX: me.x + dx, homeY: me.y + dy, hp: 900, maxHp: 900 })); me.mods.hp = me.hp = 5000;`);
+  await p.waitForTimeout(300);
+  await p.keyboard.press('KeyT');
+  await p.waitForTimeout(500);
+  await expect('T locks on', p.evaluate(() => !!(window as any).silk.eyes?.().length));
+  await shot(p, 'controls-lock');
+  await p.keyboard.press('KeyX');
+  await p.waitForTimeout(400);
+  await shot(p, 'controls-lock-next');
+  await p.keyboard.press('KeyM');
+  await p.waitForTimeout(500);
+  await shot(p, 'controls-map');
+  await p.keyboard.press('Escape');
+  await p.close();
+
+  // The same page with somebody's controller in the machine, for each maker, and one nobody has heard of.
+  const makes: [string, string, string][] = [
+    ['xbox', 'Xbox 360 Controller (XInput STANDARD GAMEPAD)', 'standard'], ['playstation', 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', 'standard'],
+    ['nintendo', 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', 'standard'], ['strange', 'USB Gamepad (Vendor: 0079 Product: 0011)', ''],
+  ];
+  await Promise.all(makes.map(async ([name, id, mapping], n) => {
+    const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+    page.setDefaultTimeout(15_000);
+    page.on('pageerror', (e) => errors.push(`${name}: ${e.stack ?? e.message}`));
+    await page.addInitScript(([id, mapping, s]) => {
+      localStorage.setItem('silk:story', s!);
+      const pad = (index: number) => ({ id, index, connected: true, mapping, timestamp: 1, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) });
+      const all = [pad(0), pad(1), null, null];
+      navigator.getGamepads = () => all as any;
+      (window as any).pads = all;
+    }, [id, mapping, JSON.stringify(story('drawer', ['lamp:sill']))]);
+    await page.goto(URL_);
+    await page.waitForSelector('.title');
+    const set = (pad: number, b: number, on: boolean) => page.evaluate(([q, b, on]) => void Object.assign((window as any).pads[q as number].buttons[b as number], { pressed: on, value: on ? 1 : 0 }), [pad, b, on]);
+    const tap = async (pad: number, b: number) => {
+      await set(pad, b, true);
+      await page.waitForTimeout(80);
+      await set(pad, b, false);
+      await page.waitForTimeout(100);
+    };
+    await press(page, 'Controls');
+    await page.waitForTimeout(300);
+    await shot(page, `controls-pad-${name}`);
+    if (name === 'strange') {
+      await page.getByRole('button', { name: 'Set it up' }).first().click();
+      await page.waitForTimeout(400);
+      await shot(page, 'controls-teach');
+      // Its buttons are numbered backwards, as somebody's always are.
+      for (let b = 0; b < 16; b++) await tap(0, 15 - b);
+      for (const [a, v] of [[0, 1], [1, 1], [2, 1], [3, 1]] as const) {
+        await page.evaluate(([a, v]) => void ((window as any).pads[0].axes[a!] = v), [a, v]);
+        await page.waitForTimeout(120);
+        await page.evaluate((a) => void ((window as any).pads[0].axes[a] = 0), a);
+        await page.waitForTimeout(120);
+      }
+      await expect('it has been learnt', page.getByRole('button', { name: 'Forget' }).first().isVisible());
+      await page.close();
+      return;
+    }
+    // Put Parry on the d-pad.
+    await page.locator('[data-at="parry:0"]').click();
+    await page.waitForTimeout(120);
+    await tap(0, 12);
+    await expect(`${name}: Parry is on the d-pad`, page.locator('[data-at="parry:0"] .dpad').count().then((c) => c === 1));
+    await page.getByRole('button', { name: 'Done' }).click();
+    if (n) return void (await page.close());
+    // Everybody sits down: two on pads, two on the keyboard.
+    await press(page, 'Play together');
+    await page.waitForTimeout(150);
+    await shot(page, 'lobby-empty');
+    await tap(0, 0);
+    await tap(1, 0);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('NumpadEnter');
+    await tap(1, 15);
+    await tap(1, 0);
+    await page.waitForTimeout(150);
+    await shot(page, 'lobby');
+    await tap(0, 0);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('NumpadEnter');
+    await page.waitForTimeout(150);
+    await shot(page, 'lobby-ready');
+    await tap(0, 0);
+    await page.waitForFunction(() => (window as any).silk.view()?.players.length === 4);
+    await page.waitForTimeout(1500);
+    await shot(page, 'lobby-play');
+    await page.close();
+  }));
+}
+
+/** The Penny Theatre: from the door in the Patchwork, along each act, and every fight from the front row. */
+async function theatre(only: string[]): Promise<void> {
+  const z = ZONES.theatre!;
+  const want = (id: string) => !only.length || only.includes(id);
+  const jobs: Promise<void>[] = [];
+  if (want('foyer')) jobs.push((async () => {
+    const p = await open(story('qstep', ['home']));
+    await begin(p);
+    const door = ZONES.quilt!.exits.find((e) => e.to === 'theatre')!;
+    await cheat(p, `Object.assign(w.players[0], { x: ${door.x + 20}, y: ${door.y + 70} });`);
+    await p.waitForTimeout(900);
+    await shot(p, 'theatre-door');
+    await p.keyboard.press('KeyE', { delay: 40 });
+    await p.waitForFunction(() => (window as any).silk.view().zone === 'theatre');
+    await p.waitForTimeout(1600);
+    await shot(p, 'theatre-foyer');
+    // Really jump, really walk.
+    const at = () => p.evaluate(() => (({ x, y }) => ({ x, y }))((window as any).silk.view().players[0]));
+    const from = await at();
+    await p.keyboard.down('Space');
+    await p.waitForTimeout(330);
+    if ((await at()).y > from.y - 100) errors.push('theatre: Space does not jump');
+    await shot(p, 'theatre-jump');
+    await p.keyboard.up('Space');
+    await p.waitForTimeout(400);
+    await p.keyboard.down('KeyD');
+    await p.waitForTimeout(500);
+    await p.keyboard.up('KeyD');
+    if ((await at()).x < from.x + 90) errors.push('theatre: D does not walk to the right');
+    await cheat(p, `Object.assign(w.players[0], { x: 1000, y: -190, sy: 0 });`);
+    await p.waitForTimeout(700);
+    await shot(p, 'theatre-ledges');
+    await cheat(p, `Object.assign(w.players[0], { x: 1900, y: -50, sy: 0 });`);
+    await p.waitForTimeout(900);
+    await shot(p, 'theatre-arch');
+    await p.close();
+  })());
+  const flags: Record<string, string[]> = { panto: [], undertow: ['boss:panto'], rumble: ['boss:panto', 'boss:undertow'] };
+  for (const a of z.arenas) if (want(a.id)) jobs.push((async () => {
+    const p = await open(story('theatre', ['lamp:interval', 'lamp:gallery', ...flags[a.id]!]));
+    await begin(p, a.id === 'undertow');
+    await cheat(p, `w.players.forEach((q, i) => { Object.assign(q, { x: ${a.x - a.r + 160} + i * 60, y: -46 }); q.mods.hp = q.hp = 5000; });`);
+    await p.waitForFunction(() => (window as any).silk.view().fight === 'active');
+    await p.waitForTimeout(1200);
+    await shot(p, `theatre-${a.id}-wake`);
+    // Catch every one of its moves in the act.
+    for (const [i, move] of Object.keys(BOSSES[a.id].moves).entries()) {
+      await cheat(p, `const e = w.enemies.find((o) => o.kind === '${a.id}'); w.players.forEach((q, i) => Object.assign(q, { x: ${a.x} - 330 + i * 120, y: -46, sy: 0, hp: 5000, state: 'free', t: 0 }));
+        w.projectiles = []; w.hazards = []; Object.assign(e, { x: ${a.x} + 260, dx: -1, dy: 0, state: 'windup', move: '${move}', t: 0, target: w.players[0].id, phase: ${i > 6 ? 2 : 1}, hp: e.maxHp });`);
+      const m = BOSSES[a.id].moves[move]!;
+      await p.waitForTimeout(((m.windup * 0.8) / 60) * 1000);
+      await shot(p, `theatre-${a.id}-${i}-${move}-a`);
+      await p.waitForTimeout(((m.windup * 0.2 + Math.min(70, m.active * 0.6)) / 60) * 1000);
+      await shot(p, `theatre-${a.id}-${i}-${move}-b`);
+      await p.waitForTimeout(250);
+    }
+    await cheat(p, `Object.assign(w.enemies.find((o) => o.kind === '${a.id}'), { hp: 1, poise: 0, state: 'stagger', t: 0 });`);
+    await p.waitForTimeout(500);
+    await shot(p, `theatre-${a.id}-down`);
+    await p.close();
+  })());
+  await Promise.all(jobs);
 }
 
 /** Two browsers, one room, over the real server. */
@@ -777,6 +959,11 @@ async function phone(): Promise<void> {
         await cheat(page, `Object.assign(w.players[0], { x: ${x}, y: ${y}, state: 'free' });`);
         await page.waitForTimeout(500);
       };
+      // The little map is the way to the big one.
+      await page.locator('.minimap').tap();
+      await page.waitForSelector('.chart canvas');
+      await look('map');
+      await page.getByRole('button', { name: 'Fold it up' }).tap();
       const lamp = ZONES.drawer!.lamps[0]!;
       await near(lamp.x, lamp.y + 30);
       await page.locator('.key.use').tap({ force: true });
@@ -798,7 +985,7 @@ async function phone(): Promise<void> {
       await page.waitForTimeout(2600);
       await look('boss');
     }
-    await page.locator('.key.small:not(.bag)').tap();
+    await page.locator('.key.small.menu').tap();
     await page.waitForTimeout(250);
     await look('pause');
     await page.getByRole('button', { name: 'Save and leave' }).tap();
@@ -807,7 +994,7 @@ async function phone(): Promise<void> {
   }));
 }
 
-const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, zones, biomes, bosses, secrets, journey, road, moments, pads, online, phone, world, strays, voyages };
+const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, zones, biomes, bosses, secrets, journey, road, moments, pads, controls, theatre, online, phone, world, strays, voyages };
 const picked = wants.length ? wants : Object.keys(all);
 const jobs = picked.map((w) => {
   const [name, ids] = w.split(':');

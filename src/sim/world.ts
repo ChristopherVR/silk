@@ -11,6 +11,7 @@ import { MOBS } from './enemies/mobs/index.ts';
 import { dist, inArc, segmentDistance } from './math.ts';
 import { feedPuzzles, freshPuzzles, hitPuzzles, puzzleFlag, stepPuzzles, type Puzzle } from './puzzles.ts';
 import { createPlayer, idlePlayer, isInvulnerable, isStanding, setState, stepPlayer, type PlayerEnv } from './player.ts';
+import { BODY, STAGE, standAt, within } from './stage.ts';
 import { LINES, sceneTicks } from './story.ts';
 import { TRAP_WARN, rideAt, trapDue } from './terrain.ts';
 import { PLACES, STOP_DEPTH, isPassing, isVoyage, setSail, stopOf, type Place } from './voyage.ts';
@@ -130,7 +131,8 @@ function stock(w: World): void {
   const beaten = isVoyage(w.zone) ? 'run' : 'boss';
   for (const a of z.arenas) {
     if (has(w, `${beaten}:${a.id}`) || !isOpen(a, w.flags) || w.enemies.some((e) => e.kind === a.id)) continue;
-    w.enemies.push(createEnemy(w, a.id, a.x, a.y - a.r * 0.25));
+    // On a stage a ring's y is the boards.
+    w.enemies.push(createEnemy(w, a.id, a.x, a.y - (z.stage ? BOSSES[a.id].radius : a.r * 0.25)));
   }
 }
 
@@ -191,8 +193,12 @@ function sendTo(w: World, p: Player, lampId: string): void {
   const l = lamps.find((o) => o.id === lampId) ?? lamps[0]!;
   const [dx, dy] = SEATS[p.slot]!;
   [p.x, p.y] = confine(zoneOf(w), l.x + dx, l.y + dy, PLAYER.radius, w.open, null);
-  p.dx = 0;
-  p.dy = 1;
+  const { stage } = zoneOf(w);
+  if (stage) [p.x, p.y] = standAt(stage, l.x + dx, l.y);
+  [p.dx, p.dy] = stage ? [1, 0] : [0, 1];
+  p.tx = 1;
+  p.sx = p.sy = p.air = p.leap = 0;
+  [p.safeX, p.safeY] = [p.x, p.y];
   p.inArena = false;
 }
 
@@ -525,6 +531,17 @@ function useItem(w: World, p: Player): void {
   if (id === 'patchkit') addHazard(w, { kind: 'mend', x: p.x, y: p.y, r: 150, life: 480 });
 }
 
+/** On a stage: what jumping sounds like, and the needle a light attack flicks, so that whatever is up in the flies can be reached. */
+function footlights(w: World, p: Player, air: number): void {
+  if (air < STAGE.coyote && p.air > air + 1 && p.sy < 0) emit(w, { e: 'hop', x: p.x, y: p.y + BODY, who: p.id });
+  if (air > 10 && !p.air && p.state !== 'fall') emit(w, { e: 'land', x: p.x, y: p.y + BODY, who: p.id });
+  if (p.state !== 'attack' || p.art) return;
+  const s = swingOf(p);
+  if (s.shot || p.t !== s.windup) return;
+  const { damage, speed, life } = STAGE.needle;
+  shoot(w, p, 'spark', speed, s.damage * damage, 13, life, 0, 'light');
+}
+
 /** Secrets give way to a good smack, and puzzle parts ring. */
 function smack(w: World, p: Player): void {
   if (p.state !== 'attack' && p.state !== 'heavy') return;
@@ -666,7 +683,7 @@ function stepFight(w: World): void {
   if (w.fight === 'active' || w.wipe) return;
   for (const a of zoneOf(w).arenas) {
     const boss = w.enemies.find((e) => e.kind === a.id && e.hp > 0);
-    if (!boss || !w.players.some((p) => isStanding(p) && dist(p.x, p.y, a.x, a.y) < a.r - 50)) continue;
+    if (!boss || !w.players.some((p) => isStanding(p) && within(zoneOf(w), a, p, zoneOf(w).stage ? 90 : 50))) continue;
     const extra = w.players.length - 1;
     w.fight = 'active';
     w.arena = a.id;
@@ -771,7 +788,8 @@ function stepWipe(w: World): void {
   // Souls tax: drop everything where you fell. Fail to fetch it and the old pile is gone.
   w.graves = w.players.filter((p) => p.buttons > 0).map((p) => ({ id: w.nextId++, player: p.id, zone: w.zone, x: p.x, y: p.y, amount: p.buttons }));
   // Never somewhere that will have sailed away by the time they get back to it.
-  for (const g of w.graves) [g.x, g.y] = confine(zoneOf(w), g.x, g.y, 45, w.open, null);
+  const { stage } = zoneOf(w);
+  for (const g of w.graves) [g.x, g.y] = stage ? standAt(stage, g.x, g.y + BODY - 4) : confine(zoneOf(w), g.x, g.y, 45, w.open, null);
   for (const p of w.players) {
     p.buttons = 0;
     restore(p);
@@ -814,8 +832,10 @@ export function stepWorld(w: World, inputs: Map<number, PlayerInput[]>): void {
   for (const p of w.players) {
     for (const input of inputs.get(p.id) ?? []) {
       const before = p.prevButtons;
+      const { air } = p;
       stepPlayer(p, input, env);
       resolveSwing(w, p);
+      if (env.zone.stage) footlights(w, p, air);
       smack(w, p);
       if (p.t === 0 && p.state === 'fly') emit(w, { e: 'boing', x: p.x, y: p.y });
       if (p.t === 0 && (p.state === 'zip' || p.state === 'fall')) emit(w, { e: 'whoosh', x: p.x, y: p.y });
@@ -846,6 +866,7 @@ export function stepWorld(w: World, inputs: Map<number, PlayerInput[]>): void {
   w.rites = w.rites.filter((r) => stepRite(w, r));
   w.projectiles = w.projectiles.filter((b) => {
     if (!stepProjectile(w, b)) return false;
+    if (z.stage) return !arena || (Math.abs(b.x - arena.x) < arena.r + 300 && b.y < arena.y + 260 && b.y > z.stage.top - 400);
     if (!arena || b.owner || dist(b.x, b.y, arena.x, arena.y) < arena.r - b.r) return true;
     if (b.bounce <= 0) return dist(b.x, b.y, arena.x, arena.y) < arena.r + 260;
     // Bounce off the rim.

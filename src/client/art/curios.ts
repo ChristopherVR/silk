@@ -39,6 +39,22 @@ export const CURIO_ART: Record<string, Draw> = {
     c.restore();
     blob(c, [[2, -146], [14, -158], [24, -148], [2, -126], [-20, -148], [-10, -158]], '#d8432f', { line: 4.5, dx: -2, dy: -3 });
   },
+  poster: (c) => {
+    for (const x of [-46, 46]) line(c, [[x, 0], [x, -150]], 12), line(c, [[x, 0], [x, -150]], 6, '#a8713d');
+    gouache(c, box(c, -58, -172, 116, 140, 5), '#f0dfb0', { line: 6, dx: -5, dy: -6 });
+    c.font = '23px Limelight, serif';
+    c.textAlign = 'center';
+    c.fillStyle = '#8a2f3e';
+    c.fillText('TONIGHT', 0, -142);
+    c.beginPath();
+    for (let k = 0; k < 16; k++) c.lineTo(Math.cos((k / 16) * TAU) * (k % 2 ? 14 : 28), -104 + Math.sin((k / 16) * TAU) * (k % 2 ? 14 : 28));
+    c.closePath();
+    c.fillStyle = '#c8412f';
+    c.fill();
+    for (const y of [-66, -58]) line(c, [[-36, y], [36, y]], 3.5, 'rgba(29,20,16,.5)');
+    // Somebody small, in crayon.
+    line(c, [[-34, -46], [-16, -42], [-2, -48], [14, -42], [34, -46]], 4.5, '#3f7fc4');
+  },
   telescope: (c, _i, r) => {
     for (const x of [-34, 0, 34]) {
       line(c, [[0, -70], [x, -2]], 12);

@@ -5,6 +5,7 @@ Characters, story, drawings, tunes and code were made for this game.
 | What ships | From | Licence |
 | --- | --- | --- |
 | Voices (`public/audio/voice`) | Generated with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) through [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx), directed and reshaped with [Parselmouth](https://github.com/YannickJadoul/Parselmouth) (Praat, GPL, not shipped) | Apache 2.0 (model), MIT (runner) |
+| Voices marked `"by": "eleven"` in `tools/audio/voices.json` (none yet) | Generated with [ElevenLabs](https://elevenlabs.io), acted from the same script by `tools/audio/eleven.py` | By the terms of the plan they were made on. The free plan wants credit and allows no commercial use |
 | Effects and ambience (`public/audio/fx.opus`, `public/audio/air`) | Synthesised by `tools/audio/effects.py`, with some notes from the FluidR3 GM soundfont by Frank Wen | MIT (soundfont) |
 | Music (`public/audio/music`) | Original pieces, played on the recorded instruments in the next four rows, which were cut, tuned and mixed | |
 | - Orchestral strings and brass | [VSCO 2 Community Edition](https://versilian-studios.com/vsco-community/) by Versilian Studios | CC0 1.0 |

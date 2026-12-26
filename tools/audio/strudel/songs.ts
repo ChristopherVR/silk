@@ -524,6 +524,54 @@ const songs: Record<string, () => Song> = {
       [...base(a), p('accordion', at, 0.56, -0.05), p('whistle', at, 0.3, 0.2, 0)], [...base(b), p('violin', solo(b, 27, 8, 69, 90), 0.56, 0.1), p('timp', oompah(b, 4, 41), 0.36)], [...base(a), p('brass', at, 0.42, 0, -1), p('violin', at, 0.56, 0.1), p('piccolo', at, 0.32, 0.25)],
     ], heat: hot([a, a, b, a, b, a], { kit: 'chase', low: 'timp', stab: 'brass', rhythm: 'x ~ [~ x] x', run: 'clarinet' }) };
   },
+  // ---- the Penny Theatre: the overture, played by a pit band that never got the letter saying it had closed.
+  theatre: () => {
+    const a = chart('Eb | C7 | F7 | Bb7 | Eb | C7 | F7 Bb7 | Eb');
+    const at = tune('bb4 _ eb5 g5 _ f5 eb5 _ | e5 _ g5 bb5 _ _ g5 _ | a5 _ f5 c5 _ eb5 f5 _ | d5 _ f5 ab5 _ _ _ _ | bb4 _ eb5 g5 _ bb5 g5 _ | c6 _ bb5 g5 _ e5 c5 _ | f5 _ a5 _ ab5 _ d5 _ | eb5 _ _ bb4 eb5 _ ~ ~');
+    const b = chart('Ab | Abm | Eb | C7 | F7 | F7 | Bb7 | Bb7');
+    const bt = tune('c6 _ _ ab5 eb5 _ _ _ | b5 _ _ ab5 eb5 _ _ _ | bb5 _ g5 _ eb5 _ g5 _ | bb5 _ _ g5 e5 _ _ _ | a5 _ c6 a5 f5 _ eb5 _ | c5 _ eb5 _ f5 _ a5 _ | ab5 _ f5 _ d5 _ bb4 _ | d5 _ f5 _ bb4 _ ~ ~');
+    const base = (ch: Chord[][]) => [...stride(ch, 'honky', 0.5), p('bass', oompah(ch, 4, 40), 0.7), brushes(ch.length, 0.4)];
+    return { bpm: 116, beats: 4, swing: 0.64, wet: 0.55, sections: [
+      [...stride(a, 'honky', 0.52), p('honky', at, 0.55, 0.1)], [...base(a), p('clarinet', at, 0.56, 0.15)], [...base(b), p('violin', bt, 0.55, 0.1), p('cello', pad(b, 52), 0.26, -0.3)],
+      [...base(a), p('mute', at, 0.56, 0.1), p('glock', loop(8, 'bb6 ~ ~ ~', '~'), 0.14, 0.4)], [...base(b), p('trombone', bt, 0.5, -0.1, -1), p('clarinet', arp(b, 8, 72), 0.28, 0.3)], [...base(a), p('violin', solo(a, 41, 8, 67, 87), 0.5, 0.1), p('mute', at, 0.34, -0.2)],
+    ], heat: hot([a, a, b, a, b, a], { kit: 'swing', low: 'tuba', stab: 'mute', rhythm: '~ [~ x] ~ x', run: 'clarinet' }) };
+  },
+  // ---- the pantomime dragon: a gallop for four legs, two of which have not been told where they are going.
+  panto: () => {
+    const a = chart('G | G | D7 | D7 | G | E7 | A7 D7 | G');
+    const at = tune('d5 g5 b5 g5 d5 g5 b5 g5 | d6 _ b5 _ g5 _ ~ ~ | c5 f#5 a5 f#5 c5 f#5 a5 f#5 | c6 _ a5 _ f#5 _ ~ ~ | d5 g5 b5 g5 d6 b5 g5 d5 | e5 g#5 b5 _ d6 _ b5 _ | c#6 a5 g5 e5 c6 a5 f#5 d5 | g5 _ d5 _ g5 _ ~ ~');
+    const b = chart('Em | B7 | Em | E7 | Am | Em | A7 | D7');
+    const bt = tune('e5 _ ~ e5 g5 _ b5 _ | a5 _ ~ f#5 d#5 _ _ _ | g5 _ ~ g5 b5 _ e6 _ | d6 _ ~ b5 g#5 _ _ _ | c6 b5 a5 _ e5 _ a5 _ | b5 a5 g5 _ e5 _ b4 _ | c#5 e5 g5 a5 b5 a5 g5 e5 | f#5 a5 c6 a5 f#5 _ d5 _');
+    const base = (ch: Chord[][]) => [p('tuba', oompah(ch, 4, 40), 0.64, 0, 0, 0.55), p('honky', comp(ch, '~ x ~ x', 62), 0.5, -0.2, 0, 0.35), p('drums', loop(ch.length, 'bd [sd sd] bd [sd sd]', 'bd [sd sd] bd sd'), 0.46), p('drums', loop(ch.length, '[wood block]*4'), 0.2, 0.35)];
+    return { bpm: 204, beats: 4, swing: 0.52, wet: 0.4, sections: [
+      [...base(a), p('xylo', at, 0.56, 0.1)], [...base(a), p('trumpet', at, 0.54, 0.1), p('piccolo', at, 0.3, 0.25)], [...base(b), p('bassoon', bt, 0.62, -0.1, -1), p('clarinet', bt, 0.44, 0.2)],
+      [...base(a), p('trombone', at, 0.5, -0.15, -1), p('xylo', at, 0.42, 0.25)], [...base(b), p('trumpet', bt, 0.52, 0.1), p('bassoon', arp(b, 8, 50), 0.42, -0.25)], [...base(a), p('brass', at, 0.44, 0, -1), p('piccolo', solo(a, 19, 8, 74, 94), 0.36, 0.25), p('xylo', at, 0.4, 0.2)],
+    ], heat: hot([a, a, b, a, b, a], { kit: 'chase', low: 'timp', stab: 'brass', rhythm: 'x ~ [~ x] x', run: 'xylo' }) };
+  },
+  // ---- the serpent on rollers: a slow swell in three, and the band is seasick.
+  undertow: () => {
+    const a = chart('Gm | Gm | Cm | Cm | D7 | D7 | Gm | D7');
+    const at = tune('g4 _ bb4 d5 _ g5 | f#5 _ g5 d5 _ _ | c5 _ eb5 g5 _ c6 | bb5 _ ab5 g5 _ _ | f#5 _ a5 c6 _ a5 | f#5 _ eb5 d5 _ _ | bb5 _ a5 g5 _ d5 | c5 _ a4 f#4 _ _');
+    const b = chart('Eb | Bb | Cm | Gm | Eb | Bb | A7 | D7');
+    const bt = tune('g5 _ _ bb5 _ eb6 | d6 _ _ bb5 _ f5 | eb5 _ _ g5 _ c6 | bb5 _ _ g5 _ d5 | g5 _ bb5 eb6 _ g5 | f5 _ bb5 d6 _ f5 | e5 _ g5 c#6 _ a5 | c6 _ a5 f#5 _ d5');
+    const base = (ch: Chord[][]) => [p('cello', oompah(ch, 3, 41), 0.6, -0.15, 0, 0.9), p('accordion', comp(ch, '~ x x', 58), 0.42, 0.2, 0, 0.5), p('harp', arp(ch, 6, 58), 0.32, -0.35), p('drums', loop(ch.length, 'bd ~ [sd sd]', 'tom ~ sd'), 0.42), p('drums', loop(ch.length, 'crash ~ ~', '~', '~', '~'), 0.22, 0.3)];
+    return { bpm: 172, beats: 3, swing: 0.5, wet: 0.6, sections: [
+      [...base(a), p('bassoon', at, 0.6, 0.1, -1)], [...base(a), p('horn', at, 0.5, -0.1, -1), p('clarinet', at, 0.44, 0.2)], [...base(b), p('strings', bt, 0.56, 0.1), p('horn', pad(b, 55), 0.34, -0.2)],
+      [...base(a), p('accordion', at, 0.56, 0.1), p('timp', oompah(a, 3, 41), 0.34)], [...base(b), p('brass', bt, 0.42, 0, -1), p('violin', bt, 0.5, 0.15)], [...base(a), p('trombone', at, 0.56, -0.1, -1), p('violin', solo(a, 29, 6, 70, 91), 0.46, 0.2), p('choir', pad(a, 60), 0.26)],
+    ], heat: hot([a, a, b, a, b, a], { kit: 'waltz', low: 'tuba', stab: 'brass', rhythm: 'x ~ [x x]', run: 'clarinet', beats: 3 }) };
+  },
+  // ---- the thunder sheet: a storm at last, with the whole pit under it, and one plain tune that nobody asked who wrote.
+  rumble: () => {
+    const a = chart('Am | Am | F | F | Dm | Am | B7 | E7');
+    const at = tune('a4 c5 e5 a5 g#5 a5 e5 c5 | a4 c5 e5 a5 c6 _ b5 a5 | f5 a5 c6 a5 f5 c5 a4 c5 | f5 _ a5 _ c6 _ _ _ | d5 f5 a5 d6 c6 a5 f5 d5 | c5 e5 a5 c6 b5 a5 e5 c5 | b4 d#5 f#5 a5 b5 a5 f#5 d#5 | e5 g#5 b5 d6 b5 g#5 e5 _');
+    const b = chart('C | G | Am | Em | F | C | Dm | E7');
+    const bt = tune('g5 _ _ _ e5 _ c6 _ | b5 _ _ _ g5 _ d5 _ | c6 _ _ b5 a5 _ e5 _ | g5 _ _ _ e5 _ b4 _ | a5 _ _ _ f5 _ c6 _ | g5 _ _ e5 c5 _ g5 _ | f5 _ a5 _ d6 _ c6 a5 | b5 _ _ _ g#5 _ e5 _');
+    const base = (ch: Chord[][]) => [p('bass', walk(ch, 38), 0.82, 0, 0, 0.7), p('timp', oompah(ch, 4, 41), 0.5, 0.1), p('strings', comp(ch, '[x x] [x x] [x x] [x x]', 58), 0.34, -0.25, 0, 0.5), p('drums', loop(ch.length, 'bd [sd sd] bd [sd sd]', 'bd [sd sd] [bd tom] [htom sd]'), 0.48), p('drums', loop(ch.length, 'crash ~ ~ ~', '~'), 0.24, 0.3)];
+    return { bpm: 184, beats: 4, swing: 0.5, wet: 0.5, sections: [
+      [...base(a), p('strings', at, 0.56, 0.1)], [...base(a), p('violin', at, 0.52, 0.15), p('horn', pad(a, 55), 0.42, -0.2)], [...base(b), p('brass', bt, 0.46, 0, -1), p('trumpet', bt, 0.44, 0.15)],
+      [...base(a), p('clarinet', at, 0.52, 0.2), p('trombone', comp(a, 'x ~ ~ [~ x]', 50), 0.5, -0.2, 0, 0.4)], [...base(b), p('violin', bt, 0.56, 0.1), p('cello', bt, 0.44, -0.2, -1), p('harp', arp(b, 8, 67), 0.3, 0.35)], [...base(a), p('trumpet', at, 0.5, 0.1), p('strings', at, 0.46, -0.1), p('piccolo', at, 0.26, 0.3)],
+    ], heat: hot([a, a, b, a, b, a], { kit: 'march', low: 'trombone', stab: 'brass', rhythm: 'x [~ x] ~ x', run: 'piccolo' }) };
+  },
   // ---- whoever is behind the patch: a tango in soft shoes, with a dance beat for a heart.
   secret: () => {
     const a = chart('Cm | Cm | G7 | G7 | Fm | Cm | D7 | G7');

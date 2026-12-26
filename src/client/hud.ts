@@ -6,7 +6,8 @@ import type { BossKind, GameEvent, Player } from '../sim/types.ts';
 import { captivesOf, spotNear, zoneOf } from '../sim/world.ts';
 import { isleAt } from '../sim/zone.ts';
 import { SLOT_COLORS } from './art/hero.ts';
-import { keyFor, type Device } from './input.ts';
+import { keyFor, write } from './controls/glyphs.ts';
+import { isPad, type Device } from './controls/input.ts';
 import type { Local, Session, View } from './session.ts';
 import { settings } from './settings.ts';
 import { store } from './store.ts';
@@ -76,6 +77,9 @@ const TIPS: { id: string; when: (v: View, p: Player) => boolean; says: (d: Devic
   { id: 'counter', when: (_v, p) => p.counter > 0, says: (d) => `Perfect timing! ${keyFor(d, 'attack')} now for a reply that hits like a train.` },
   { id: 'cast', when: (v, p) => v.zone !== 'box' && v.enemies.some((e) => { const q = Math.hypot(e.x - p.x, e.y - p.y); return e.hp > 0 && q > 260 && q < 520; }) && p.recent.length > 1, says: (d) => `Hold ${keyFor(d, 'thread')} and press ${keyFor(d, 'attack')} to throw your thread. Small things come to you; you go to big ones.` },
   { id: 'grand', when: (_v, p) => p.meter >= PLAYER.grand.meter, says: (d) => `Full meter! Hold ${keyFor(d, 'thread')} and press ${keyFor(d, 'special')} for the big one.` },
+  { id: 'lock', when: (v, p) => p.recent.length > 0 && v.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 500), says: (d) => `${keyFor(d, 'lock')}: lock on to whoever you are fighting.${d === 'touch' ? ' Tap it again for the next one.' : `   ${isPad(d) ? 'Flick the right stick' : keyFor(d, 'next')}: change who.`}` },
+  { id: 'map', when: (v, p) => v.zone !== 'box' && !zoneOf(v).stage && v.fight !== 'active' && p.moving && v.flags.includes('home'), says: (d) => `${keyFor(d, 'map')}: the map. It fills in as you walk.` },
+  { id: 'stage', when: (v) => !!zoneOf(v).stage, says: (d) => `${keyFor(d, 'jump')}: jump, and hold it to go higher.   ${keyFor(d, 'dash')}: dash.   Hold down and jump to drop through a ledge.` },
   { id: 'thread', when: (v) => v.players.length > 1 && v.fight === 'active', says: (d) => `Both hold ${keyFor(d, 'thread')} to pull a thread tight. It trips whatever it crosses.` },
   { id: 'trims', when: (_v, p) => p.trims.length > 0, says: (d) => `Trimmings last until the voyage ends. ${keyFor(d, 'kit')}: see what you are wearing.` },
   { id: 'kit', when: (_v, p) => p.charms.length > 0, says: (d) => `${keyFor(d, 'kit')}: change weapons, charms and items, and see every move.` },
@@ -246,7 +250,7 @@ export class Hud {
     }
 
     const lines = session.online ? [`Room ${session.room}`, `${Math.round(session.rtt)} ms`] : [];
-    if (view.players.length < 4 && view.fight !== 'active' && !session.usedDevices.includes('touch')) lines.push('Join in: gamepad A or numpad Enter');
+    if (view.players.length < 4 && view.fight !== 'active' && !session.usedDevices.includes('touch')) lines.push('Join in: any controller, or Num Enter');
     put(this.corner, lines.join('\n'));
 
     const call = this.callout(view);
@@ -256,7 +260,8 @@ export class Hud {
     if (performance.now() > this.noticeUntil && !(this.line && session.usedDevices.includes('touch'))) this.teach(view, session);
     const tip = busy ? '' : performance.now() < this.noticeUntil ? this.notice : this.hint(view, session);
     this.prompt.hidden = !tip;
-    put(this.prompt, tip);
+    this.play.classList.toggle('on-stage', !!zoneOf(view).stage);
+    write(this.prompt, tip);
   }
 
   /** The name of the place, or of the island you are on. On a bridge you are still where you were. */
@@ -308,7 +313,7 @@ export class Hud {
     const pal = view.players.find((o) => (o.state === 'down' || o.state === 'pinned') && o.id !== p.id && Math.hypot(o.x - p.x, o.y - p.y) < PLAYER.revive.range);
     if (pal) return `Hold ${key} to ${pal.state === 'down' ? 'stitch up' : 'pull free'} ${pal.name}`;
     if (p.state === 'thread' && !view.players.some((o) => o.id !== p.id && o.state === 'thread')) {
-      return `${keyFor(l.device, 'attack').split(' or ')[0]}: throw it   ${keyFor(l.device, 'heavy').split(' or ')[0]}: whirl it${view.players.length > 1 ? '   Friend holds too: pull it tight' : ''}`;
+      return `${keyFor(l.device, 'attack')}: throw it   ${keyFor(l.device, 'heavy')}: whirl it${view.players.length > 1 ? '   Friend holds too: pull it tight' : ''}`;
     }
     const at = spotNear(view, p);
     switch (at?.what) {

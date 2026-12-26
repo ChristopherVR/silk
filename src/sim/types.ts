@@ -17,8 +17,10 @@ export const Btn = {
   Thread: 64,
   Special: 128,
   Item: 256,
+  /** Only on a stage: see stage.ts. */
+  Jump: 512,
 } as const;
-export const ALL_BUTTONS = 511;
+export const ALL_BUTTONS = 1023;
 
 /** One tick of intent from one player. */
 export interface PlayerInput {
@@ -102,6 +104,9 @@ export interface Player {
   /** How fast they are really going, on ice. */
   sx: number;
   sy: number;
+  /** On a stage: ticks since their feet were on anything, and ticks a pressed jump is still remembered. */
+  air: number;
+  leap: number;
   /** The last good solid floor they stood on. */
   safeX: number;
   safeY: number;
@@ -163,12 +168,15 @@ export type MobKind = 'lint' | 'moth' | 'peg' | 'soldier' | 'sock' | 'popper' | 
 export type StrayKind =
   | 'cuckoo' | 'eight' | 'oddsock' | 'wobble' | 'underbed' | 'fortune' | 'goose' | 'brolly'
   | 'tape' | 'soak' | 'cheese' | 'dapple' | 'bunny' | 'enough';
+/** Bosses fought side-on, on a stage. */
+export type StageKind = 'panto' | 'undertow' | 'rumble';
 export type BossKind =
   | 'baron' | 'mangle' | 'kettle' | 'jack' | 'stitcher' | 'mothking' | 'prima' | 'vane'
   | 'biglint' | 'snapper' | 'marshal' | 'crackjaw'
   | 'measure' | 'crust' | 'roly' | 'unpicker' | 'metronome' | 'cactus'
   | 'tusk' | 'cayenne' | 'octavo' | 'flora' | 'lune'
   | 'slump' | 'humps' | 'pinch' | 'stag' | 'comet'
+  | StageKind
   | StrayKind;
 export type EnemyKind = MobKind | BossKind;
 export type EnemyState =
@@ -337,7 +345,7 @@ export type GameEvent =
   | { e: 'ouch'; x: number; y: number; n: number; who: number }
   | { e: 'parry'; x: number; y: number; who: number }
   | { e: 'evade'; x: number; y: number; who: number }
-  | { e: 'slip' | 'wound' | 'grand' | 'dodge' | 'heal' | 'special' | 'down' | 'revived' | 'levelup' | 'shoot' | 'use' | 'freed' | 'pinned'; x: number; y: number; who: number }
+  | { e: 'slip' | 'wound' | 'grand' | 'dodge' | 'heal' | 'special' | 'down' | 'revived' | 'levelup' | 'shoot' | 'use' | 'freed' | 'pinned' | 'hop' | 'land'; x: number; y: number; who: number }
   | { e: 'launch' | 'splat' | 'poof' | 'slam' | 'bonk' | 'roar' | 'pins' | 'snare' | 'pickup' | 'break' | 'whoosh' | 'clank' | 'boom' | 'snap' | 'pop' | 'lever' | 'chest' | 'reveal' | 'boing' | 'lit' | 'honk'; x: number; y: number }
   /** Something was gained by one player. */
   | { e: 'loot'; who: number; what: 'weapon' | 'charm' | 'item' | 'wax'; id: string; n: number }

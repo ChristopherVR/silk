@@ -1,12 +1,13 @@
-import { DIFFICULTY, HEROES, HERO_IDS, TIERS } from '../sim/data.ts';
+import { VOICED_BY } from '../sim/voice.gen.ts';
+import { DIFFICULTY, HEROES, HERO_IDS, STATS, TIERS } from '../sim/data.ts';
 import type { Campaign, HeroId } from '../sim/types.ts';
-import { bossesBeaten } from '../sim/world.ts';
+import { ZONES, lampAt } from '../sim/zone.ts';
 import { drawHero } from './art/hero.ts';
 import { PACKS } from '../sim/packs.ts';
 import { openBook } from './book.ts';
 import { openExtras } from './extras.ts';
-import { CONTROLS } from './input.ts';
-import { loadStory } from './saves.ts';
+import { openControls } from './controls/page.ts';
+import { loadHero, loadStory, playTime } from './saves.ts';
 import { change, settings, type Settings } from './settings.ts';
 import { button, closeScreen, el, openScreen } from './ui.ts';
 
@@ -21,7 +22,8 @@ export function sheet(host: HTMLElement, title: string, body: Node[], done = 'Do
   const ok = button(done, 'main', shut);
   root.append(el('div', 'card', '', el('h2', '', title), ...body, ok));
   host.append(root);
-  openScreen(root, shut);
+  // Start on the page that is showing, if there are pages.
+  openScreen(root, shut, root.querySelector<HTMLElement>('.tabs [aria-pressed="true"]') ?? undefined);
   return shut;
 }
 
@@ -43,48 +45,43 @@ export function heroPicks(slotOf: (i: number) => number, chosen: HeroId | null, 
   return el('div', 'heroes', '', ...all);
 }
 
-export function openSettings(host: HTMLElement): void {
-  const slide = (name: string, key: 'music' | 'voice' | 'effects' | 'shake') => {
-    const i = el('input');
-    Object.assign(i, { type: 'range', min: '0', max: '1', step: '0.1', value: String(settings[key]) });
-    i.oninput = () => change({ [key]: Number(i.value) });
-    return el('label', 'opt', '', el('span', '', name), i);
-  };
-  const flip = (name: string, says: string, key: 'subtitles' | 'calm' | 'grain') => {
-    const b = button('', 'opt', () => {
-      change({ [key]: !settings[key] } as Partial<Settings>);
-      show();
-    }, el('span', '', name, el('small', '', says)), el('em'));
-    const show = () => {
-      b.setAttribute('aria-pressed', String(settings[key]));
-      b.lastElementChild!.textContent = settings[key] ? 'On' : 'Off';
-    };
+type Dial = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
+type Switch = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
+export function slider(name: string, key: Dial, min = 0, max = 1, step = 0.1): HTMLElement {
+  const i = el('input');
+  Object.assign(i, { type: 'range', min: String(min), max: String(max), step: String(step), value: String(settings[key]) });
+  i.oninput = () => change({ [key]: Number(i.value) });
+  return el('label', 'opt', '', el('span', '', name), i);
+}
+export function toggle(name: string, says: string, key: Switch): HTMLElement {
+  const b = button('', 'opt', () => {
+    change({ [key]: !settings[key] } as Partial<Settings>);
     show();
-    return b;
+  }, el('span', '', name, el('small', '', says)), el('em'));
+  const show = () => {
+    b.setAttribute('aria-pressed', String(settings[key]));
+    b.lastElementChild!.textContent = settings[key] ? 'On' : 'Off';
   };
-  sheet(host, 'Settings', [
-    slide('Music', 'music'), slide('Voices', 'voice'), slide('Effects', 'effects'), slide('Screen shake', 'shake'),
-    flip('Subtitles', 'Show every spoken line', 'subtitles'),
-    flip('Reduced motion', 'No flashes, slower grain, still pictures', 'calm'),
-    flip('Film grain', 'Scratches, dust and flicker', 'grain'),
-  ]);
+  show();
+  return b;
 }
 
-export function openControls(host: HTMLElement): void {
-  const row = (tag: 'th' | 'td', cells: string[]) => el('tr', '', '', ...cells.map((c) => el(tag, '', c)));
-  const touch = document.body.classList.contains('touch');
-  const table = touch
-    ? el('table', 'keys', '', ...Object.values(CONTROLS).map((c) => row('td', [c.does, c.touch])))
-    : el('table', 'keys', '', row('th', ['', 'Keyboard and mouse', 'Second keyboard', 'Gamepad']),
-      ...Object.values(CONTROLS).map((c) => row('td', [c.does, c.keys, c.keys2, c.pad])));
-  sheet(host, 'Controls', [table, el('p', 'hint', touch ? 'Put your left thumb down anywhere on the left side to walk. Tap Thread to hold it, then tap Attack, Heavy or Special. Your blows find the nearest enemy.' : 'A second player joins with numpad Enter or a gamepad’s A button. Up to four can share a screen.')]);
+export function openSettings(host: HTMLElement): void {
+  sheet(host, 'Settings', [el('div', 'options', '',
+    slider('Music', 'music'), slider('Voices', 'voice'), slider('Effects', 'effects'), slider('Screen shake', 'shake'),
+    toggle('Minimap', 'The ground around you, in the corner of the screen', 'minimap'),
+    toggle('Subtitles', 'Show every spoken line', 'subtitles'),
+    toggle('Rumble', 'Shake the controller with every blow', 'rumble'),
+    toggle('Reduced motion', 'No flashes, slower grain, still pictures', 'calm'),
+    toggle('Film grain', 'Scratches, dust and flicker', 'grain'),
+  ), button('Controls', '', () => openControls(host))]);
 }
 
 /** The build published as a page of its own, with no server behind it. */
 export const SOLO = import.meta.env.MODE === 'artifact';
 
 export const CREDITS = [
-  ['Voices', 'Computer voices made with Kokoro (Apache 2.0).'],
+  ['Voices', `Computer voices made with ${VOICED_BY.map((v) => (v === 'Kokoro' ? 'Kokoro (Apache 2.0)' : v)).join(' and ')}.`],
   ['Music', 'Written in code for this game with Strudel. Played on VSCO 2 Community Edition by Versilian Studios (CC0), Salamander Grand Piano by Alexander Holm (CC BY 3.0), tonejs-instruments by Nicholaus Brosowsky (CC BY 3.0), and the MuseScore General and FluidR3 soundfonts (MIT).'],
   ['Lettering', 'Ranchers by Impallari Type and Limelight by Sorkin Type (Open Font Licence).'],
   ['Drawn with', 'PixiJS (MIT).'],
@@ -124,6 +121,8 @@ export interface TitleChoice {
 }
 export interface TitleActions {
   play: (c: TitleChoice) => void;
+  /** Several people round this screen. */
+  together: (c: TitleChoice) => void;
   host: (c: TitleChoice) => void;
   join: (c: TitleChoice, code: string) => void;
   restart: (c: TitleChoice) => void;
@@ -162,14 +161,29 @@ export function buildTitle(menu: HTMLElement, story: Campaign, was: { hero: Hero
       }),
     ], 'No, keep my place');
   }));
-  const beaten = bossesBeaten(story.flags);
-  const where = begun ? `Your story: ${beaten} of 6 big bosses beaten${story.loop ? `, telling number ${story.loop + 1}` : ''}` : 'A co-operative calamity in needle and thread';
+  // Where you left off: who, how far along, and which lamp is still burning for you.
+  const where = el('p', 'tag');
+  const resting = () => {
+    if (!begun) return void (where.textContent = 'A co-operative calamity in needle and thread');
+    const lamp = lampAt(story.lamp);
+    const { stats } = loadHero(0, choice.hero, '');
+    const at = ZONES[lamp.zone]!.name;
+    const [h, m] = [Math.floor(playTime() / 3600), Math.floor((playTime() % 3600) / 60)];
+    const bits = [...(lamp.name && lamp.name !== at ? [at] : []), `${HEROES[choice.hero].name}, level ${1 + STATS.reduce((s, k) => s + stats[k], 0)}`,
+      ...(h || m ? [h ? `${h} h ${m} min` : `${m} min`] : []), ...(story.loop ? [`telling number ${story.loop + 1}`] : [])];
+    where.replaceChildren(el('b', '', lamp.name ?? at), el('small', '', bits.join('  ·  ')));
+  };
+  resting();
   menu.replaceChildren(el('div', 'card title', '',
-    el('h1', '', 'Silk'), el('p', 'tag', where),
-    heroPicks((i) => i, choice.hero, (id) => void (choice.hero = id)),
+    el('h1', '', 'Silk'), where,
+    heroPicks((i) => i, choice.hero, (id) => {
+      choice.hero = id;
+      resting();
+    }),
     tiers, says,
     el('div', 'row', '', nameBox, play),
     el('div', 'row', '', ...(was.code ? [own] : []),
+      button('Play together', '', () => go.together(choice)),
       ...(SOLO ? [] : [button('Play online', '', () => openOnline(document.body, { host: () => go.host(choice), join: (code) => go.join(choice, code) }))]),
       button('Scrapbook', '', () => openBook(document.body, loadStory().flags)), button('Extras', '', () => openExtras(document.body))),
     note, el('div', 'row small', '', ...small)));

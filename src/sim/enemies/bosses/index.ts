@@ -29,6 +29,9 @@ import { MissMeasure } from './secrets/measure.ts';
 import { MaestroMetronome } from './secrets/metronome.ts';
 import { RolyPoly } from './secrets/roly.ts';
 import { Unpicker } from './secrets/unpicker.ts';
+import { PantomimeDragon } from './players/panto.ts';
+import { SirRumbold } from './players/rumble.ts';
+import { OldUndertow } from './players/undertow.ts';
 import { MajorDownpour } from './strays/brolly.ts';
 import { OrdinaryBunny } from './strays/bunny.ts';
 import { BigCheese } from './strays/cheese.ts';
@@ -53,6 +56,7 @@ const CAST = [
   new MousetrapMarshal(), new SergeantCrackjaw(), new MissMeasure(), new UpperCrust(), new RolyPoly(), new MaestroMetronome(),
   new CousinPrickle(), new Unpicker(), new CommodoreTusk(), new DuchessCayenne(), new ProfessorOctavo(), new DameFloribunda(),
   new MonsieurLune(), new MisterSlump(), new OldHumps(), new Pinch(), new SirStag(), new LittleComet(),
+  new PantomimeDragon(), new OldUndertow(), new SirRumbold(),
 ];
 // Will not compile while anybody in `BossKind` is missing from the cast.
 ([] as Exclude<BossKind, (typeof CAST)[number]['id']>[]) satisfies never[];

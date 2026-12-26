@@ -5,6 +5,7 @@ import { PLACES } from './places/index.ts';
 import type { Puzzle } from './puzzles.ts';
 import { nearestInside, type Shape } from './shape.ts';
 import { blinkLeft, rideAt, type Blink, type Ride, type Spill, type Trap, type Zip } from './terrain.ts';
+import type { Boards } from './stage.ts';
 import type { BossKind, MobKind } from './types.ts';
 import { chart } from './voyage.ts';
 
@@ -45,7 +46,7 @@ export interface Loot {
   wax?: number;
   buttons?: number;
 }
-export type Theme = 'box' | 'drawer' | 'laundry' | 'pantry' | 'attic' | 'machine' | 'jar' | 'floor' | 'musicbox' | 'sill' | 'quilt'
+export type Theme = 'box' | 'drawer' | 'laundry' | 'pantry' | 'attic' | 'machine' | 'jar' | 'floor' | 'musicbox' | 'sill' | 'quilt' | 'theatre'
   | 'globe' | 'spice' | 'reef' | 'jungle' | 'moon';
 
 export interface Zone {
@@ -101,6 +102,8 @@ export interface Zone {
   springs?: { x: number; y: number; tx: number; ty: number }[];
   /** Wind that comes and goes. Both in ticks. */
   gusts?: { every: number; lasts: number; x: number; y: number };
+  /** Seen from the front row: x along the boards, y for height. See stage.ts. */
+  stage?: Boards;
   /** Packs: its own song, instead of the theme's. */
   song?: string;
 }

@@ -11,6 +11,8 @@ A line is spoken one sentence at a time, each with its own cue, and joined with 
 silences. The voice itself is a blend of Kokoro voices, reshaped in Praat: `size` moves the
 resonances (a bigger or smaller body) apart from the pitch, so characters do not sound like
 one actor on a fast or slow tape.
+
+Lines recorded with ElevenLabs (eleven.py) are left alone until their words or direction change.
 """
 import hashlib, json, os, re, subprocess, sys
 from pathlib import Path
@@ -18,7 +20,6 @@ from pathlib import Path
 import numpy as np
 import parselmouth
 import soundfile as sf
-from kokoro_onnx import Kokoro
 from parselmouth.praat import call
 from scipy.signal import butter, fftconvolve, sosfilt
 
@@ -115,6 +116,10 @@ CAST = {
     'vane': cast({'bm_lewis': 0.6, 'bm_fable': 0.4}, 1.08, -0.5, 0.94, 1.45, 'hall', 0.16, ['horn']),
     'metronome': cast({'bm_daniel': 0.7, 'am_michael': 0.3}, 1.0, 0, 0.98, 0.9, 'box', 0.14),
     'cactus': cast({'am_fenrir': 0.6, 'am_santa': 0.4}, 0.96, 1.5, 1.06, 1.3, 'parlour', 0.1, ['grit']),
+    'panto': cast({'bm_daniel': 0.6, 'am_puck': 0.4}, 1.08, 0.5, 0.98, 1.6, 'hall', 0.16),
+    'basil': cast({'bm_lewis': 0.5, 'am_adam': 0.5}, 0.95, -2, 0.9, 1.15, 'box', 0.24, ['helmet']),
+    'undertow': cast({'am_onyx': 0.5, 'bm_lewis': 0.5}, 0.95, -3, 0.84, 1.5, 'hall', 0.2),
+    'rumble': cast({'bm_george': 0.5, 'bm_lewis': 0.5}, 0.97, -1, 0.92, 1.5, 'hall', 0.18, ['grit']),
 }
 ANNOUNCED = {'go1', 'go2', 'go3', 'win1', 'lose1'}
 # seconds of tail, seconds before the first reflection, brightness of the tail in Hz
@@ -237,7 +242,12 @@ def record(kokoro, name, line, who):
     parts = []
     for words, moods, rest in cues(line):
         parts += [act(kokoro, words, moods, who), np.zeros(int(RATE * (0.12 + rest)))]
-    wave = character(np.concatenate(parts[:-1]), who['fx'], len(name))
+    return finish(np.concatenate(parts[:-1]), name, who)
+
+
+def finish(wave, name, who):
+    """Whatever is odd about the character, the room they are in, and the desk."""
+    wave = character(wave, who['fx'], len(name))
     wave = band(place(wave, who['room'], who['wet']), 'high', 85)
     # A little presence, then even the line out without flattening the acting.
     wave = wave + band(wave, 'band', [2200, 5200]) * 0.22
@@ -252,7 +262,40 @@ def script():
                                      env=env, capture_output=True, check=True, encoding='utf-8').stdout)
 
 
+def speaker(name, line):
+    return 'announcer' if name in ANNOUNCED else line['who']
+
+
+def words_of(line):
+    """Changes when a line has to be said again, whoever says it."""
+    return hashlib.sha256(json.dumps([line['who'], line['text'], line['how']]).encode()).hexdigest()[:16]
+
+
+def press(wave, name):
+    """Write the recording, and say how many ticks it runs."""
+    target = OUT / f'{name}.opus'
+    subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-',
+                    '-af', 'aresample=48000,alimiter=limit=0.9', '-c:a', 'libopus', '-b:a', '56k', str(target)], input=wave.tobytes(), check=True)
+    return round(sf.info(str(target)).duration * 60)
+
+
+def read_ledger():
+    return json.loads(LEDGER.read_text()) if LEDGER.exists() else {}
+
+
+def write_ledger(done):
+    """The ledger, and the times the server waits for."""
+    LEDGER.write_text(json.dumps(done, indent=1) + '\n', newline='\n')
+    by = [n for n, there in (('Kokoro', [v for v in done.values() if v.get('by') != 'eleven']), ('ElevenLabs', [v for v in done.values() if v.get('by') == 'eleven'])) if there]
+    body = ''.join(f"  {k}: {v['ticks']},\n" for k, v in done.items())
+    (ROOT / 'src/sim/voice.gen.ts').write_text(
+        '/** Written by tools/audio/voices.py: how long each recording runs, in ticks. */\n'
+        f'export const VOICE_TICKS: Record<string, number> = {{\n{body}}};\n'
+        f'/** Whose voices they are, for the credits. */\nexport const VOICED_BY: string[] = {json.dumps(by)};\n'.replace('"', "'"), newline='\n')
+
+
 def main() -> None:
+    from kokoro_onnx import Kokoro
     kit = Path(sys.argv[1])
     lines = script()
     kokoro = None
@@ -261,34 +304,27 @@ def main() -> None:
         (kit / 'try').mkdir(exist_ok=True)
         kokoro = Kokoro(str(kit / 'kokoro.onnx'), str(kit / 'voices.bin'))
         for name in only:
-            sf.write(kit / 'try' / f'{name}.wav', record(kokoro, name, lines[name], CAST['announcer' if name in ANNOUNCED else lines[name]['who']]), RATE)
+            sf.write(kit / 'try' / f'{name}.wav', record(kokoro, name, lines[name], CAST[speaker(name, lines[name])]), RATE)
         return
-    ledger = json.loads(LEDGER.read_text()) if LEDGER.exists() else {}
+    ledger = read_ledger()
     OUT.mkdir(parents=True, exist_ok=True)
     done = {}
     for name, line in lines.items():
-        who = CAST['announcer' if name in ANNOUNCED else line['who']]
+        who = CAST[speaker(name, line)]
         moods = {m: MOODS[m] for _, ms, _ in cues(line) for m in ms}
         stamp = hashlib.sha256(json.dumps([RECIPE, line['who'], line['text'], line['how'], who, moods, ROOMS[who['room']]]).encode()).hexdigest()[:16]
         target = OUT / f'{name}.opus'
         old = ledger.get(name)
-        if old and old['stamp'] == stamp and target.exists():
+        if old and target.exists() and (old['words'] == words_of(line) if old.get('by') == 'eleven' else old['stamp'] == stamp):
             done[name] = old
             continue
         kokoro = kokoro or Kokoro(str(kit / 'kokoro.onnx'), str(kit / 'voices.bin'))
-        wave = record(kokoro, name, line, who)
-        subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-',
-                        '-af', 'aresample=48000,alimiter=limit=0.9', '-c:a', 'libopus', '-b:a', '56k', str(target)], input=wave.tobytes(), check=True)
-        done[name] = {'stamp': stamp, 'ticks': round(sf.info(str(target)).duration * 60)}
+        done[name] = {'stamp': stamp, 'ticks': press(record(kokoro, name, line, who), name)}
         print(f"{name:18} {line['who']:10} {done[name]['ticks'] / 60:5.1f}s", flush=True)
     for stray in OUT.glob('*.opus'):
         if stray.stem not in done:
             stray.unlink()
-    LEDGER.write_text(json.dumps(done, indent=1) + '\n', newline='\n')
-    body = ''.join(f"  {k}: {v['ticks']},\n" for k, v in done.items())
-    (ROOT / 'src/sim/voice.gen.ts').write_text(
-        '/** Written by tools/audio/voices.py: how long each recording runs, in ticks. */\n'
-        f'export const VOICE_TICKS: Record<string, number> = {{\n{body}}};\n', newline='\n')
+    write_ledger(done)
 
 
 if __name__ == '__main__':
