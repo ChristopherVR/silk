@@ -139,7 +139,24 @@ test('a second of nothing at all is caught up with, and not dragged along for ev
   expect(wait()).toBeLessThan(before + 4);
 });
 
-const TRIED: BossKind[] = ['baron', 'cactus', 'prima', 'flora'];
+test('on a stage, a jump and the needle are there at once, and once only', () => {
+  const f = farDuel('rumble', 'bobbin', HALF_A_SECOND, { level: 25 });
+  const from = f.now;
+  for (let i = 0; i < 40; i++) f.tick(() => ({ buttons: i < 12 ? Btn.Jump : 0 }));
+  expect(happened(f, 'hop', from).map((o) => o.at - from <= 3)).toEqual([true]);
+  const then = f.now;
+  let flew = 0;
+  for (let i = 0; i < 90; i++) {
+    f.tick(() => ({ ay: -1, buttons: i < 3 ? Btn.Attack : 0 }));
+    if (!flew && f.view!.projectiles.some((b) => b.owner === f.pid)) flew = f.now - then;
+  }
+  expect(flew).toBeGreaterThan(0);
+  expect(flew).toBeLessThan(20);
+  expect(happened(f, 'shoot', then).length).toBeLessThan(2);
+  expect(happened(f, 'land', from)).toHaveLength(1);
+});
+
+const TRIED: BossKind[] = ['baron', 'cactus', 'prima', 'flora', 'panto', 'undertow', 'rumble'];
 /** The same bot, watching the same screen a guest would. It does this well in the room itself. */
 test.concurrent.each(TRIED)('%s is as fair a fight from half a second away', (kind) => {
   const lines: Line[] = [HALF_A_SECOND, { oneWay: 22, jitter: 8, loss: 0.05 }];

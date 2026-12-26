@@ -1,7 +1,8 @@
 import { PLAYER } from '../sim/data.ts';
 import { Btn } from '../sim/types.ts';
-import { spotNear } from '../sim/world.ts';
+import { spotNear, zoneOf } from '../sim/world.ts';
 import type { View } from './session.ts';
+import { onSettings, settings } from './settings.ts';
 import { el } from './ui.ts';
 
 /** What the thumbs on the glass are doing. `input.ts` reads this like any other device. */
@@ -11,6 +12,8 @@ export const thumbs = {
   held: 0,
   /** Presses since the last tick, so a quick tap still counts. */
   tapped: 0,
+  /** The Lock button was tapped. */
+  lock: false,
   drop(): void {
     this.x = this.y = this.held = this.tapped = 0;
   },
@@ -23,6 +26,8 @@ const KEYS: [cls: string, name: string, bit: number][] = [
   ['attack', 'Attack', Btn.Attack], ['heavy', 'Heavy', Btn.Heavy], ['roll', 'Roll', Btn.Dodge], ['parry', 'Parry', Btn.Parry],
   ['special', 'Special', Btn.Special], ['oil', 'Oil', Btn.Heal], ['item', 'Item', Btn.Item], ['thread', 'Thread', Btn.Thread], ['use', 'Use', Btn.Interact],
 ];
+/** What two of them are called on a stage, where they do something else. */
+const ON_STAGE: Record<number, string> = { [Btn.Dodge]: 'Jump', [Btn.Thread]: 'Dash' };
 
 /** The buttons and stick on a touch screen. */
 export class TouchPad {
@@ -31,9 +36,12 @@ export class TouchPad {
   private readonly ring = el('div', 'ring', '', this.knob);
   private readonly keys = new Map<number, HTMLElement>();
   private readonly kit: HTMLElement;
+  private readonly map: HTMLElement;
+  private readonly eye: HTMLElement;
   private threadAt = 0;
+  private stage = false;
 
-  constructor(host: HTMLElement, on: { pause: () => void; kit: () => void }) {
+  constructor(host: HTMLElement, on: { pause: () => void; kit: () => void; map: () => void }) {
     const field = el('div', 'field', '', this.ring);
     this.stick(field);
     this.root.append(field);
@@ -51,14 +59,25 @@ export class TouchPad {
     menu.onclick = on.pause;
     this.kit = el('div', 'key small bag', 'Kit');
     this.kit.onclick = on.kit;
-    this.root.append(menu, this.kit);
+    this.map = el('div', 'key small atlas', 'Map');
+    this.map.onclick = on.map;
+    this.eye = el('div', 'key eye', 'Lock');
+    this.eye.addEventListener('pointerdown', () => void (thumbs.lock = true));
+    this.root.append(menu, this.kit, this.map, this.eye);
+    const fit = () => {
+      this.root.style.setProperty('--k', String(settings.thumbSize));
+      this.root.style.setProperty('--solid', String(settings.thumbInk));
+      this.root.classList.toggle('lefty', settings.lefty);
+    };
+    onSettings(fit);
+    fit();
     this.root.hidden = true;
     this.root.addEventListener('contextmenu', (e) => e.preventDefault());
     host.append(this.root);
   }
 
   private press(bit: number): void {
-    if (bit === Btn.Thread) {
+    if (bit === Btn.Thread && !this.stage) {
       if (thumbs.held & bit) {
         thumbs.held &= ~bit;
         return;
@@ -70,7 +89,7 @@ export class TouchPad {
   }
 
   private release(bit: number): void {
-    if (bit === Btn.Thread) {
+    if (bit === Btn.Thread && !this.stage) {
       if (performance.now() - this.threadAt > TAP_MS) thumbs.held &= ~bit;
       return;
     }
@@ -125,7 +144,7 @@ export class TouchPad {
   }
 
   /** Show what can be pressed right now. A null view puts the buttons away. */
-  update(view: View | null, pid: number): void {
+  update(view: View | null, pid: number, locked = false, foes = false): void {
     const p = view?.players.find((o) => o.id === pid);
     const on = !!p && !view!.scene;
     if (this.root.hidden === on) {
@@ -133,6 +152,14 @@ export class TouchPad {
       if (!on) thumbs.drop();
     }
     if (!on) return;
+    const stage = !!zoneOf(view!).stage;
+    if (stage !== this.stage) {
+      this.stage = stage;
+      for (const [, name, bit] of KEYS) if (ON_STAGE[bit]) this.keys.get(bit)!.textContent = stage ? ON_STAGE[bit]! : name;
+      thumbs.held &= ~(Btn.Thread | Btn.Dodge);
+    }
+    this.eye.hidden = !foes && !locked;
+    this.eye.classList.toggle('lit', locked);
     const set = (bit: number, cls: string, yes: boolean) => this.keys.get(bit)!.classList.toggle(cls, yes);
     set(Btn.Special, 'dim', p.meter < p.mods.specialCost);
     set(Btn.Special, 'lit', p.meter >= PLAYER.grand.meter);
@@ -144,5 +171,6 @@ export class TouchPad {
     // Never take it from under a thumb that is on it.
     this.keys.get(Btn.Interact)!.hidden = !pal && !spotNear(view!, p) && !(thumbs.held & Btn.Interact);
     this.kit.hidden = view!.fight === 'active';
+    this.map.hidden = this.kit.hidden || stage;
   }
 }

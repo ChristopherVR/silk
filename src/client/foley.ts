@@ -16,7 +16,7 @@ const MADE_OF: Partial<Record<string, Fx>> = {
   soldier: 'clank', cog: 'clank', marshal: 'clank', kettle: 'clank', stitcher: 'clank', mangle: 'clank', baron: 'pins', peg: 'step_wood', snapper: 'step_wood', crackjaw: 'step_wood',
   cuckoo: 'step_wood', eight: 'step_wood', wobble: 'step_snow', soak: 'step_snow', fortune: 'step_wood', brolly: 'step_paper', tape: 'clank', dapple: 'step_wood', enough: 'step_wood',
   snip: 'clank', mouse: 'clank', car: 'clank', spark: 'clank', ant: 'step_wood', spider: 'step_wood', dancer: 'step_wood', snowman: 'step_snow', flake: 'step_glass', duck: 'pop', bee: 'pins',
-  measure: 'clank', crust: 'step_wood', roly: 'step_wood', unpicker: 'clank', prima: 'step_glass', vane: 'clank', metronome: 'step_wood', cactus: 'pins',
+  measure: 'clank', crust: 'step_wood', roly: 'step_wood', unpicker: 'clank', prima: 'step_glass', vane: 'clank', metronome: 'step_wood', cactus: 'pins', panto: 'step_soft', undertow: 'step_wood', rumble: 'clank',
   popper: 'pop', waddle: 'clank', stag: 'clank', scarab: 'step_wood', puffer: 'pins', sprout: 'step_tile', twinkle: 'step_paper', slump: 'step_snow', humps: 'step_glass', pinch: 'step_glass', octavo: 'step_glass', lune: 'step_paper',
 };
 /** Heavy things swing low. */

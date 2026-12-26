@@ -5,6 +5,7 @@ import { drawPicture, hasPicture } from './pictures.ts';
 import { INK, blob, blobPath, gouache, grin, hose, line, pen, pieEye, round, star, type Ctx, type Pt } from './ink.ts';
 import { CAST } from './souvenirs/cast.ts';
 import { STRAY_RIGS } from './strays.ts';
+import { TROUPE_RIGS } from './troupe.ts';
 
 /** A boss is a body, something to hold, and a few proportions. The rig in boss.ts does the acting. */
 export interface Rig {
@@ -170,6 +171,7 @@ const RIGS: Record<BossKind, Rig> = {
   },
   ...CAST,
   ...STRAY_RIGS,
+  ...TROUPE_RIGS,
   // ---------------------------------------------------------------- a tomato pincushion with airs
   baron: {
     size: 1, shoes: '#2c2430',

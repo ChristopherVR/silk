@@ -4,7 +4,7 @@ import { ZONES, openMask } from '../sim/zone.ts';
 import { drawGround, groundBox } from './art/ground.ts';
 import { INK, blob, line, pen, round } from './art/ink.ts';
 import { drawProp } from './art/props.ts';
-import { px, py } from './iso.ts';
+import { fromAbove, px, py } from './iso.ts';
 
 const WIDE = 1240;
 const quilt = ZONES.quilt!;
@@ -23,7 +23,8 @@ function blank(): [HTMLCanvasElement, CanvasRenderingContext2D] {
 }
 
 /** The islands themselves, painted once and kept until another bridge goes down. */
-function land(open: number): HTMLCanvasElement {
+export const landBox = () => ({ k, l: page.l, t: TOP });
+export function land(open: number): HTMLCanvasElement {
   if (sheet?.open === open) return sheet.canvas;
   const [canvas, c] = blank();
   c.fillStyle = '#7fb4c4';
@@ -37,7 +38,8 @@ function land(open: number): HTMLCanvasElement {
 }
 
 /** The Patchwork as a picture: who lives where, who is still missing, and where you are standing. */
-export function drawMap(flags: readonly string[], you?: { x: number; y: number }): HTMLCanvasElement {
+export const drawMap = (flags: readonly string[], you?: { x: number; y: number }): HTMLCanvasElement => fromAbove(() => paint(flags, you));
+function paint(flags: readonly string[], you?: { x: number; y: number }): HTMLCanvasElement {
   const [canvas, c] = blank();
   c.drawImage(land(openMask(quilt, [...flags])), 0, 0);
   const spot = (x: number, y: number) => [(px(x, y) - page.l) * k, (py(x, y) - TOP) * k] as const;

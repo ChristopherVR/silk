@@ -73,7 +73,9 @@ The Sewing Box has a practice dummy that cannot be beaten, and Kit has a Moves p
 | The Button Jar | secret: guarded chest | | a cracked wall in the pantry |
 | Under the Floorboards | secret boss: the Moth King, silver | | a cracked wall in the attic |
 
-The Music Box and the Windowsill are side trips that the story does not need.
+| The Penny Theatre | Front and Back, Old Undertow, Sir Rumbold Sheet | | on the Doorstep, once you are out of the Drawer |
+
+The Music Box, the Windowsill and the Penny Theatre are side trips that the story does not need.
 
 ### No two places alike
 
@@ -128,6 +130,18 @@ A chest in the hub opens once the five in the main house are beaten (not Maestro
 The **Scrapbook** (title and pause menu) shows keepers, secrets and curios, as silhouettes until found, with a riddle for each secret. Nothing outside the scrapbook says how much is still hidden.
 
 Regulars: Lint Bunnies pounce, Clothes Moths flit about and puff dust from a distance, Peg Crabs are guarded in front and slow to turn, Tin Soldiers take aim and back away, Sock Eels travel under the floor and burst up, Hot Kernels blow up on you and on each other, and Loose Cogs ricochet until they run down, Clockwork Mice scurry on a spring, and Pin Bees hover and sting.
+
+### The Penny Theatre: seen from the front
+
+A toy theatre the Seamstress made for a birthday, on the Doorstep of the Patchwork. Inside, the camera comes round to the front and the game is played from the side: left and right, jump, dash, drop through a ledge. Three acts, each with its own set and boss, and a lamp in the wings before each.
+
+| Act | Boss | Phases | How they fight | Leaves |
+| --- | --- | --- | --- | --- |
+| The Castle | Front and Back, a pantomime dragon with two people in it | 2 | gallops, hops and trapdoors; then the back half wants to lead | Greasepaint |
+| The Sea | Old Undertow, a painted serpent on rollers | 3 | waves across the boards, anchors from above, boats that rise and sink | Tideline |
+| The Sky | Sir Rumbold Sheet, a thunder sheet nobody credited | 3 | lightning marked before it falls, hail, wind | Thunder Sheet |
+
+A stage is still an ordinary zone with a `stage`: the floor is a line, `y` is height, and `sim/stage.ts` has gravity, ledges and the edges. The same weapons, parries, rolls and charms work, everything is predicted as on a floor, and four can play. Pink can always be parried in the air.
 
 ## Strays
 
@@ -199,8 +213,16 @@ The roguelike half of the game. Once the Baron is beaten, the trunk in the Sewin
 - **Heroes**: Bobbin (stamina, Long Stitch), Thimble (armour, Thunderclap), Zip (speed, Unzip), Patch (mending, Comfort Square). Anyone can use any weapon.
 - **Buttons** are money and experience, spent at lamps on Vigor, Grit or Edge, and in the hub.
 - **Weapons**: seventeen across five families with their own strings, some with perks. Wax sharpens them five times.
-- **Charms**: forty-four, three worn at once. **Items**: four, one at the ready.
+- **Charms**: forty-seven, three worn at once. **Items**: four, one at the ready.
 - Loot is never competitive. Everyone gets every reward; small drops are rolled for each player.
+
+## Hands on the game
+
+- **Every control can be changed**, separately for the keyboard, the second player's half of it and controllers. Taking a key that is in use hands its owner the old one, so nothing is ever left without. A roll and a jump may share a key, because they never happen in the same place.
+- **Any controller.** The browser puts most into one order; the rest are taught once and remembered by name. Prompts are drawn as that maker prints them.
+- **Locking on** turns the aim one browser sends and nothing else, so the server need not know. When the target falls the eye moves to whoever is next. It never picks out a boss that is still asleep.
+- **The map** is only what you have walked, kept in the browser. It cannot give away a false wall or a stray.
+- **The title page** says where you are, not how much is left: the lamp you rested at, your level, how long you have been playing.
 
 ## Difficulty
 
@@ -234,7 +256,7 @@ A host can still cheat in their own game, and be generous to guests with it. Tha
 
 ## Sound
 
-Every line is voiced, and directed sentence by sentence; packs can bring recordings of their own. Lines are written to be said aloud: contractions, short breaths, one joke or one truth each. Each zone and big boss has its own piece: hot club for the Baron, electro-swing for Mangle, a jump-blues for the mini-bosses. The Silk theme, a leap up and a slow walk home, belongs to the story; it turns up in minor in the Machine's music, and plainly at the end. Boss music speeds up a touch with each phase.
+Every line is voiced, and directed sentence by sentence, by free voices or by ElevenLabs (`tools/audio/README.md`); packs can bring recordings of their own. Lines are written to be said aloud: contractions, short breaths, one joke or one truth each. Each zone and big boss has its own piece: hot club for the Baron, electro-swing for Mangle, a jump-blues for the mini-bosses. The Silk theme, a leap up and a slow walk home, belongs to the story; it turns up in minor in the Machine's music, and plainly at the end. Boss music speeds up a touch with each phase.
 
 The music follows the fight. Each place and boss is recorded as two layers of the same tune: the band, and the rest of the band. The second fades in when something wakes up, and cools a few seconds after the last of it is gone; a boss brings more of it in with each phase. Losing runs the gramophone down. A menu puts the band in the next room.
 
@@ -250,6 +272,5 @@ Effects are foley, as a studio drummer would have made them, with several takes 
 
 1. Play with other people and tune feel: roll distance, hit pause, boss tempo. Bots judge fairness, not fun.
 2. A public server, going back to your seat after a dropped connection, handing the game on when the host leaves, and saves on the server. Saves live in the browser, so their owner can edit them.
-3. Rebinding controls. Key hints are drawn for an Xbox-style pad.
-4. Hand-drawn sheets for heroes and bosses, through `registerCel`.
-5. Online play with a player's own packs. The host's pack would have to reach the server and every guest, and be checked at each.
+3. Hand-drawn sheets for heroes and bosses, through `registerCel`.
+4. Online play with a player's own packs. The host's pack would have to reach the server and every guest, and be checked at each.

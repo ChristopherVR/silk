@@ -2,7 +2,7 @@ import type { Graphics } from 'pixi.js';
 import type { Card, CardArt } from '../../sim/story.ts';
 import { drawBoss } from './boss.ts';
 import { drawHero } from './hero.ts';
-import { INK, blob, blobPath, gouache, hose, line, pen, pieEye, round, star, type Ctx, type Pt } from './ink.ts';
+import { INK, blob, blobPath, gouache, hose, line, pen, pieEye, round, star, type Ctx, type Pt, shoe } from './ink.ts';
 import { drawProp } from './props.ts';
 
 /**
@@ -309,7 +309,7 @@ function armchair(c: Ctx, dark = false): void {
 }
 
 /** The Machine as it used to be: small, neat, and pleased to be asked. */
-function oldMachine(c: Ctx, o: { eye: 'open' | 'shut' | 'wide'; mouth: 'smile' | 'flat' | 'oh'; look?: Pt; spin?: number; body?: string }, r: () => number): void {
+function oldMachine(c: Ctx, o: { eye: 'open' | 'shut' | 'wide'; mouth: 'smile' | 'flat' | 'oh'; look?: Pt; spin?: number; body?: string; /** How far down the needle is. */ stab?: number }, r: () => number): void {
   const body = o.body ?? '#2c2936';
   const wheel = o.spin ?? 0;
   for (const [w, col] of [[26, INK], [14, '#b99a4e']] as const) {
@@ -347,7 +347,8 @@ function oldMachine(c: Ctx, o: { eye: 'open' | 'shut' | 'wide'; mouth: 'smile' |
   for (const y of [-280, -226]) line(c, [[-30, y], [38, y]], 6, '#d79c57');
   line(c, [[4, -276], [90, -300], [164, -226]], 4, '#d8432f');
   gouache(c, rect(c, 146, -92, 32, 26, 4), '#aab4ba', { line: 6 });
-  line(c, [[162, -64], [162, -38]], 7, '#eef3f0');
+  const stab = o.stab ?? 0;
+  line(c, [[162, -64], [162, -38 + stab]], 7, '#eef3f0');
   blob(c, round(108, -172, 82, 46, r, 0.006), '#efe3c6', { line: 8, dx: -8, dy: -6 });
   for (const x of [80, 134]) {
     if (o.eye === 'shut') line(c, [[x - 15, -180], [x, -170], [x + 15, -180]], 7);
@@ -362,6 +363,101 @@ function bench(c: Ctx, y: number): void {
   gouache(c, rect(c, 380, y, 1000, 46, 12), '#8a5a34', { line: 11 });
   for (const x of [440, 1270]) gouache(c, rect(c, x, y + 44, 44, 500), '#7a4d2c', { line: 9 });
   for (const [x, w] of [[520, 180], [860, 240], [1130, 120]] as const) line(c, [[x, y + 20], [x + w / 2, y + 25], [x + w, y + 19]], 4, 'rgba(60,30,20,.45)');
+}
+/**
+ * The two of them at work, the way it is really done: she sits at the needle end, both hands flat
+ * on the cloth either side of the needle, and her foot rocks the treadle that turns the wheel.
+ * `i` is one of four drawings of a single stitch.
+ */
+function sewing(c: Ctx, i: number, r: () => number): void {
+  const push = [0, 7, 14, 6][i]!;
+  const rock = [-0.13, -0.03, 0.11, 0.03][i]!;
+  const turn = (i / 4) * Math.PI * 2;
+  const top = 560;
+  // The stool, and the iron stand with its flywheel, belt and treadle.
+  for (const [x, dx] of [[510, -22], [610, 20]] as const) line(c, [[x, 650], [x + dx, 838]], 20), line(c, [[x, 650], [x + dx, 838]], 9, '#8a5a34');
+  gouache(c, rect(c, 466, 630, 190, 30, 14), '#a86f40', { line: 9 });
+  for (const [w, col] of [[22, INK], [10, '#4b4656']] as const) {
+    line(c, [[850, top + 40], [820, 700], [800, 836]], w, col);
+    line(c, [[1230, top + 40], [1260, 700], [1280, 836]], w, col);
+    line(c, [[822, 740], [1262, 740]], w, col);
+  }
+  line(c, [[1192, top - 130], [1210, 690]], 6, '#6a3f24');
+  line(c, [[1254, top - 130], [1066, 690]], 6, '#6a3f24');
+  for (const [w, col] of [[24, INK], [12, '#6a6478']] as const) {
+    c.beginPath();
+    c.arc(1138, 690, 74, 0, Math.PI * 2);
+    c.lineWidth = w;
+    c.strokeStyle = col;
+    c.stroke();
+  }
+  for (let k = 0; k < 6; k++) line(c, [[1138, 690], [1138 + Math.cos(turn + k * 1.047) * 66, 690 + Math.sin(turn + k * 1.047) * 66]], 7);
+  c.save();
+  c.translate(900, 822);
+  c.rotate(rock);
+  gouache(c, rect(c, -110, -10, 220, 24, 8), '#5a5468', { line: 9 });
+  for (const x of [-70, -30, 10, 50]) line(c, [[x, 2], [x + 22, 2]], 5);
+  c.restore();
+  line(c, [[1000, 822 + rock * 100], [1138 + Math.cos(turn) * 34, 690 + Math.sin(turn) * 34]], 9);
+  // Her far arm goes round behind the needle.
+  hose(c, [640, 402], [912 + push, top - 26], 38, 30, '#4d6f76');
+  // The bench, and the machine turned to face its needle toward her.
+  gouache(c, rect(c, 720, top, 660, 44, 12), '#8a5a34', { line: 11 });
+  for (const [x, w] of [[1010, 180], [1230, 100]] as const) line(c, [[x, top + 20], [x + w / 2, top + 25], [x + w, top + 19]], 4, 'rgba(60,30,20,.45)');
+  c.save();
+  c.translate(1040, top + 4);
+  c.scale(-1.06, 1.06);
+  oldMachine(c, { eye: 'open', mouth: 'smile', look: [0.7, 0.35], spin: -turn, stab: [0, 12, 4, -6][i]! }, r);
+  c.restore();
+  // The cloth: out of her lap, flat under the needle, and off the back of the bench.
+  gouache(c, () => blobPath(c, [[640, 640], [676, 580], [722, top - 12], [800, top - 16], [960, top - 14], [1010, top - 4], [990, top + 12], [900, top + 10], [850, top + 40], [800, top + 96], [742, top + 70], [700, top + 110], [650, 690]]), '#e9dcc0', { line: 8 });
+  c.save();
+  c.setLineDash([12, 10]);
+  c.lineDashOffset = -push * 1.6;
+  line(c, [[868, top - 6], [930, top - 5], [1000, top - 1]], 5, '#d8432f');
+  c.restore();
+  for (const [x, y, col] of [[748, top + 24, '#e8b03a'], [690, 640, '#3f7fc4']] as const) gouache(c, rect(c, x, y, 40, 36, 4), col, { line: 6 });
+  blob(c, round(930 + push, top - 20, 27, 15, r, 0.02), '#e2bd94', { line: 7, shade: 0.08 });
+  // Her: skirt over the knee, one shoe on the treadle.
+  c.save();
+  c.translate(872, 800 + rock * -20);
+  c.rotate(rock);
+  shoe(c, 0, 0, 27, 0, '#7a3d52', r);
+  c.restore();
+  hose(c, [768, 672], [866, 786 + rock * -16], -14, 28, '#c9879c');
+  gouache(c, () => blobPath(c, [[480, 600], [540, 548], [640, 560], [764, 604], [812, 660], [796, 744], [704, 742], [600, 700], [500, 700], [468, 650]]), '#4d6f76', { line: 9, dx: -10, dy: -10 });
+  gouache(c, () => blobPath(c, [[484, 640], [492, 500], [540, 384], [620, 350], [676, 396], [668, 500], [650, 640], [560, 668]]), '#5b7f86', { line: 9, dx: -12, dy: -8 });
+  line(c, [[508, 588], [580, 612], [652, 590]], 13, '#e6d9c0');
+  gouache(c, () => blobPath(c, [[566, 392], [590, 330], [640, 320], [664, 392], [620, 412]]), '#f0cfa8', { line: 8 });
+  gouache(c, () => blobPath(c, [[540, 384], [600, 366], [680, 392], [668, 420], [600, 400], [548, 416]]), '#e6d9c0', { line: 7 });
+  // Head bent over her work, so there is only hair, an ear, and the rim of the old spectacles.
+  c.save();
+  c.translate(656 + push * 0.2, 286);
+  c.rotate(0.2);
+  gouache(c, () => blobPath(c, [[-10, 72], [44, 76], [76, 38], [88, 10], [74, -34], [0, -70], [-60, -10]]), '#f0cfa8', { line: 9 });
+  for (const [w, col] of [[14, INK], [6, '#d9b252']] as const) {
+    line(c, [[18, 4], [66, 6]], w, col);
+    c.beginPath();
+    c.ellipse(74, 10, 9, 22, 0, 0, Math.PI * 2);
+    c.lineWidth = w * 0.8;
+    c.strokeStyle = col;
+    c.stroke();
+  }
+  blob(c, round(56, 42, 12, 8, r), '#e88f7f', { line: 0, shade: 0 });
+  gouache(c, () => blobPath(c, [[-66, 44], [-82, -20], [-40, -76], [30, -72], [62, -30], [30, -8], [16, 30], [-10, 66]]), '#c4bcc2', { line: 8, dx: -8, dy: -8 });
+  for (const q of [0, 1, 2, 3]) line(c, [[34 - q * 12, -26 + q * 6], [-6 - q * 8, 4 + q * 8], [-44 - q * 4, 14 + q * 6]], 4, 'rgba(70,56,66,.4)');
+  blob(c, round(12, 14, 13, 17, r, 0.01), '#f0cfa8', { line: 6 });
+  blob(c, round(-76, 22, 36, 34, r, 0.01), '#b3aab2', { line: 7, dx: -6, dy: -6 });
+  line(c, [[-96, 10], [-78, 20], [-62, 38]], 4, 'rgba(70,56,66,.6)');
+  line(c, [[-116, 2], [-40, 40]], 5, '#d9b252');
+  gouache(c, () => blobPath(c, [[-96, -42], [0, -70], [104, -52], [66, -38], [56, -116], [0, -138], [-58, -112], [-64, -34]]), '#7a3d52', { line: 9 });
+  star(c, 20, -70, 17, '#f2c230');
+  c.restore();
+  // The near arm last: it is nearest.
+  hose(c, [576, 420], [806 + push, top - 26], 66, 36, '#5b7f86');
+  blob(c, round(778 + push, top - 32, 13, 21, r, 0.02), '#e6d9c0', { line: 7, shade: 0 });
+  blob(c, round(818 + push, top - 20, 29, 15, r, 0.02), '#f0cfa8', { line: 7, shade: 0.08 });
+  for (const q of [0, 1, 2]) line(c, [[826 + push, top - 26 + q * 6], [842 + push, top - 25 + q * 6]], 4);
 }
 /** Shears, pins and thread, big and dark against the lens. */
 function clutter(c: Ctx, y: number, col: string): void {
@@ -507,13 +603,8 @@ const PLATES: Record<CardArt, Sheet[]> = {
         at(c, 1040, y - 2, 0.9, () => { gouache(c, () => blobPath(c, [[-70, 0], [-60, -80], [0, -100], [60, -80], [70, 0]]), '#e6d9c0', { line: 7 }); star(c, 0, -46, 20, '#c9879c'); });
       }
     } },
-    lamplight(820, 330, 820, '255,200,120', 0.24, 0.8),
-    { depth: 1, draw: (c) => bench(c, 650) },
-    { depth: 1, frames: 4, draw: (c, _i, r) => at(c, 640, 560, 1.4, () => seamstress(c, false, r)) },
-    { depth: 1.02, frames: 4, draw: (c, i, r) => {
-      gouache(c, () => blobPath(c, [[700, 652], [760, 616], [1000, 628], [1180, 640], [1320, 730], [1270, 800], [1180, 700], [900, 664]]), '#e9dcc0', { line: 8 });
-      at(c, 1000, 654, 1.12, () => oldMachine(c, { eye: 'open', mouth: 'smile', look: [-0.6, 0], spin: i * 0.33 }, r));
-    } },
+    lamplight(860, 330, 820, '255,200,120', 0.24, 0.8),
+    { depth: 1, frames: 4, draw: (c, i, r) => at(c, 124, 122, 0.86, () => sewing(c, i, r)) },
     { depth: 1.55, draw: (c) => soft(c, 10, (q) => clutter(q, 1000, '#24140f')) },
     shade('40,14,10', 0.7, 860, 430, 380, 1100),
   ],

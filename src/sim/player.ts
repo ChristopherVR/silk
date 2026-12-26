@@ -2,6 +2,7 @@ import { PLAYER, WEAPONS, derive, movesetOf, specialTicks, swingOf } from './dat
 import { normalize } from './math.ts';
 import { Btn, DT, type Player, type PlayerInput, type PlayerState, type Profile } from './types.ts';
 import { carriedAt, spillAt, zipAt } from './terrain.ts';
+import { onStage, tread } from './stage.ts';
 import { confine, driftAt, springAt, type Arena, type Zone } from './zone.ts';
 
 export interface PlayerEnv {
@@ -27,7 +28,7 @@ export function createPlayer(id: number, slot: number, profile: Profile, x: numb
     id, slot, name: profile.name, hero: profile.hero, stats: { ...profile.stats }, buttons: profile.buttons,
     weapon: profile.bag.weapon, item: profile.bag.item, itemCount: profile.bag.item ? (profile.bag.items[profile.bag.item] ?? 0) : 0,
     mods, charms: [...profile.bag.worn], trims: [], offer: [],
-    x, y, dx: 0, dy: 1, kx: 0, ky: 0, tx: x, ty: y, sx: 0, sy: 0, safeX: x, safeY: y,
+    x, y, dx: 0, dy: 1, kx: 0, ky: 0, tx: x, ty: y, sx: 0, sy: 0, air: 0, leap: 0, safeX: x, safeY: y,
     state: 'free', t: 0, combo: 0, swing: 0, art: '', charge: 0, linger: 0, rush: 0, counter: 0, hook: null, landed: false,
     verve: 0, verveRest: 0, recent: [],
     hp: mods.hp, stamina: mods.stamina, staminaDelay: 0,
@@ -69,7 +70,7 @@ export function zipLeg(p: Player): { n: number; into: number; on: boolean } {
 }
 
 /** Try to start the buffered action. Souls rule: any stamina at all is enough to act. */
-function startQueued(p: Player, input: PlayerInput, allowed: number): boolean {
+function startQueued(p: Player, input: PlayerInput, allowed: number, stage = false): boolean {
   const q = p.queued & allowed;
   if (!q) return false;
   const [mx, my] = normalize(input.mx, input.my);
@@ -87,7 +88,8 @@ function startQueued(p: Player, input: PlayerInput, allowed: number): boolean {
     p.itemCount--;
     setState(p, 'item');
   } else if (q === Btn.Special) {
-    const grand = thread && p.meter >= PLAYER.grand.meter;
+    // Nobody has a hand free for thread on a stage, so a full meter is spent whole.
+    const grand = (thread || stage) && p.meter >= PLAYER.grand.meter;
     if (p.meter < p.mods.specialCost) return false;
     p.meter -= grand ? PLAYER.grand.meter : p.mods.specialCost;
     setState(p, 'special');
@@ -145,10 +147,12 @@ export function idlePlayer(p: Player, input: PlayerInput): number {
  * Advance one player by one input. Touches nothing but `p`, so the client can run the
  * very same function to predict its own players. Anything that affects others belongs in world.ts.
  */
-export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void {
-  const pressed = input.buttons & ~p.prevButtons;
-  p.prevButtons = input.buttons;
-  p.lastSeq = input.seq;
+export function stepPlayer(p: Player, raw: PlayerInput, env: PlayerEnv): void {
+  const stage = !!env.zone.stage;
+  const input = stage ? onStage(p, raw) : raw;
+  const pressed = raw.buttons & ~p.prevButtons;
+  p.prevButtons = raw.buttons;
+  p.lastSeq = raw.seq;
   p.t++;
   if (p.iframes > 0) p.iframes--;
   if (p.starch > 0) p.starch--;
@@ -190,7 +194,7 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
 
   switch (p.state) {
     case 'free':
-      if (startQueued(p, input, ANY)) break;
+      if (startQueued(p, input, ANY, stage)) break;
       if (input.buttons & Btn.Thread && p.stamina > 0) {
         setState(p, 'thread');
         break;
@@ -226,7 +230,7 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
       if (p.t >= end + s.recover) {
         if (p.state === 'attack') p.linger = PLAYER.window.linger;
         setState(p, 'free');
-      } else if (p.t >= end + s.recover * 0.45) startQueued(p, input, ANY & ~(Btn.Heal | Btn.Item));
+      } else if (p.t >= end + s.recover * 0.45) startQueued(p, input, ANY & ~(Btn.Heal | Btn.Item), stage);
       break;
     }
     case 'dodge': {
@@ -242,7 +246,7 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
       break;
     }
     case 'sprint':
-      if (startQueued(p, input, ANY)) break;
+      if (startQueued(p, input, ANY, stage)) break;
       walk = PLAYER.sprint.speed;
       // Free on the road: these are long roads. In a fight it costs breath.
       if (p.inArena) {
@@ -270,7 +274,7 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
           p.rush = PLAYER.window.rush + 6;
         } else startQueued(p, input, Btn.Dodge | Btn.Parry);
       } else if (p.t >= PLAYER.cast.ticks) setState(p, 'free');
-      else if (p.t >= PLAYER.cast.at + 9) startQueued(p, input, ANY & ~(Btn.Heal | Btn.Item));
+      else if (p.t >= PLAYER.cast.at + 9) startQueued(p, input, ANY & ~(Btn.Heal | Btn.Item), stage);
       break;
     case 'parry':
       if (p.t >= PLAYER.parry.ticks) setState(p, 'free');
@@ -309,7 +313,7 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
         p.dy = my;
       }
       if (!(input.buttons & Btn.Thread) || p.stamina <= 0) setState(p, 'free');
-      startQueued(p, input, ANY);
+      startQueued(p, input, ANY, stage);
       break;
     case 'hurt':
       if (p.t >= PLAYER.hurt.ticks) setState(p, 'free');
@@ -371,6 +375,7 @@ export function stepPlayer(p: Player, input: PlayerInput, env: PlayerEnv): void 
     vx = mx * throttle * p.mods.speed * walk;
     vy = my * throttle * p.mods.speed * walk;
   }
+  if (stage) return tread(p, raw, pressed, vx, vy, walk, env);
   const { grip, pace } = (!p.inArena && spillAt(env.zone, p.x, p.y)) || { grip: 1, pace: 1 };
   // Feet answer late on ice. Anything more than walking still has some say.
   const hold = grip === 1 ? 1 : walk || p.state === 'free' ? grip : Math.min(1, grip * 6);

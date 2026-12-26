@@ -7,3 +7,4 @@ shots/
 tools/.cache/
 tools/audio/score.json
 __pycache__/
+tools/audio/takes

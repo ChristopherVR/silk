@@ -88,7 +88,7 @@ const STATES: PlayerState[] = ['free', 'sprint', 'cast', 'attack', 'heavy', 'dod
 const player = shape<Player>({
   id, slot: int(0, MAX_PLAYERS - 1), name: text(14), hero, stats, buttons: int(0, 1e9), weapon, item, itemCount: int(0, 99), mods,
   charms: list(charm, 8), trims: list(trim, 80), offer: list(trim, 3),
-  x: where, y: where, dx: num(-2, 2), dy: num(-2, 2), kx: much, ky: much, tx: where, ty: where, sx: much, sy: much, safeX: where, safeY: where,
+  x: where, y: where, dx: num(-2, 2), dy: num(-2, 2), kx: much, ky: much, tx: where, ty: where, sx: much, sy: much, air: ticks, leap: ticks, safeX: where, safeY: where,
   state: one(...STATES), t: ticks, combo: int(0, 99), art: one(...ART_IDS, 'grand', ''), charge: ticks, linger: ticks, rush: ticks, counter: ticks,
   hook: orNull(spot), landed: yes, verve: num(0, 100), verveRest: ticks, recent: list(plain, 12), swing: much,
   hp: much, stamina: much, staminaDelay: ticks, flasks: num(0, 99), meter: num(0, 1000), iframes: ticks, starch: ticks, sugar: ticks, struggle: much,
@@ -140,7 +140,7 @@ const EVENTS: Record<string, Fields> = Object.fromEntries([
   ...says({ ...who, x2: where, y2: where, caught: yes }, 'cast'),
   ...says({ ...at, n: much, big: yes, id }, 'hit'),
   ...says({ ...who, n: much }, 'ouch'),
-  ...says(who, 'parry', 'evade', 'slip', 'wound', 'grand', 'dodge', 'heal', 'special', 'down', 'revived', 'levelup', 'shoot', 'use', 'freed', 'pinned'),
+  ...says(who, 'parry', 'evade', 'slip', 'wound', 'grand', 'dodge', 'heal', 'special', 'down', 'revived', 'levelup', 'shoot', 'use', 'freed', 'pinned', 'hop', 'land'),
   ...says({ ...at, id: maybe(id) }, 'poof'),
   ...says(at, 'launch', 'splat', 'slam', 'bonk', 'roar', 'pins', 'snare', 'pickup', 'break', 'whoosh', 'clank', 'boom', 'snap', 'pop', 'lever', 'chest', 'reveal', 'boing', 'lit', 'honk', 'solved'),
   ...says({ who: id, what: one('weapon', 'charm', 'item', 'wax'), id: gear, n: much }, 'loot'),

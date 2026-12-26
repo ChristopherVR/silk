@@ -7,7 +7,7 @@ import { angleDiff, clamp, lerp } from '../sim/math.ts';
 import { idlePlayer, isStanding, setState, stepPlayer } from '../sim/player.ts';
 import { MAX_PAST } from '../sim/threats.ts';
 import { TICK_RATE, type Enemy, type GameEvent, type MobKind, type Player, type PlayerInput, type Projectile, type Threat, type World } from '../sim/types.ts';
-import { envOf } from '../sim/world.ts';
+import { envOf, footlights } from '../sim/world.ts';
 
 /** One of our own players: a little ahead of the room, or half a second ahead of it, and corrected by snapshots. */
 export interface Runner {
@@ -214,8 +214,9 @@ export class Foresight {
         idlePlayer(r.now, i);
         if (i.seen) r.now.seen = Math.max(r.now.seen, i.seen);
       } else {
+        const { air } = r.now;
         stepPlayer(r.now, i, { ...env, tick: latest.tick + r.unacked.length });
-        if (i.seen) this.act(r, r.now, i, latest);
+        if (i.seen) this.act(r, r.now, i, latest, env.zone.stage ? air : null);
       }
       ahead = r.unacked.length;
       r.ex *= 0.85;
@@ -255,8 +256,8 @@ export class Foresight {
     return met;
   }
 
-  /** Everything this input does, as far as can be told from here. */
-  private act(r: Runner, p: Player, i: PlayerInput, latest: Snapshot): void {
+  /** Everything this input does, as far as can be told from here. `air`: on a stage, how long their feet had been off it. */
+  private act(r: Runner, p: Player, i: PlayerInput, latest: Snapshot, air: number | null): void {
     const foes = this.foes();
     const w = this.stage(p, foes, [], latest.players.filter((o) => o.id !== p.id));
     w.by = { own: p.id, seq: i.seq };
@@ -265,6 +266,7 @@ export class Foresight {
     p.seen = Math.max(seen, i.seen!);
     const was = { ...p };
     resolveSwing(w, p);
+    if (air !== null) footlights(w, p, air);
     const gain = gainOf(was, p);
     if (gain) r.gains.set(i.seq, gain);
     this.shots.push(...w.projectiles);

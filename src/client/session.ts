@@ -3,7 +3,7 @@ import { lerp } from '../sim/math.ts';
 import type { Bag } from '../sim/data.ts';
 import type { Act, Campaign, HeroId, PlayerInput, Profile, World } from '../sim/types.ts';
 import { Foresight, runner, type Runner, type View as Scene } from './foresight.ts';
-import type { Device } from './input.ts';
+import type { Device } from './controls/input.ts';
 import { Couch } from './links/couch.ts';
 import { Dial } from './links/dial.ts';
 import { Host } from './links/host.ts';

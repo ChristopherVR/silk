@@ -99,7 +99,7 @@ const washing: WallPaint = (c, w, h, r, i) => {
 };
 
 /** The walls of the house. The ones that only one place has are in its own file in looks/. */
-export const WALLS: Record<Exclude<Theme, Place | 'musicbox' | 'sill'>, WallPaint> = {
+export const WALLS: Record<Exclude<Theme, Place | 'musicbox' | 'sill' | 'theatre'>, WallPaint> = {
   // Buttoned satin, like the lid of a good box.
   box: (c, w, h, r) => {
     rect(c, '#8f4350', 0, -h, w + 0.5, h);

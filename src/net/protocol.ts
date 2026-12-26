@@ -10,7 +10,7 @@ import { isPassing } from '../sim/voyage.ts';
 import { LAMPS, START } from '../sim/zone.ts';
 
 /** Bump whenever message shapes or sim behaviour change: mismatched clients are turned away. */
-export const PROTOCOL = 11;
+export const PROTOCOL = 12;
 
 /** No vowels: codes stay pronounceable-ish and never spell anything. Five of them is three million rooms to guess at. */
 export const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';

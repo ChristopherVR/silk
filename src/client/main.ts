@@ -5,23 +5,31 @@ import { cleanCode } from '../net/protocol.ts';
 import { HEROES, HERO_IDS } from '../sim/data.ts';
 import { puzzleFlag } from '../sim/puzzles.ts';
 import { CURIOS, LINES, NAMES, cuesBetween, sceneAt, talkFor } from '../sim/story.ts';
-import { Btn, DT, type HeroId } from '../sim/types.ts';
+import { Btn, DT, type GameEvent, type HeroId } from '../sim/types.ts';
 import { zoneOf } from '../sim/world.ts';
-import { ZONES } from '../sim/zone.ts';
+import { LAMPS, ZONES, openMask, stands } from '../sim/zone.ts';
 import { autoAim } from './aim.ts';
 import { LIVELY } from './art/found.ts';
 import { drawProp } from './art/props.ts';
-import { audioState, cue, muffle, setAir, setHeat, setTrack, startAudio, toggleMute } from './audio.ts';
+import { audioState, cue, fx, muffle, setAir, setHeat, setTrack, startAudio, toggleMute } from './audio.ts';
 import { openBook } from './book.ts';
 import { Foley, playEvent } from './foley.ts';
 import { Hud } from './hud.ts';
-import { NEUTRAL, endInputTick, joiners, padNav, pads, read, setMenus, startInput, type Device, type Nav } from './input.ts';
-import { SOLO, VIA, buildTitle, heroPicks, openControls, openSettings, sheet, type TitleChoice } from './menus.ts';
+import { NEUTRAL, endInputTick, isPad, joiners, padNav, read, setMenus, startInput, taps, type Device, type Nav, type Raw, type Tap } from './controls/input.ts';
+import { deviceName, keyFor, write } from './controls/glyphs.ts';
+import { codesFor } from './controls/bindings.ts';
+import { openControls } from './controls/page.ts';
+import { padAt, pads, rumble } from './controls/pads.ts';
+import { Atlas, MiniMap, drawPlaceMap, whereIs } from './atlas.ts';
+import { px, py, setFront, toFloor } from './iso.ts';
+import { Lobby } from './lobby.ts';
+import { LockOn, towards } from './lock.ts';
+import { SOLO, VIA, buildTitle, heroPicks, openSettings, sheet, type TitleChoice } from './menus.ts';
 import { loadPacks } from './packs.ts';
 import { Panels, type PanelKind } from './panels.ts';
 import { Renderer } from './renderer.ts';
 import { Score } from './score.ts';
-import { Visit, loadHero, loadStory, resetStory, saveHero, saveStory, slip } from './saves.ts';
+import { Visit, addTime, loadHero, loadStory, resetStory, saveHero, saveStory, slip } from './saves.ts';
 import { Session, type Local, type Mode, type View } from './session.ts';
 import { onSettings, settings } from './settings.ts';
 import { Speech } from './speech.ts';
@@ -35,6 +43,16 @@ const hud = new Hud(document.querySelector<HTMLElement>('#hud')!);
 const renderer = new Renderer();
 const panels = new Panels(document.body);
 const speech = new Speech();
+const atlas = new Atlas();
+const mini = new MiniMap(atlas);
+/** Who each device here has its eye on. */
+const locks = new Map<Device, LockOn>();
+const lockOf = (d: Device): LockOn => {
+  let l = locks.get(d);
+  if (!l) locks.set(d, (l = new LockOn()));
+  return l;
+};
+let lobby: Lobby | null = null;
 let session: Session | null = null;
 let lastView: View | null = null;
 let visit: Visit | null = null;
@@ -62,8 +80,12 @@ function showTitle(why = ''): void {
     play: (c) => start({ online: false }, c),
     host: (c, server) => start({ online: true, code: '', server }, c),
     join: (c, room) => start({ online: true, code: room }, c),
+    together: (c) => {
+      lobby = new Lobby(document.body, c.hero, (seats) => start({ online: false }, { ...c, hero: seats[0]!.hero }, seats), () => void (lobby = null));
+    },
     restart: (c) => {
       resetStory(c.tier);
+      atlas.forget();
       showTitle('Back to the first page.');
     },
   });
@@ -71,7 +93,7 @@ function showTitle(why = ''): void {
   if (menu.hidden || !anyScreen()) openScreen(menu, null, menu.querySelector<HTMLElement>('.btn.main')!);
 }
 
-function start(mode: Mode, c: TitleChoice): void {
+function start(mode: Mode, c: TitleChoice, seats: { device: Device; hero: HeroId }[] = []): void {
   if (session) return;
   startAudio();
   hero = c.hero;
@@ -80,14 +102,14 @@ function start(mode: Mode, c: TitleChoice): void {
   title.note(mode.online ? 'Threading the line…' : '');
   visit = mode.online && mode.code ? new Visit(loadStory()) : null;
   // Whoever pressed Play with a pad plays with the pad.
-  const pad = pads().find((p) => p.buttons.some((b) => b.pressed));
-  const device: Device = pad ? (`pad${pad.index}` as Device) : lastPointer === 'touch' ? 'touch' : 'keys';
+  const pad = pads().find((p) => p.down.some(Boolean));
+  const device: Device = seats[0] ? seats[0].device : pad ? (`pad${pad.index}` as Device) : lastPointer === 'touch' ? 'touch' : 'keys';
   document.body.classList.toggle('touch', device === 'touch');
   if (device === 'touch') fillScreen();
-  const me: Session = session = new Session(mode, [{ profile: loadHero(0, hero, c.name), device }], { ...loadStory(), difficulty: c.tier }, {
+  const me: Session = session = new Session(mode, seats.length ? seats.map((s, i) => ({ profile: loadHero(i, s.hero, i ? HEROES[s.hero].name : c.name), device: s.device })) : [{ profile: loadHero(0, hero, c.name), device }], { ...loadStory(), difficulty: c.tier }, {
     onReady: (room) => {
       closeScreen(menu);
-      if (device !== 'touch') sticky.add(device);
+      for (const d of session?.usedDevices ?? []) if (d !== 'touch') sticky.add(d);
       hud.show(true);
       if (device === 'touch' && innerHeight > innerWidth) hud.say('Turn your phone on its side for a wider view', 5000);
       if (!room) return;
@@ -125,12 +147,17 @@ function leave(why = ''): void {
   sticky.clear();
   foley = new Foley();
   renderer.reset();
+  setFront(false);
+  locks.clear();
+  mini.root.hidden = true;
   pad.update(null, 0);
   hud.show(false);
   if (!SOLO) history.replaceState(null, '', location.pathname);
   showTitle(why);
 }
 
+/** Seconds since they were last added up. */
+let played = 0;
 function persist(): void {
   if (!session?.locals.length) return;
   for (const l of session.locals) {
@@ -138,6 +165,9 @@ function persist(): void {
     // Only whoever sat down here. Somebody else's hero is not the host's to rewrite.
     if (p && p.hero === l.hero) saveHero(l.seat, p, l.bag);
   }
+  atlas.save();
+  addTime(played);
+  played = 0;
   saveStory(visit ? visit.hear(session.campaign) : session.campaign);
 }
 
@@ -288,29 +318,58 @@ addEventListener('keydown', (e) => {
 
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
-  if (e.code === 'KeyM') {
-    const off = toggleMute();
-    if (session) hud.say(off ? 'Sound off' : 'Sound on');
-  }
-  if (e.code === 'KeyE' && talk && !e.repeat) document.querySelector<HTMLElement>('.talk .btn')?.click();
-  if (!session || anyScreen() || e.repeat) return;
-  if (e.code === 'Escape') {
-    // The menu code also listens for Escape, and would shut this again.
-    e.stopImmediatePropagation();
-    pause();
-  }
-  const kit = e.code === 'Tab' ? 'keys' : e.code === 'Numpad9' ? 'keys2' : null;
-  const l = kit && session.locals.find((o) => o.device === kit);
-  if (l) {
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    rummage(l);
-  }
+  // The key that began the conversation carries it on.
+  if (talk && owner && !e.repeat && !isPad(owner) && owner !== 'touch' && codesFor(owner, 'interact').includes(e.code)) document.querySelector<HTMLElement>('.talk .btn')?.click();
 }, true);
 function rummage(l: Local): void {
   if (lastView?.fight === 'active') hud.say('No time to rummage');
   else if (!lastView?.scene) openPanel(l, 'kit');
 }
+
+/** The map of wherever we are, and of anywhere else you have been. */
+let reading: Device | null = null;
+function openMap(l: Local): void {
+  if (!session || !lastView || anyScreen() || lastView.scene) return;
+  const view = lastView;
+  if (view.fight === 'active') return hud.say('No time to read a map');
+  if (zoneOf(view).stage) return hud.say('There is only one way to go up here');
+  owner = reading = l.device;
+  const mine = session.locals.map((o) => o.pid);
+  const lit = new Set(LAMPS.filter((o) => view.flags.includes(`lamp:${o.id}`)).map((o) => o.zone));
+  const places = [view.zone, ...Object.values(ZONES).filter((z) => z.id !== view.zone && !z.stage && lit.has(z.id) && stands(z, view.flags) && (atlas.walked.been(z.id) || z.id === 'quilt')).map((z) => z.id)];
+  const sheetOf = el('div', 'chart');
+  const name = el('p', 'tag');
+  const show = (id: string) => {
+    const here = id === view.zone;
+    const z = here ? zoneOf(view) : ZONES[id]!;
+    sheetOf.replaceChildren(drawPlaceMap(atlas, id, here ? view.open : openMask(z, view.flags), here ? view : null, view.flags, mine));
+    const me = here && view.players.find((p) => p.id === l.pid);
+    name.textContent = me ? `You are here: ${whereIs(z, me)}` : z.name;
+    [...tabs.children].forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === id)));
+  };
+  const tabs = el('div', 'tabs', '', ...(places.length > 1 ? places.map((id) => {
+    const b = button(id === view.zone ? 'Here' : ZONES[id]!.name.replace(/^The /, ''), 'tab', () => show(id));
+    b.dataset.id = id;
+    return b;
+  }) : []));
+  sheet(document.body, 'Map', [tabs, sheetOf, name], 'Fold it up', () => void (reading = null));
+  show(view.zone);
+}
+
+addEventListener('gamepadconnected', (e) => {
+  const p = padAt(e.gamepad.index);
+  if (!p) return;
+  if (session) hud.say(p.known ? `${deviceName(`pad${p.index}`)} connected` : 'New controller. Set it up under Controls.');
+  else if (!p.known && !lobby) title.note('That controller is a new one on me. Set it up under Controls.');
+});
+addEventListener('gamepaddisconnected', (e) => {
+  const device: Device = `pad${e.gamepad.index}`;
+  lobby?.lost(device);
+  if (!session?.usedDevices.includes(device)) return;
+  // Batteries are no way to lose a fight.
+  hud.say('A controller has gone. Plug it back in to carry on.', 7000);
+  if (!session.online) pause();
+});
 
 addEventListener('pagehide', persist);
 document.addEventListener('visibilitychange', () => {
@@ -347,15 +406,47 @@ let narrating = false;
 
 function handlePads(now: number): void {
   for (const { nav, device } of padNav(now)) {
-    if (knock(nav)) continue;
-    if (anyScreen()) {
-      if (!owner || owner === device || nav === 'pause') navigate(nav);
-    } else if (session?.usedDevices.includes(device)) {
-      const l = session.locals.find((o) => o.device === device);
-      if (nav === 'pause') pause();
-      else if (nav === 'kit' && l && lastView?.fight !== 'active' && !lastView?.scene) openPanel(l, 'kit');
+    if (lobby) {
+      lobby.nav(device, nav);
+      continue;
     }
+    if (knock(nav)) continue;
+    if (anyScreen() && (!owner || owner === device || nav === 'pause')) navigate(nav);
   }
+}
+
+/** The presses that are this browser's business: menus, the map, and who you are looking at. */
+function handleTaps(s: Session): void {
+  const busy = anyScreen();
+  const heard: [Local, Set<Tap>][] = s.locals.map((l) => [l, taps(l.device, lockOf(l.device).id !== null)]);
+  if (busy || !lastView) return;
+  for (const [l, got] of heard) {
+    if (!got.size) continue;
+    if (got.has('pause')) return pause();
+    if (got.has('kit')) return rummage(l);
+    if (got.has('map')) return openMap(l);
+    if (got.has('mute')) hud.say(toggleMute() ? 'Sound off' : 'Sound on');
+    const me = l.now;
+    if (!me || lastView.scene) continue;
+    const eye = lockOf(l.device);
+    const before = eye.id;
+    const foes = lastView.enemies;
+    if (got.has('lock')) l.device === 'touch' ? eye.cycle(me, foes) : eye.toggle(me, foes);
+    if (got.has('next')) eye.swap(me, foes, 1);
+    if (got.has('prev')) eye.swap(me, foes, -1);
+    if (eye.id !== before) fx(eye.id === null ? 'back' : 'move');
+  }
+}
+/** On one screen, nobody can walk off the edge of it. Takes away only the part of a step that would. */
+function leash(l: Local, s: Session, i: Raw): Raw {
+  if (s.locals.length < 2 || !l.now || !(i.mx || i.my) || !renderer.stretched) return i;
+  const at = renderer.toScreen(l.now.x, l.now.y);
+  let [sx, sy] = [px(i.mx, i.my), py(i.mx, i.my)];
+  const [mx, my] = [innerWidth * 0.07, innerHeight * 0.12];
+  if ((at.x < mx && sx < 0) || (at.x > innerWidth - mx && sx > 0)) sx = 0;
+  if ((at.y < my && sy < 0) || (at.y > innerHeight - my && sy > 0)) sy = 0;
+  const [fx, fy] = toFloor(sx, sy);
+  return { ...i, mx: fx, my: fy };
 }
 
 /** What else is worth a swing: parts of puzzles, wicks and loose walls. */
@@ -372,9 +463,14 @@ function tick(s: Session): void {
   }
   s.step((l) => {
     if (panels.owner === l.pid || (talk && owner === l.device) || (paused && !s.online)) return NEUTRAL;
+    if (reading === l.device) return NEUTRAL;
     const i = read(l.device, l.now ? renderer.toScreen(l.now.x, l.now.y) : { x: 0, y: 0 });
-    if (l.device === 'touch' && l.now && lastView) Object.assign(i, autoAim(l.now, lastView.enemies, i, oddments(lastView)));
-    if (!sticky.has(l.device)) return i;
+    if (l.now && lastView) {
+      const foe = lockOf(l.device).target(l.now, lastView.enemies);
+      if (foe) Object.assign(i, towards(l.now, foe));
+      else if (l.device === 'touch') Object.assign(i, autoAim(l.now, lastView.enemies, i, oddments(lastView)));
+    }
+    if (!sticky.has(l.device)) return leash(l, s, i);
     if (!i.buttons) sticky.delete(l.device);
     return { ...i, buttons: 0 };
   });
@@ -393,11 +489,28 @@ function mix(view: View, mine: number[], dt: number): void {
   foley.watch(view, mine, dt);
 }
 
+/** What a blow feels like, in the hands of whoever gave or took it. */
+function shake(e: GameEvent, s: Session): void {
+  if (!settings.rumble) return;
+  const all = (low: number, high: number, ms: number) => s.locals.forEach((l) => isPad(l.device) && rumble(Number(l.device.slice(3)), low, high, ms));
+  if (e.e === 'slam' || e.e === 'victory') return all(0.7, 0.3, 260);
+  if (e.e === 'roar') return all(0.5, 0.5, 420);
+  if (!('who' in e)) return;
+  const l = s.locals.find((o) => o.pid === e.who);
+  if (!l || !isPad(l.device)) return;
+  const index = Number(l.device.slice(3));
+  if (e.e === 'ouch') rumble(index, Math.min(1, 0.35 + e.n / 60), 0.3, 200);
+  else if (e.e === 'parry' || e.e === 'slip') rumble(index, 0.1, 0.8, 120);
+  else if (e.e === 'art') rumble(index, 0.3, 0.3, 90);
+  else if (e.e === 'down') rumble(index, 1, 0.6, 500);
+}
+
 function hear(view: View, s: Session): void {
   for (const e of view.events) {
     renderer.react(e, view);
     hud.react(e, s, view);
     playEvent(e, view);
+    shake(e, s);
     if (e.e === 'fight') {
       speech.cut(`go${1 + (view.tick % 3)}`);
     } else if (e.e === 'victory') speech.cut('win1');
@@ -420,6 +533,7 @@ function frame(now: number): void {
   last = now;
   handlePads(now);
   const s = session;
+  if (s) handleTaps(s);
   if (!s) {
     setTrack('title');
     setHeat(0);
@@ -439,7 +553,11 @@ function frame(now: number): void {
   }
   const view = s.view(debt / DT);
   if (!view) return renderer.drawTitle(dt);
+  // Where the front row sits has to be settled before anything is drawn, steered or aimed.
+  setFront(!!zoneOf(view).stage);
+  if (lastView && lastView.zone !== view.zone) locks.forEach((o) => o.drop());
   lastView = view;
+  if (!frozen) played += dt;
   // Before anything new is said, or it would be cut off with the scene.
   if (!view.scene && narrating) speech.cut('');
   narrating = !!view.scene;
@@ -456,13 +574,19 @@ function frame(now: number): void {
   mix(view, s.locals.map((l) => l.pid), frozen ? 0 : dt);
   offerTrims(view);
   panels.update(view);
-  renderer.draw(view, s.locals.map((l) => l.pid), s.online, frozen ? 0 : dt);
+  const mine = s.locals.map((l) => l.pid);
+  const eyes = new Map(s.locals.flatMap((l) => (lockOf(l.device).id === null ? [] : [[l.pid, lockOf(l.device).id!] as const])));
+  atlas.walk(view, mine, zoneOf(view));
+  renderer.draw(view, mine, s.online, frozen ? 0 : dt, eyes);
+  // A phone has no corner to spare in a boss fight.
+  mini.update(view, mine, zoneOf(view), settings.minimap && !(view.fight === 'active' && s.usedDevices.includes('touch')), [...eyes.values()], now);
   hud.subtitle(talk ? '' : speech.current, !!view.scene);
   hud.update(view, s, anyScreen());
   const thumb = s.locals.find((l) => l.device === 'touch');
-  pad.update(thumb && !anyScreen() ? view : null, thumb?.pid ?? 0);
+  const near = thumb?.now && view.enemies.some((e) => e.hp > 0 && e.state !== 'sleep' && Math.hypot(e.x - thumb.now!.x, e.y - thumb.now!.y) < 900);
+  pad.update(thumb && !anyScreen() ? view : null, thumb?.pid ?? 0, !!thumb && lockOf('touch').id !== null, !!near);
   skip.hidden = !view.scene || anyScreen();
-  if (view.scene) skip.textContent = `${thumb ? 'Skip' : s.locals[0]?.device === 'keys' ? 'Space: skip' : 'A: skip'}${view.players.length > 1 ? `  (${view.scene.votes.length}/${view.players.length})` : ''}`;
+  if (view.scene) write(skip, `${thumb ? 'Skip' : `${keyFor(s.locals[0]?.device ?? 'keys', 'dodge')} skip`}${view.players.length > 1 ? `  (${view.scene.votes.length}/${view.players.length})` : ''}`);
   if ((sinceSave += dt) > 5) {
     sinceSave = 0;
     persist();
@@ -473,13 +597,21 @@ let reel = { id: '', t: -1 };
 const skip = el('div', 'skip');
 document.querySelector('#hud')!.append(skip);
 skip.onclick = () => void (thumbs.tapped |= Btn.Dodge);
+const unfold = () => {
+  const l = session?.locals.find((o) => o.device === 'touch');
+  if (l) openMap(l);
+};
 const pad = new TouchPad(document.body, {
   pause,
   kit: () => {
     const l = session?.locals.find((o) => o.device === 'touch');
     if (l && !anyScreen()) rummage(l);
   },
+  map: unfold,
 });
+document.querySelector('#hud')!.append(mini.root);
+mini.root.hidden = true;
+mini.root.onclick = unfold;
 
 startInput(stage);
 // A page of its own may not be allowed to build code as it runs, which Pixi otherwise does.
@@ -490,4 +622,4 @@ showTitle();
 requestAnimationFrame(frame);
 
 // Handle for scripts/shots.ts and the console; stripped from production builds.
-if (import.meta.env.DEV) Object.assign(window, { silk: { view: () => lastView, session: () => session, renderer, audio: audioState } });
+if (import.meta.env.DEV) Object.assign(window, { silk: { eyes: () => [...locks.values()].flatMap((l) => l.id ?? []), view: () => lastView, session: () => session, renderer, audio: audioState } });

@@ -5,6 +5,7 @@ import { parseServerMsg } from '../src/net/trust.ts';
 import { Foresight, runner, type View } from '../src/client/foresight.ts';
 import type { BossKind, Campaign, GameEvent, HeroId, Player, PlayerInput, Profile } from '../src/sim/types.ts';
 import { embark, newCampaign } from '../src/sim/world.ts';
+import { BODY } from '../src/sim/stage.ts';
 import { isVoyage } from '../src/sim/voyage.ts';
 import { bossOf, party, zoneWith } from './helpers.ts';
 
@@ -87,7 +88,8 @@ export function farDuel(kind: BossKind, hero: HeroId, line: Line, o: { level?: n
   const { world } = far.room;
   if (trip) embark(world, z.id);
   world.enemies = world.enemies.filter((e) => e.kind === kind);
-  Object.assign(far.truth, { x: a.x - 45, y: a.y + a.r * 0.6 });
+  // On a stage everybody has to come out of the wings on their own feet.
+  Object.assign(far.truth, z.stage ? { x: a.x - a.r + 130, y: a.y - BODY } : { x: a.x - 45, y: a.y + a.r * 0.6 });
   for (let i = 0; i < 90; i++) far.tick(() => ({}));
   return far;
 }

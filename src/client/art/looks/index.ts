@@ -15,6 +15,7 @@ import { QuiltLook } from './quilt.ts';
 import { ReefLook } from './reef.ts';
 import { SillLook } from './sill.ts';
 import { SpiceLook } from './spice.ts';
+import { TheatreLook } from './theatre.ts';
 import type { Look } from './look.ts';
 
 /** Every look there is. A place, or a pack, picks one by name. */
@@ -35,5 +36,6 @@ export const LOOKS: Record<Theme, Look> = {
   reef: new ReefLook(),
   jungle: new JungleLook(),
   moon: new MoonLook(),
+  theatre: new TheatreLook(),
 };
 export const lookOf = (z: Zone): Look => LOOKS[z.theme];

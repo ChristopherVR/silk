@@ -16,8 +16,10 @@
   "ticks": 484
  },
  "intro5": {
-  "stamp": "069f9aa36161b4ec",
-  "ticks": 254
+  "stamp": "6a73389ae782ad03",
+  "words": "08cb1a86d4e8d583",
+  "by": "eleven",
+  "ticks": 277
  },
  "intro6": {
   "stamp": "024e2177885b8316",
@@ -420,8 +422,10 @@
   "ticks": 289
  },
  "baron_intro": {
-  "stamp": "b8a70009dcbe8c14",
-  "ticks": 584
+  "stamp": "a5c339d3eeb38830",
+  "words": "7c1ac4111d5f5471",
+  "by": "eleven",
+  "ticks": 644
  },
  "baron_phase2": {
   "stamp": "a1d4d1ef02594aab",
@@ -890,6 +894,66 @@
  "vane_end": {
   "stamp": "cd68ee602d3976b4",
   "ticks": 334
+ },
+ "poster": {
+  "stamp": "dd2744c0ac8f00d3",
+  "ticks": 650
+ },
+ "panto_intro": {
+  "stamp": "353a32664f0a83e7",
+  "ticks": 399
+ },
+ "panto_phase2": {
+  "stamp": "ff9b971ef1fd14b7",
+  "ticks": 241
+ },
+ "panto_win": {
+  "stamp": "1ad7ccb2ce394fda",
+  "ticks": 352
+ },
+ "panto_end": {
+  "stamp": "54520af9eae3c882",
+  "ticks": 346
+ },
+ "undertow_intro": {
+  "stamp": "822ca46d5dd5f306",
+  "ticks": 367
+ },
+ "undertow_phase2": {
+  "stamp": "07056fbf109a7dd3",
+  "ticks": 190
+ },
+ "undertow_phase3": {
+  "stamp": "189f09aa962047b9",
+  "ticks": 222
+ },
+ "undertow_win": {
+  "stamp": "dd6b61467fd6001e",
+  "ticks": 247
+ },
+ "undertow_end": {
+  "stamp": "e9bced953c498c11",
+  "ticks": 454
+ },
+ "rumble_intro": {
+  "stamp": "69dbf71783917ef4",
+  "ticks": 292
+ },
+ "rumble_phase2": {
+  "stamp": "baa1594e4e691460",
+  "ticks": 229
+ },
+ "rumble_phase3": {
+  "stamp": "f6a2650f7836dc91",
+  "ticks": 239
+ },
+ "rumble_win": {
+  "stamp": "36f732f4a511859a",
+  "ticks": 258
+ },
+ "rumble_end": {
+  "stamp": "7cdd6763a03d4f1d",
+  "ticks": 341
  },
  "go1": {
   "stamp": "ff3d34fb2fe446f5",

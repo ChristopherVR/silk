@@ -244,6 +244,10 @@ def effects(b):
         'vane': lambda: mix(1.4, (whistle(1.3, 300, 760, 420, 640, breath=0.8, wobble=0.03), 0, 0.7), (np.sin(slide(0.7, 330, 470, 390, 520)) * band(noise(0.7), 300, 2400) * 3 * swell(0.7, 0.5, 1), 0.1, 0.7), (horn(0.6, 208, 0.6, 9), 0.5, 0.8)),
         'metronome': lambda: mix(1.2, *[(wood(1500 if k % 2 else 1100, 0.02, 0.12), k * 0.24, 1) for k in range(5)], (bell(784, 0.5, 0.9), 0, 0.4), (horn(0.5, 131, 0.3, 4), 0.5, 0.5)),
         'cactus': lambda: mix(1.0, *[(wood(r(1700, 2300), 0.008, 0.04), r(0, 0.5), 0.6) for _ in range(20)], (horn(0.7, 148, 0.6, 8), 0.1, 0.9), (boing(0.4, 300, 22, 0.3), 0.55, 0.4)),
+        # On the bill at the Penny Theatre.
+        'panto': lambda: mix(1.2, (horn(0.7, 150, 0.6, 7), 0, 0.9), (horn(0.4, 104, 0.5, 5), 0.6, 0.7), *[(wood(r(480, 600), 0.03, 0.12), t, 0.9) for t in (0.1, 0.22, 0.4, 0.47, 0.8)], (rip(0.4, 300, 1600), 0.1, 0.4)),
+        'undertow': lambda: mix(1.5, (np.sin(slide(1.3, 110, 190, 140, 230, 120)) * band(noise(1.3), 120, 1300) * 3 * swell(1.3, 0.5, 1), 0, 0.8), (horn(1.1, 70, 0.35, 6), 0.1, 1), (ratchet(1.0, 9, 15, 460, 0.03), 0.1, 0.5), (whistle(0.9, 240, 420, 300, breath=0.7), 0.3, 0.4)),
+        'rumble': lambda: mix(1.8, *[(band(noise(0.22), 60, r(500, 1500)) * swell(0.22, 0.4, 1), k * 0.075, r(0.6, 1.1)) for k in range(18)], (tin(170, 0.5, 1.5), 0, 0.8), (tin(263, 0.4, 1.2), 0.3, 0.5), (horn(0.8, 84, 0.4), 0.15, 0.5)),
         'other': lambda: mix(1.1, (horn(0.9, 90, 0.5), 0, 1), (puff(150, 900, 0.2, 0.8, 0.04), 0, 0.6)),
     }
     mobs = {
@@ -281,6 +285,8 @@ def effects(b):
         'hitbig': (0.72, 3, lambda i: mix(0.5, (thud(r(80, 95), 0.12), 0, 1), (wood(r(180, 230), 0.06), 0, 0.8), (puff(400, 4000, 0.06, 0.4, 0.001), 0, 0.9), (tin(r(300, 380), 0.1, 0.4), 0.01, 0.25))),
         'ouch': (0.62, 3, lambda i: mix(0.45, (puff(200, 1500, 0.06, 0.3, 0.002), 0, 1), (whistle(0.35, pick([900, 820, 1000], i), 420, breath=0.1), 0.03, 0.4), (thud(130, 0.06, 0.3), 0, 0.8))),
         'parry': (0.80, 3, lambda i: mix(1.0, (bell(pick([1320, 1400, 1250], i), 0.4, 1.0), 0, 1), (tin(2100, 0.1, 0.4), 0, 0.5), (whistle(0.18, 900, 2200, breath=0.05), 0.02, 0.3))),
+        'hop': (0.26, 3, lambda i: mix(0.26, (np.sin(slide(0.2, r(190, 220), 430)) * swell(0.2, 0.3, 1), 0, 0.7), (steps['soft'](), 0, 0.9))),
+        'land': (0.28, 3, lambda i: mix(0.25, (wood(r(150, 190), 0.03, 0.14), 0, 0.9), (thud(110, 0.05, 0.2), 0, 0.8), (steps['soft'](), 0.02, 0.6))),
         'evade': (0.26, 2, lambda i: whistle(0.14, 700, 1300 + 150 * i)),
         'dodge': (0.28, 3, lambda i: mix(0.36, (rip(0.3, 300, 1100, 0.9), 0, 1), (steps['soft'](), 0.2, 0.9), (steps['soft'](), 0.05, 0.5))),
         'heal': (0.48, 2, lambda i: mix(1.1, *[(blob(260 - 20 * k, 520 - 30 * k, 0.09), k * 0.11, 1) for k in range(3)], (b.run(46, [60, 64, 67, 72, 76, 79], 0.05, 0.5, 0.8), 0.32, 0.8))),
@@ -458,6 +464,8 @@ def places(b):
         'moon': 0.8 * wide(lambda: wind(180, 620, 2, 0.5)) + scatter(lambda: bell(r(1500, 3400), 0.8, 1.8), 16, 0.03, 0.14) + scatter(lambda: band(noise(0.5), 1200, 7000) * np.repeat(rng.uniform(0, 1, 400) ** 3, 60) * swell(0.5, 0.4, 1), 12, 0.1, 0.4) + scatter(creak, 4, 0.2, 0.4),
         'musicbox': 0.5 * wide(lambda: band(noise(LOOP + 2), 60, 240)) + beat(lambda k: ratchet(0.3, 12, 12, 1500, 0.006), 1.0, 0.2) + scatter(lambda: b.play(10, [(0, int(r(72, 92)), 0.4, 0.5)], 1.0), 26, 0.08, 0.3) + scatter(creak, 4, 0.2, 0.5),
         'sill': 1.3 * wide(lambda: wind(240, 1500, 4, 0.15)) + scatter(lambda: glass(r(2200, 4200), 0.3, 0.8), 18, 0.05, 0.2) + scatter(chirp, 6, 0.08, 0.25) + scatter(creak, 5, 0.2, 0.6) + scatter(lambda: band(noise(0.9), 900, 4200) * swell(0.9, 0.3, 1), 7, 0.15, 0.4),
+        # An empty theatre: ropes and sandbags aloft, gas in the footlights, and now and then a seat going up by itself.
+        'theatre': 0.6 * wide(lambda: wind(90, 380, 2)) + scatter(creak, 12, 0.3, 0.9) + scatter(fire, 120, 0.1, 0.5) + scatter(lambda: mix(0.6, (wood(r(260, 340), 0.05, 0.2), 0, 1), (wood(r(260, 340), 0.04, 0.2), 0.12, 0.4)), 5, 0.15, 0.4) + scatter(lambda: b.run(0, [int(r(60, 80))], 0.1, 1.2, 1.4, 0.3), 3, 0.06, 0.16) + scatter(lambda: rip(1.1, 260, 700, 1.0) * swell(1.1, 0.5, 1), 6, 0.2, 0.5),
         # Behind the storybook: an empty house, and a clock nobody winds.
         'house': 0.8 * wide(lambda: wind(130, 560, 2)) + beat(tick, 1.0, 0.45) + scatter(creak, 5, 0.3, 0.8),
     }

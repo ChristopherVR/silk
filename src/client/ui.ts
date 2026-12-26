@@ -1,5 +1,5 @@
 import { fx } from './audio.ts';
-import type { Nav } from './input.ts';
+import type { Nav } from './controls/input.ts';
 
 /** Names come from other players, so text only ever goes in through textContent. */
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '', ...kids: Node[]): HTMLElementTagNameMap[K] {
@@ -60,6 +60,12 @@ addEventListener('keydown', (e) => {
   if (navigate(nav)) e.preventDefault();
 });
 
+/** Put the cursor back after a page has been redrawn under it. */
+export function refocus(e: HTMLElement): void {
+  e.focus({ preventScroll: true });
+  e.scrollIntoView({ block: 'nearest' });
+}
+
 /** Move between controls by where they are on the page. Returns whether a menu took the press. */
 export function navigate(nav: Nav): boolean {
   const top = stack.at(-1);
@@ -75,7 +81,7 @@ export function navigate(nav: Nav): boolean {
     now?.click();
     return true;
   }
-  if (nav === 'kit') return true;
+  if (nav === 'kit' || nav === 'extra') return true;
   if (!now) {
     all[0]?.focus();
     return true;
