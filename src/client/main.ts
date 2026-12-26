@@ -1,6 +1,7 @@
 import '@fontsource/limelight';
 import '@fontsource/ranchers';
 import './style.css';
+import { cleanCode } from '../net/protocol.ts';
 import { HEROES, HERO_IDS } from '../sim/data.ts';
 import { puzzleFlag } from '../sim/puzzles.ts';
 import { CURIOS, LINES, NAMES, cuesBetween, sceneAt, talkFor } from '../sim/story.ts';
@@ -15,13 +16,13 @@ import { openBook } from './book.ts';
 import { Foley, playEvent } from './foley.ts';
 import { Hud } from './hud.ts';
 import { NEUTRAL, endInputTick, joiners, padNav, pads, read, setMenus, startInput, type Device, type Nav } from './input.ts';
-import { SOLO, buildTitle, heroPicks, openControls, openSettings, sheet, type TitleChoice } from './menus.ts';
+import { SOLO, VIA, buildTitle, heroPicks, openControls, openSettings, sheet, type TitleChoice } from './menus.ts';
 import { loadPacks } from './packs.ts';
 import { Panels, type PanelKind } from './panels.ts';
 import { Renderer } from './renderer.ts';
 import { Score } from './score.ts';
-import { loadHero, loadStory, mergeStory, resetStory, saveHero, saveStory, slip } from './saves.ts';
-import { Session, type Local, type View } from './session.ts';
+import { Visit, loadHero, loadStory, resetStory, saveHero, saveStory, slip } from './saves.ts';
+import { Session, type Local, type Mode, type View } from './session.ts';
 import { onSettings, settings } from './settings.ts';
 import { Speech } from './speech.ts';
 import { store } from './store.ts';
@@ -36,7 +37,7 @@ const panels = new Panels(document.body);
 const speech = new Speech();
 let session: Session | null = null;
 let lastView: View | null = null;
-let guest = false;
+let visit: Visit | null = null;
 /** The one device a menu listens to, when it belongs to one player. */
 let owner: Device | null = null;
 let paused: (() => void) | null = null;
@@ -56,10 +57,10 @@ settle();
 let hero: HeroId = HERO_IDS.find((h) => h === store.get('silk:hero')) ?? 'bobbin';
 let title = { note: (_: string) => {} };
 function showTitle(why = ''): void {
-  const code = new URLSearchParams(location.search).get('room')?.slice(0, 4).toUpperCase() ?? '';
+  const code = cleanCode(new URLSearchParams(location.search).get('room'));
   title = buildTitle(menu, loadStory(), { hero, name: store.get('silk:name') ?? '', code, solo: SOLO }, {
     play: (c) => start({ online: false }, c),
-    host: (c) => start({ online: true, code: '' }, c),
+    host: (c, server) => start({ online: true, code: '', server }, c),
     join: (c, room) => start({ online: true, code: room }, c),
     restart: (c) => {
       resetStory(c.tier);
@@ -70,14 +71,14 @@ function showTitle(why = ''): void {
   if (menu.hidden || !anyScreen()) openScreen(menu, null, menu.querySelector<HTMLElement>('.btn.main')!);
 }
 
-function start(mode: { online: false } | { online: true; code: string }, c: TitleChoice): void {
+function start(mode: Mode, c: TitleChoice): void {
   if (session) return;
   startAudio();
   hero = c.hero;
   store.set('silk:name', c.name);
   store.set('silk:hero', hero);
   title.note(mode.online ? 'Threading the line…' : '');
-  guest = mode.online && mode.code !== '';
+  visit = mode.online && mode.code ? new Visit(loadStory()) : null;
   // Whoever pressed Play with a pad plays with the pad.
   const pad = pads().find((p) => p.buttons.some((b) => b.pressed));
   const device: Device = pad ? (`pad${pad.index}` as Device) : lastPointer === 'touch' ? 'touch' : 'keys';
@@ -95,6 +96,11 @@ function start(mode: { online: false } | { online: true; code: string }, c: Titl
     },
     onClosed: (why) => me === session && leave(why),
     onNotice: (msg) => hud.say(msg),
+    onCode: (room) => {
+      if (me !== session) return;
+      history.replaceState(null, '', `?room=${room}`);
+      hud.say(`New room code: ${room}`, 7000);
+    },
     onProgress: () => me === session && persist(),
   });
 }
@@ -115,6 +121,8 @@ function leave(why = ''): void {
   lastView = null;
   owner = null;
   speech.cut('');
+  shown.clear();
+  sticky.clear();
   foley = new Foley();
   renderer.reset();
   pad.update(null, 0);
@@ -124,12 +132,13 @@ function leave(why = ''): void {
 }
 
 function persist(): void {
-  if (!session) return;
+  if (!session?.locals.length) return;
   for (const l of session.locals) {
     const p = lastView?.players.find((q) => q.id === l.pid);
-    if (p) saveHero(l.seat, p, l.bag);
+    // Only whoever sat down here. Somebody else's hero is not the host's to rewrite.
+    if (p && p.hero === l.hero) saveHero(l.seat, p, l.bag);
   }
-  saveStory(guest ? mergeStory(loadStory(), session.campaign) : session.campaign);
+  saveStory(visit ? visit.hear(session.campaign) : session.campaign);
 }
 
 // ---- in-game menus
@@ -144,7 +153,7 @@ function pause(): void {
   }));
   owner = null;
   paused = sheet(document.body, s.online ? 'Menu' : 'Paused', [
-    ...(s.online ? [el('p', 'hint', `Room ${s.room}. The game goes on without you, so stand somewhere safe.`)] : []),
+    ...(s.online ? [el('p', 'hint', `Room ${s.room}${VIA[s.via]}. The game goes on without you, so stand somewhere safe.`)] : []),
     button('Scrapbook', '', () => openBook(document.body, s.campaign.flags)),
     button('Settings', '', () => openSettings(document.body)), button('Controls', '', () => openControls(document.body)),
     ...extra, button('Save and leave', '', () => leave()),

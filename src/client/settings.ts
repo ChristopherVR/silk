@@ -9,10 +9,12 @@ export interface Settings {
   shake: number;
   calm: boolean;
   grain: boolean;
+  /** Online, play by way of the server only, so that nobody in the party can see this machine's address. */
+  hidden: boolean;
 }
 /** `calm` starts from the system's reduced-motion preference. */
 const DEFAULTS: Settings = {
-  music: 0.6, voice: 0.9, effects: 0.7, subtitles: true, shake: 1, grain: true,
+  music: 0.6, voice: 0.9, effects: 0.7, subtitles: true, shake: 1, grain: true, hidden: false,
   calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
 };
 const KEY = 'silk:settings';

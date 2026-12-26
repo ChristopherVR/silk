@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { loadHero, loadStory, mergeStory, resetStory, saveHero, saveStory } from '../src/client/saves.ts';
+import { Visit, loadHero, loadStory, mergeStory, resetStory, saveHero, saveStory } from '../src/client/saves.ts';
 import { newBag } from '../src/sim/data.ts';
 import { LINES, SCENES, TALK, cardTicks, sceneAt, sceneTicks } from '../src/sim/story.ts';
 import { newCampaign } from '../src/sim/world.ts';
@@ -38,7 +38,11 @@ test('guests take home what they saw, and no more', () => {
   // Visiting someone further along does not skip your own story...
   expect(mergeStory(mine, { ...theirs, loop: 1 })).toEqual(mine);
   // ...unless you finished this telling together.
-  expect(mergeStory({ ...mine, flags: ['ended'] }, { ...theirs, loop: 1 })).toMatchObject({ loop: 1, flags: theirs.flags });
+  expect(mergeStory({ ...mine, flags: ['ended'] }, { ...theirs, loop: 1 })).toMatchObject({ loop: 1, flags: ['ended', ...theirs.flags] });
+  // However many endings a host claims, one visit is worth one.
+  const out = new Visit({ ...mine, flags: [...mine.flags, 'curio:desk'] });
+  for (let loop = 0; loop < 50; loop++) out.hear({ ...theirs, loop, flags: ['ended'] });
+  expect(out.hear({ ...theirs, loop: 50, flags: [] })).toMatchObject({ loop: 1, flags: expect.arrayContaining(['seen:intro', 'curio:desk']) });
 });
 
 test('every line that is asked for exists, and scenes speak each of theirs once', () => {

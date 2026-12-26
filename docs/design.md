@@ -213,10 +213,24 @@ A pack is a JSON file that `src/sim/packs.ts` checks and then adds to the same t
 - **Data only.** Packs name moves the game already has, within limits, and may carry pictures and sounds. No pack can run code. SVG is turned away because it can hold scripts, and a picture's real size is checked before it is drawn.
 - **Switched on by a flag**, `pack:<id>`, which travels with the campaign. Guests get what the host has on. `stands()` in `zone.ts` is the one test for whether something is there.
 - **The server's packs** come from `mods/` and are served at `/mods.json`. A page says which set it loaded when it joins, and is asked to refresh if it is out of step.
-- **A player's own packs** stay in their browser and work on the couch only, because the server has to know the rules it is judging by.
+- **A player's own packs** stay in their browser and work on the couch only, because everybody in a room has to know the same rules.
 - **Gear is never lost.** Saves keep items they do not recognise until the pack is back.
 
 The Hatbox is the first expansion and the example to copy. It is one place, one boss, one regular and one puzzle, with a turning floor, a ribbon, and its own pictures, song and voices.
+
+## Online
+
+There is one kind of room and it can be in three places: this tab (couch), this tab with the door open (hosting), or the server.
+
+- **The server is a switchboard.** It gives a host a code, puts callers through, and passes the notes two browsers need to find each other. It can also carry the game itself when they cannot, without looking inside.
+- **Two channels.** What must arrive goes on one that keeps order. Snapshots and inputs go on one that gives up after a tenth of a second, so that a lost packet never holds up the next. Each input is sent with the three before it, and the room uses each once.
+- **Half a second away is normal.** Everything is built and tested for a ping of 500 ms, with a line that wobbles and drops things. Each input says which tick its sender was looking at, and they are judged by that. What could hurt a guest is written down and tried against them when they have seen it (`threats.ts`), and what they swing at is looked up where they saw it. Their browser runs the same rules on the same things first (`foresight.ts`), so their blows, shots, rolls and bruises show at once, and the room comes to the same answer later. Nobody can hang back by more than a second and a half.
+- **What that costs the others.** On the host's screen a blow lands on a distant friend a moment after it seemed to, and a circle to stand in waits for the furthest of the party. Nobody dies of a guess: only the room says when somebody has fallen.
+- **The host's tab keeps time from a worker**, because browsers slow a page down when it is not in front. The game goes on while the host reads their mail.
+- **Nobody is trusted.** Guests are held to the same limits by a host as by the server (`Caller`). A host is a stranger too: `trust.ts` checks every field they send, only flags the game itself could set get into a guest's story, one visit is worth one ending at most, and a save never goes down.
+- **Your own packs stay home.** A host's own packs, and the gear from them, are left out of an online game.
+
+A host can still cheat in their own game, and be generous to guests with it. That is accepted: the game is co-operative, and saves live in the browser, where their owners can edit them anyway.
 
 ## Sound
 
@@ -235,7 +249,7 @@ Effects are foley, as a studio drummer would have made them, with several takes 
 ## Left for later
 
 1. Play with other people and tune feel: roll distance, hit pause, boss tempo. Bots judge fairness, not fun.
-2. Hosting, reconnecting after a dropped connection, and saves on the server. Saves live in the browser, so their owner can edit them.
+2. A public server, going back to your seat after a dropped connection, handing the game on when the host leaves, and saves on the server. Saves live in the browser, so their owner can edit them.
 3. Rebinding controls. Key hints are drawn for an Xbox-style pad.
 4. Hand-drawn sheets for heroes and bosses, through `registerCel`.
 5. Online play with a player's own packs. The host's pack would have to reach the server and every guest, and be checked at each.

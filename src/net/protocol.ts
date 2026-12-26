@@ -3,14 +3,19 @@ import {
 } from '../sim/data.ts';
 import { clamp } from '../sim/math.ts';
 import {
-  ALL_BUTTONS, type Act, type Campaign, type Enemy, type GameEvent, type Player, type PlayerInput, type Profile, type Stats, type World,
+  ALL_BUTTONS, type Act, type Campaign, type Enemy, type GameEvent, type Player, type PlayerInput, type Profile, type Stats, type Threat, type World,
 } from '../sim/types.ts';
 import { PACKS } from '../sim/packs.ts';
 import { isPassing } from '../sim/voyage.ts';
 import { LAMPS, START } from '../sim/zone.ts';
 
 /** Bump whenever message shapes or sim behaviour change: mismatched clients are turned away. */
-export const PROTOCOL = 9;
+export const PROTOCOL = 11;
+
+/** No vowels: codes stay pronounceable-ish and never spell anything. Five of them is three million rooms to guess at. */
+export const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
+export const CODE_LENGTH = 5;
+export const cleanCode = (v: unknown): string => (typeof v === 'string' ? v.toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LENGTH) : '');
 
 export type EnemyView = Omit<Enemy, 'mem'>;
 
@@ -19,6 +24,8 @@ export type Snapshot = Pick<World, 'tick' | 'zone' | 'projectiles' | 'rings' | '
   enemies: EnemyView[];
   /** Events since the previous snapshot. */
   events: GameEvent[];
+  /** What has just been dangerous, for those who are far away: see sim/threats.ts. */
+  threats: Threat[];
 };
 
 export type ClientMsg =
@@ -26,19 +33,25 @@ export type ClientMsg =
   | { t: 'hello'; v: number; mods: string; room: string; players: Profile[]; campaign: Campaign }
   | { t: 'add'; profile: Profile }
   | { t: 'drop'; pid: number }
-  | { t: 'in'; pid: number; i: PlayerInput }
+  /** `was` is the few before it again, in case they were lost on the way. */
+  | { t: 'in'; pid: number; i: PlayerInput; was?: PlayerInput[] }
   | { t: 'act'; pid: number; act: Act }
-  | { t: 'ping'; c: number; rtt: number };
+  | { t: 'ping'; c: number };
 
 export type ServerMsg =
   | { t: 'welcome'; room: string; pids: number[] }
   | { t: 'added'; pid: number }
   | { t: 'snap'; s: Snapshot }
+  /** What happened at a tick, if it has to be heard of. Snapshots can be lost. */
+  | { t: 'news'; tick: number; events: GameEvent[] }
   /** Sent only when they change. */
   | { t: 'bag'; pid: number; bag: Bag }
   | { t: 'story'; campaign: Campaign }
   | { t: 'pong'; c: number }
-  | { t: 'error'; msg: string };
+  /** Something could not be done. Before a welcome, that is the end of it. */
+  | { t: 'error'; msg: string }
+  /** The room is shut, or you are being shown out. */
+  | { t: 'bye'; msg: string };
 
 // Everything below treats its argument as hostile: it came over a socket.
 
@@ -99,6 +112,7 @@ export function cleanInput(raw: unknown): PlayerInput {
     ax: num(i.ax, -1, 1),
     ay: num(i.ay, -1, 1),
     buttons: num(i.buttons, 0, ALL_BUTTONS) & ALL_BUTTONS,
+    ...(i.seen ? { seen: int(i.seen, 0, Number.MAX_SAFE_INTEGER) } : {}),
   };
 }
 
@@ -127,7 +141,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
         t: 'hello',
         v: num(m.v, 0, 1e6),
         mods: typeof m.mods === 'string' ? m.mods.slice(0, 40) : '',
-        room: typeof m.room === 'string' ? m.room.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8) : '',
+        room: cleanCode(m.room),
         players: Array.isArray(m.players) ? m.players.slice(0, 4).map(cleanProfile) : [],
         campaign: cleanCampaign(m.campaign),
       };
@@ -136,13 +150,13 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'drop':
       return { t: 'drop', pid: num(m.pid, 0, 1e9) };
     case 'in':
-      return { t: 'in', pid: num(m.pid, 0, 1e9), i: cleanInput(m.i) };
+      return { t: 'in', pid: num(m.pid, 0, 1e9), i: cleanInput(m.i), ...(Array.isArray(m.was) ? { was: m.was.slice(0, 3).map(cleanInput) } : {}) };
     case 'act': {
       const act = cleanAct(m.act);
       return act && { t: 'act', pid: num(m.pid, 0, 1e9), act };
     }
     case 'ping':
-      return { t: 'ping', c: num(m.c, 0, Number.MAX_SAFE_INTEGER), rtt: num(m.rtt, 0, 5000) };
+      return { t: 'ping', c: num(m.c, 0, Number.MAX_SAFE_INTEGER) };
     default:
       return null;
   }

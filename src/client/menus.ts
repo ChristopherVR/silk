@@ -1,3 +1,4 @@
+import { CODE_LENGTH, cleanCode } from '../net/protocol.ts';
 import { DIFFICULTY, HEROES, HERO_IDS, TIERS } from '../sim/data.ts';
 import type { Campaign, HeroId } from '../sim/types.ts';
 import { bossesBeaten } from '../sim/world.ts';
@@ -8,6 +9,7 @@ import { openExtras } from './extras.ts';
 import { CONTROLS } from './input.ts';
 import { loadStory } from './saves.ts';
 import { change, settings, type Settings } from './settings.ts';
+import type { Via } from './links/link.ts';
 import { button, closeScreen, el, openScreen } from './ui.ts';
 
 /** Open a card over whatever is there. */
@@ -50,7 +52,7 @@ export function openSettings(host: HTMLElement): void {
     i.oninput = () => change({ [key]: Number(i.value) });
     return el('label', 'opt', '', el('span', '', name), i);
   };
-  const flip = (name: string, says: string, key: 'subtitles' | 'calm' | 'grain') => {
+  const flip = (name: string, says: string, key: 'subtitles' | 'calm' | 'grain' | 'hidden') => {
     const b = button('', 'opt', () => {
       change({ [key]: !settings[key] } as Partial<Settings>);
       show();
@@ -67,6 +69,7 @@ export function openSettings(host: HTMLElement): void {
     flip('Subtitles', 'Show every spoken line', 'subtitles'),
     flip('Reduced motion', 'No flashes, slower grain, still pictures', 'calm'),
     flip('Film grain', 'Scratches, dust and flicker', 'grain'),
+    ...(SOLO ? [] : [flip('Hide my address', 'Online, play by way of the server, so the others cannot see your IP address. A little slower', 'hidden')]),
   ]);
 }
 
@@ -93,25 +96,36 @@ export function openCredits(host: HTMLElement): void {
   sheet(host, 'Credits', CREDITS.map(([a, b]) => el('p', 'credit', '', el('b', '', a), el('span', '', b))));
 }
 
+/** How the game is getting to you, for the menu. */
+export const VIA: Record<Via, string> = {
+  couch: '', calling: '', host: ', on this machine. If you leave, it closes', server: ', on the server', direct: ', straight from the host', relay: ', from the host by way of the server',
+};
+
 /** Playing with people elsewhere: start a room or join one. */
-function openOnline(host: HTMLElement, go: { host: () => void; join: (code: string) => void }): void {
+function openOnline(host: HTMLElement, go: { host: (server: boolean) => void; join: (code: string) => void }): void {
   const code = el('input');
-  Object.assign(code, { maxLength: 4, placeholder: 'Room code' });
+  Object.assign(code, { maxLength: CODE_LENGTH, placeholder: 'Room code', autocomplete: 'off', spellcheck: false });
   code.setAttribute('aria-label', 'Room code');
   const note = el('p', 'note');
   note.setAttribute('role', 'status');
   const join = () => {
-    if (!code.value.trim()) return void (note.textContent = 'Type the room code first.');
+    const typed = cleanCode(code.value);
+    if (typed.length < CODE_LENGTH) return void (note.textContent = `A room code is ${CODE_LENGTH} letters.`);
     shut();
-    go.join(code.value.trim());
+    go.join(typed);
   };
   code.onkeydown = (e) => void (e.key === 'Enter' && join());
   const shut = sheet(host, 'Play online', [
     el('p', 'hint', 'Host with your own story and share the code, or the page’s link. Guests keep what they earn and what they see.'),
     button('Host online', '', () => {
       shut();
-      go.host();
+      go.host(false);
     }),
+    button('Host on the server', '', () => {
+      shut();
+      go.host(true);
+    }),
+    el('p', 'hint', 'Hosting runs the game on your machine and friends connect straight to it. On the server, it goes on even if you leave.'),
     el('div', 'row', '', code, button('Join', '', join)), note,
     ...(PACKS.some((p) => p.from === 'yours') ? [el('p', 'hint', 'Mods you added yourself stay at home. Online rooms use the ones on the server.')] : []),
   ], 'Never mind');
@@ -124,7 +138,8 @@ export interface TitleChoice {
 }
 export interface TitleActions {
   play: (c: TitleChoice) => void;
-  host: (c: TitleChoice) => void;
+  /** `server` keeps the room on the server. Otherwise it is in this tab, and friends connect to it. */
+  host: (c: TitleChoice, server: boolean) => void;
   join: (c: TitleChoice, code: string) => void;
   restart: (c: TitleChoice) => void;
 }
@@ -170,7 +185,7 @@ export function buildTitle(menu: HTMLElement, story: Campaign, was: { hero: Hero
     tiers, says,
     el('div', 'row', '', nameBox, play),
     el('div', 'row', '', ...(was.code ? [own] : []),
-      ...(SOLO ? [] : [button('Play online', '', () => openOnline(document.body, { host: () => go.host(choice), join: (code) => go.join(choice, code) }))]),
+      ...(SOLO ? [] : [button('Play online', '', () => openOnline(document.body, { host: (server) => go.host(choice, server), join: (code) => go.join(choice, code) }))]),
       button('Scrapbook', '', () => openBook(document.body, loadStory().flags)), button('Extras', '', () => openExtras(document.body))),
     note, el('div', 'row small', '', ...small)));
   play.focus({ preventScroll: true });

@@ -13,7 +13,9 @@ pnpm dev:down    # stop it
 ```
 
 **On one couch**: press *Begin*, then A on a gamepad or Enter on the number pad to add a player. Up to four.
-**Online**: *Play online*, *Host online*, then share the room code or the page's link. `pnpm start` builds the game and serves it on port 8787 for others on your network.
+**Online**: *Play online*, *Host online*, then share the room code or the page's link. The game runs in the host's tab and friends connect straight to it, so it lasts as long as that tab does. *Host on the server* keeps the room on the server instead, and it goes on if you leave.
+
+`pnpm start` builds the game and serves it on port 8787. [Playing over the internet](#playing-over-the-internet) has the rest.
 
 ## Controls
 
@@ -55,6 +57,27 @@ No extra buttons: order and timing make the moves. *Kit > Moves* lists them for 
 - Mini-bosses are well hidden, and nothing will tell you that you walked past one. The *Scrapbook* keeps a riddle for each, and everything odd you have looked at.
 - Finishing the story starts it again, tighter. You keep your levels, gear and scrapbook.
 - Progress is saved in your browser, per hero and per seat. Guests keep what they earned and what they saw.
+
+## Playing over the internet
+
+Everybody opens the same address, so somebody has to run `pnpm start` where the others can reach it, behind a proxy that does HTTPS (browsers only allow parts of this on secure pages). After that the server mostly introduces people to each other:
+
+1. Friends connect **straight to the host** (WebRTC) if their networks allow it.
+2. If not, or if that connection breaks mid-game, the game goes **by way of the server**. Nobody has to do anything.
+
+It is made to be played with a ping of half a second: what you do shows at once, and you are hit by what you saw, not by what had already happened.
+
+Connecting straight to each other means the people in your room can see your IP address. *Settings > Hide my address* always goes by the server.
+
+| Variable | For |
+| --- | --- |
+| `PORT` | The port. 8787 if not set. |
+| `SILK_PROXY=1` | Set it behind one proxy of your own, which must set `X-Forwarded-For`. Without it, everybody counts as one visitor and shares one visitor's limits. |
+| `SILK_ORIGINS` | Other sites whose pages may connect, separated by commas. The server's own pages always may. |
+| `SILK_STUN` | STUN servers, separated by commas, or `off`. Google's and Cloudflare's if not set. |
+| `SILK_TURN`, `SILK_TURN_SECRET` | A TURN server of your own (coturn with `use-auth-secret`). Players get passwords that expire. |
+| `SILK_RELAY=off` | Do not carry games through the server. People who cannot connect directly then need TURN. |
+| `SILK_MODS` | Another folder of packs. |
 
 ## Expansions and mods
 

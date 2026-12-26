@@ -1,6 +1,4 @@
-import { emit, explode, hitPlayer } from '../../combat.ts';
-import { dist } from '../../math.ts';
-import { isStanding } from '../../player.ts';
+import { emit, explode, menace } from '../../combat.ts';
 import type { MobKind } from '../../types.ts';
 import { Mob, type Turn } from './mob.ts';
 
@@ -18,9 +16,7 @@ export class HotKernel extends Mob {
   }
   protected attack({ w, e }: Turn): void {
     emit(w, { e: 'boom', x: e.x, y: e.y });
-    for (const p of w.players) {
-      if (isStanding(p) && dist(p.x, p.y, e.x, e.y) < 125) hitPlayer(w, p, { damage: this.damage * e.power, knock: 520, x: e.x, y: e.y, parryable: false, enemy: 0 });
-    }
+    menace(w, { k: 'line', x: e.x, y: e.y, x2: e.x, y2: e.y, r: 125 }, { damage: this.damage * e.power, knock: 520, x: e.x, y: e.y, parryable: false, enemy: 0 }, null);
     e.z = 50;
     explode(w, e.x, e.y, 105, 40, null);
     e.hp = 0;

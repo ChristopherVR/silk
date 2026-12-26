@@ -33,7 +33,7 @@ export function createPlayer(id: number, slot: number, profile: Profile, x: numb
     hp: mods.hp, stamina: mods.stamina, staminaDelay: 0,
     flasks: mods.flasks, meter: 0, iframes: 0, starch: 0, sugar: 0, struggle: 0, moving: false,
     queued: 0, queuedT: 0, prevButtons: 0, lastSeq: 0, inArena: false,
-    bleed: 0, revive: 0, grace: 0, pending: null,
+    bleed: 0, revive: 0, seen: 0, marks: [],
   };
 }
 

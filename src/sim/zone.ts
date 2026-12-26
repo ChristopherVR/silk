@@ -133,7 +133,8 @@ PLACES.forEach((p) => addZone(p.plan()));
 const charted = new Map<string, Zone>();
 /** Any zone by id: the house, or a stop on a voyage, which is laid out the first time it is asked for. */
 export function zoneById(id: string): Zone | undefined {
-  const known = ZONES[id] ?? charted.get(id);
+  // Asked for by name, and names come from strangers: 'constructor' is no place.
+  const known = Object.hasOwn(ZONES, id) ? ZONES[id] : charted.get(id);
   if (known) return known;
   const made = chart(id);
   if (!made) return undefined;

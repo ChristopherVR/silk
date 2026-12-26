@@ -2,7 +2,7 @@
  * Plays the real game in headless Chrome and saves screenshots to ./shots.
  * Needs the dev build running (pnpm dev:up). Exits non-zero on any page error.
  *   pnpm shots                    everything
- *   pnpm shots zones bosses       only some: menus scenes world zones biomes bosses secrets strays voyages journey road moments pads online phone
+ *   pnpm shots zones bosses       only some: menus scenes world zones biomes bosses secrets strays voyages journey road moments pads online peers far phone
  *   pnpm shots bosses:jack        one boss, more pictures
  */
 import { mkdirSync } from 'node:fs';
@@ -727,6 +727,139 @@ async function online(): Promise<void> {
   if (h.players.length !== 2 || Math.abs(h.players[1].x - g.players[1].x) > 3) errors.push('host and guest disagree about where the guest is');
 }
 
+/** Every way two browsers can be put through to each other, and what happens when one of them stops working. */
+async function peers(): Promise<void> {
+  const via = (p: Page) => p.evaluate(() => (window as any).silk.session()?.via as string | undefined);
+  const check = (what: string, ok: boolean, got: unknown = '') => void (ok ? console.log(`ok    ${what}`) : errors.push(`peers: ${what} (${JSON.stringify(got)})`));
+  /** The room has moved on by at least this many ticks, as the guest sees it. */
+  const alive = async (p: Page, ms = 1500) => {
+    const from = (await state(p)).tick;
+    await p.waitForTimeout(ms);
+    return (await state(p)).tick - from;
+  };
+  async function pair(o: { button?: string; hidden?: boolean } = {}): Promise<[Page, Page]> {
+    const host = await open(story('drawer'));
+    await press(host, 'Play online');
+    await press(host, o.button ?? 'Host online');
+    await host.waitForFunction(() => location.search.includes('room='));
+    const guest = await open(story('box'), host.url());
+    if (o.hidden) {
+      await guest.evaluate(() => localStorage.setItem('silk:settings', '{"hidden":true}'));
+      await guest.reload();
+      await guest.waitForSelector('.title');
+    }
+    await guest.getByRole('button', { name: /^Join room/ }).click();
+    await guest.waitForFunction(() => (window as any).silk.view()?.players.length === 2);
+    return [host, guest];
+  }
+  const agree = async (what: string, host: Page, guest: Page) => {
+    await guest.keyboard.down('d');
+    await guest.waitForTimeout(500);
+    await guest.keyboard.up('d');
+    // On a busy machine the two pages can be a few steps apart, so give them time to come to rest.
+    let off = Infinity;
+    for (let i = 0; i < 12 && off > 3; i++) {
+      await guest.waitForTimeout(500);
+      const [h, g] = await Promise.all([state(host), state(guest)]);
+      off = Math.hypot(h.players[1].x - g.players[1].x, h.players[1].y - g.players[1].y);
+    }
+    check(`${what}: both see the guest in the same spot`, off <= 3, off);
+  };
+
+  await Promise.all([
+    (async () => {
+      const [host, guest] = await pair();
+      check('straight to the host', await via(guest) === 'direct', await via(guest));
+      await agree('direct', host, guest);
+      // The wire is cut in the middle of the game.
+      await guest.evaluate(() => (window as any).silk.session().link.peer.pc.close());
+      await guest.waitForFunction(() => (window as any).silk.session().via === 'relay', undefined, { timeout: 8000 });
+      const on = await alive(guest);
+      check('cut off, it carries on by the relay', on > 30, on);
+      await agree('after the switch', host, guest);
+      // The host looks at something else. Their page stops drawing, and the friends must not notice.
+      await host.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { get: () => true });
+        window.requestAnimationFrame = () => 0;
+      });
+      const dark = await alive(guest, 2000);
+      check('the game goes on when the host is on another tab', dark > 60, dark);
+      await host.close();
+      await guest.waitForSelector('.title', { timeout: 20_000 });
+      check('and ends when the host is gone', true);
+      await shot(guest, 'peers-host-gone');
+    })(),
+    (async () => {
+      const [host, guest] = await pair({ hidden: true });
+      check('hidden, it goes by the relay', await via(guest) === 'relay', await via(guest));
+      await agree('relay', host, guest);
+      await guest.keyboard.press('Escape');
+      await guest.getByRole('heading', { name: 'Menu' }).waitFor();
+      await shot(guest, 'peers-paused');
+      await host.keyboard.press('Escape');
+      await host.getByRole('button', { name: 'Save and leave' }).click();
+      await guest.waitForSelector('.title', { timeout: 5000 });
+      const said = await guest.locator('.title').innerText();
+      check('a host who leaves says goodbye', /gone home/.test(said), said);
+    })(),
+  ]);
+  const [host, guest] = await pair({ button: 'Host on the server' });
+  check('on the server', await via(host) === 'server' && await via(guest) === 'server', [await via(host), await via(guest)]);
+  await agree('server', host, guest);
+  await host.close();
+  const on = await alive(guest);
+  check('a room on the server outlives whoever opened it', on > 30, on);
+  await guest.close();
+}
+
+/** Half a second away, which is what most guests will be. Their own doings must not wait for the room, nor be taken back by it. */
+async function far(): Promise<void> {
+  const host = await open(story('drawer'));
+  await press(host, 'Play online');
+  await press(host, 'Host online');
+  await host.waitForFunction(() => location.search.includes('room='));
+  const guest = await open(story('box'), `${host.url()}&ping=500&jitter=60&loss=2`);
+  await guest.getByRole('button', { name: /^Join room/ }).click();
+  await guest.waitForFunction(() => (window as any).silk.view()?.players.length === 2);
+  await guest.waitForTimeout(4000);
+  // Something to hit, right beside the guest, that stays there.
+  await cheat(host, `
+    const g = w.players[1];
+    const e = w.enemies.find((o) => o.kind !== w.arena && o.maxHp > 0 && o.hp > 0 && !o.mem.minion && o.maxPoise < 80);
+    Object.assign(e, { hp: 5000, maxHp: 5000, maxPoise: 1e6, poise: 1e6 });
+    window.pin = setInterval(() => Object.assign(e, { x: g.x + 8, y: g.y + 8, state: 'roam', t: 0, target: 0, z: 0 }), 5);
+    window.foe = e;`);
+  await guest.waitForTimeout(2500);
+  const seen = await guest.evaluate(async () => {
+    const s = (window as any).silk;
+    const from = performance.now();
+    const at: Record<string, number> = {};
+    const hits: number[] = [];
+    const near = () => s.view().enemies.find((e: any) => e.maxHp === 5000);
+    const full = near()?.hp;
+    const old = s.renderer.react.bind(s.renderer);
+    s.renderer.react = (e: any, v: any) => {
+      at[e.e] ??= Math.round(performance.now() - from);
+      if (e.e === 'hit') hits.push(e.n);
+      old(e, v);
+    };
+    const key = (type: string) => dispatchEvent(new KeyboardEvent(type, { code: 'KeyJ', key: 'j', bubbles: true }));
+    key('keydown');
+    await new Promise((r) => setTimeout(r, 60));
+    key('keyup');
+    await new Promise((r) => setTimeout(r, 2600));
+    s.renderer.react = old;
+    return { ping: Math.round(s.session().rtt), at, hits, full, left: near()?.hp };
+  });
+  await shot(guest, 'far-guest');
+  const truth = await host.evaluate(() => (window as any).foe.hp);
+  console.log('far  ', JSON.stringify({ ...seen, truth }));
+  if (seen.ping < 480) errors.push(`far: that is not half a second (${seen.ping} ms)`);
+  if (!(seen.at.swing! < 400)) errors.push(`far: the guest's own swing took ${seen.at.swing} ms to be seen`);
+  if (!(seen.at.hit! < 400) || seen.hits.length !== 1) errors.push(`far: the hit took ${seen.at.hit} ms and was shown ${seen.hits.length} times`);
+  if (seen.left !== truth) errors.push(`far: guest and room disagree about the enemy (${seen.left}, ${truth})`);
+}
+
 /** Thumbs only, both ways up. SILK_URL can point it at the published build, which has no debug handle. */
 async function phone(): Promise<void> {
   await Promise.all(([['wide', 844, 390], ['tall', 390, 844]] as const).map(async ([way, width, height]) => {
@@ -807,7 +940,7 @@ async function phone(): Promise<void> {
   }));
 }
 
-const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, zones, biomes, bosses, secrets, journey, road, moments, pads, online, phone, world, strays, voyages };
+const all: Record<string, (only: string[]) => Promise<void>> = { menus, scenes, zones, biomes, bosses, secrets, journey, road, moments, pads, online, peers, far, phone, world, strays, voyages };
 const picked = wants.length ? wants : Object.keys(all);
 const jobs = picked.map((w) => {
   const [name, ids] = w.split(':');

@@ -2,6 +2,7 @@ import { damagePoise, emit, isTargetable, random, setEnemy } from '../../combat.
 import { DIFFICULTY, PLAYER, SCALE } from '../../data.ts';
 import { dist, normalize } from '../../math.ts';
 import { isStanding } from '../../player.ts';
+import { slack } from '../../threats.ts';
 import { DT, type Enemy, type Player, type Rite, type World } from '../../types.ts';
 import type { Arena } from '../../zone.ts';
 import type { BossDef } from './boss.ts';
@@ -155,7 +156,8 @@ export function stepRite(w: World, r: Rite): boolean {
     p.hp = Math.max(1, p.hp - Math.round(n * (1 - p.mods.armor) * (p.starch > 0 ? 0.67 : 1)));
     emit(w, { e: 'ouch', x: p.x, y: p.y, n: Math.round(n), who: p.id });
   };
-  const done = r.t >= r.life;
+  // The clock stops at nothing for those who have yet to see it run out.
+  const done = r.t >= r.life + slack(w);
 
   if (r.kind === 'soak') {
     const mark = team.find((p) => p.id === r.who[0]);

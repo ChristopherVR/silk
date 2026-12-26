@@ -29,6 +29,8 @@ export interface PlayerInput {
   ax: number;
   ay: number;
   buttons: number;
+  /** Playing from far away: the newest tick that had been drawn when this was pressed. See threats.ts. */
+  seen?: number;
 }
 
 export type HeroId = 'bobbin' | 'thimble' | 'zip' | 'patch';
@@ -69,7 +71,36 @@ export interface Hit {
   pin?: boolean;
   /** Burning floors and the like: rolling through one is no feat. */
   dull?: boolean;
+  /** From along a line, which does not push anyone in particular. */
+  seam?: boolean;
+  /** Takes hold, if it still has a hand free. */
+  hold?: boolean;
 }
+
+/** The ground a blow covers for one tick: a slice of pie, the edge of a wave, or a fat line. */
+export type Shape =
+  | { k: 'arc'; x: number; y: number; a: number; range: number; half: number }
+  | { k: 'ring'; x: number; y: number; r: number }
+  | { k: 'line'; x: number; y: number; x2: number; y2: number; r: number };
+
+/** Something that hurt whoever stood there, from one tick to another. Kept for those who have not seen it yet. */
+export interface Threat {
+  id: number;
+  from: number;
+  to: number;
+  /** All the threats that are one blow. It connects once. 0 for things that go on hurting. */
+  group: number;
+  /** The projectile it is, if it is one. */
+  shot: number;
+  /** Where it was at `from`, and how far it has gone each tick since. `vr` is for waves, which only grow. */
+  shape: Shape;
+  vx: number;
+  vy: number;
+  vr: number;
+  hit: Hit;
+}
+/** Where an enemy was at some tick. */
+export type Ghost = Pick<Enemy, 'x' | 'y' | 'z' | 'dx' | 'dy' | 'state' | 't'> & { tick: number };
 
 export interface Player {
   id: number;
@@ -150,8 +181,9 @@ export interface Player {
   bleed: number;
   revive: number;
   /** Latency allowance: ticks in which a dodge still cancels a blow that already landed. */
-  grace: number;
-  pending: (Hit & { t: number }) | null;
+  seen: number;
+  /** The last few blows that connected: see Threat.group. */
+  marks: number[];
 }
 
 // These list what ships with the game. Packs add more ids at run time (packs.ts), so anything looked
@@ -207,6 +239,8 @@ export interface Enemy {
   power: number;
   /** Server only: never sent. */
   mem: {
+    /** Where it has been lately, while anyone is far enough away to need it. */
+    trail?: Ghost[];
     swings: Record<number, number>;
     struck: number[];
     cooldowns: Record<string, number>;
@@ -254,6 +288,9 @@ export interface Projectile {
   hit: number[];
   /** The move that sent it, for verve. */
   move?: string;
+  /** From someone far away: the input that sent it, and how many ticks behind they see everything. */
+  seq?: number;
+  late?: number;
 }
 
 /** Expanding shockwave on the floor. */
@@ -327,7 +364,9 @@ export type Act =
 
 export type Fight = 'none' | 'active';
 
-export type GameEvent =
+/** `own` and `seq` say whose doing it was and what they pressed, if they are far away and will have seen it already. */
+export type GameEvent = Happening & { own?: number; seq?: number };
+export type Happening =
   | { e: 'swing'; x: number; y: number; a: number; range: number; half: number; big: boolean; who: number }
   /** A move with a name landed. */
   | { e: 'art'; x: number; y: number; who: number; id: string }
@@ -338,7 +377,9 @@ export type GameEvent =
   | { e: 'parry'; x: number; y: number; who: number }
   | { e: 'evade'; x: number; y: number; who: number }
   | { e: 'slip' | 'wound' | 'grand' | 'dodge' | 'heal' | 'special' | 'down' | 'revived' | 'levelup' | 'shoot' | 'use' | 'freed' | 'pinned'; x: number; y: number; who: number }
-  | { e: 'launch' | 'splat' | 'poof' | 'slam' | 'bonk' | 'roar' | 'pins' | 'snare' | 'pickup' | 'break' | 'whoosh' | 'clank' | 'boom' | 'snap' | 'pop' | 'lever' | 'chest' | 'reveal' | 'boing' | 'lit' | 'honk'; x: number; y: number }
+  /** `id` is whoever it was that went. */
+  | { e: 'poof'; x: number; y: number; id?: number }
+  | { e: 'launch' | 'splat' | 'slam' | 'bonk' | 'roar' | 'pins' | 'snare' | 'pickup' | 'break' | 'whoosh' | 'clank' | 'boom' | 'snap' | 'pop' | 'lever' | 'chest' | 'reveal' | 'boing' | 'lit' | 'honk'; x: number; y: number }
   /** Something was gained by one player. */
   | { e: 'loot'; who: number; what: 'weapon' | 'charm' | 'item' | 'wax'; id: string; n: number }
   | { e: 'talk'; who: number; npc: string }
@@ -391,4 +432,9 @@ export interface World {
   wipe: number;
   /** Events since the last drain. */
   events: GameEvent[];
+  /** For players who are far away: see threats.ts. */
+  threats: Threat[];
+  nextThreat: number;
+  /** Whose doing everything is at the moment, if it is one of theirs. */
+  by: { own: number; seq: number } | null;
 }

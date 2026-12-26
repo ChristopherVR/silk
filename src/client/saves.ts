@@ -1,8 +1,8 @@
 import { cleanCampaign, cleanProfile } from '../net/protocol.ts';
-import type { Bag } from '../sim/data.ts';
+import { STATS, type Bag, type WeaponId } from '../sim/data.ts';
 import type { Campaign, HeroId, Player, Profile } from '../sim/types.ts';
 import { PACKS } from '../sim/packs.ts';
-import { newCampaign } from '../sim/world.ts';
+import { LASTING, newCampaign } from '../sim/world.ts';
 import { store } from './store.ts';
 
 /** One character per hero and couch seat, plus one story, kept in this browser. */
@@ -24,7 +24,11 @@ export function saveHero(seat: number, p: Player, bag: Bag | null): void {
   // Nothing in the game takes gear away, so anything missing came from a pack that is not here just
   // now. Keep it for when the pack comes back.
   const kept = bag && { ...bag, weapons: { ...was?.weapons, ...bag.weapons }, charms: [...new Set([...(Array.isArray(was?.charms) ? was.charms : []), ...bag.charms])] };
-  store.set(key, JSON.stringify({ hero: p.hero, stats: p.stats, buttons: p.buttons, ...(kept ? { bag: kept } : was ? { bag: was } : {}) }));
+  // Nor does it take back a level or an edge. A host who says otherwise is not to be believed.
+  const old = loadHero(seat, p.hero, '');
+  const stats = Object.fromEntries(STATS.map((s) => [s, Math.max(p.stats[s], old.stats[s])]));
+  if (kept) for (const [id, n] of Object.entries(old.bag.weapons)) kept.weapons[id as WeaponId] = Math.max(kept.weapons[id as WeaponId] ?? 0, n);
+  store.set(key, JSON.stringify({ hero: p.hero, stats, buttons: p.buttons, ...(kept ? { bag: kept } : was ? { bag: was } : {}) }));
 }
 
 /** Something for a hero's purse, from outside the game. */
@@ -57,6 +61,23 @@ export const resetStory = (difficulty: Campaign['difficulty']) => saveStory({ ..
  */
 export function mergeStory(mine: Campaign, theirs: Campaign): Campaign {
   if (mine.loop === theirs.loop) return { ...mine, flags: [...new Set([...mine.flags, ...theirs.flags])] };
-  if (theirs.loop === mine.loop + 1 && mine.flags.includes('ended')) return { ...mine, flags: [...theirs.flags], loop: theirs.loop, lamp: 'box' };
+  if (theirs.loop === mine.loop + 1 && mine.flags.includes('ended')) return { ...mine, flags: [...new Set([...mine.flags.filter((f) => LASTING.test(f)), ...theirs.flags])], loop: theirs.loop, lamp: 'box' };
   return mine;
+}
+
+/**
+ * A guest's own story, while they are out visiting. Hosts are strangers, so the most any one visit
+ * can do is finish the telling you are in. However many endings they claim, you come home from one.
+ */
+export class Visit {
+  private story: Campaign;
+  private readonly loop: number;
+  constructor(mine: Campaign) {
+    this.story = mine;
+    this.loop = mine.loop;
+  }
+  hear(theirs: Campaign): Campaign {
+    if (theirs.loop <= this.loop + 1) this.story = mergeStory(this.story, theirs);
+    return this.story;
+  }
 }

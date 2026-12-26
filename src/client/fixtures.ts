@@ -53,11 +53,15 @@ export class Fixtures {
     this.sprung.set(`${Math.round(x / 90)}:${Math.round(y / 90)}`, this.on.clock);
   }
 
+  /** Put everything away. The rafts' pictures are about to be let go of, so the rafts go too. */
+  clear(): void {
+    for (const old of [...this.discs.removeChildren(), ...this.rafts.removeChildren()]) old.destroy({ children: true });
+    this.sprung.clear();
+  }
+
   /** Somewhere new: put the old place's things away and hang this one's. */
   hang(z: Zone): void {
-    for (const old of this.discs.removeChildren()) old.destroy({ children: true });
-    for (const s of this.rafts.children) s.visible = false;
-    this.sprung.clear();
+    this.clear();
     dropCels('disc:');
     for (const d of z.discs ?? []) {
       const box = new Container();

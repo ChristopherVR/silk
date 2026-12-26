@@ -3,9 +3,10 @@ import { MOBS, isBoss } from './enemies/cast.ts';
 import type { Mob } from './enemies/mobs/mob.ts';
 import { angleDiff, clamp, dist, inArc, normalize } from './math.ts';
 import { isInvulnerable, isParrying, isStanding, setState, zipLeg } from './player.ts';
-import type { Enemy, GameEvent, Hazard, Hit, MobKind, Player, Projectile, ShotKind, World } from './types.ts';
+import { ghost, isAway, mark, shapeAt, sight, touches, warn } from './threats.ts';
+import type { Enemy, GameEvent, Hazard, Hit, MobKind, Player, Projectile, Shape, ShotKind, Threat, World } from './types.ts';
 
-export const emit = (w: World, e: GameEvent) => void w.events.push(e);
+export const emit = (w: World, e: GameEvent) => void w.events.push(w.by ? { ...e, ...w.by } : e);
 
 /** mulberry32. All randomness goes through here so a world replays from its seed. */
 export function random(w: { rng: number }): number {
@@ -42,8 +43,9 @@ export function addHazard(w: World, h: Partial<Hazard> & Pick<Hazard, 'kind' | '
 const might = (p: Player) =>
   p.mods.power * verveBonus(p, PLAYER.verve.damage) * (1 + (p.hp < p.mods.hp * 0.35 ? p.mods.desperate : 0) + (p.hp >= p.mods.hp ? p.mods.proud : 0));
 
-export function damageEnemy(w: World, e: Enemy, damage: number, poise: number, by: Player | null): void {
-  const crit = e.state === 'stagger' && isBoss(e);
+/** `seen` is the enemy as whoever hit it saw it. */
+export function damageEnemy(w: World, e: Enemy, damage: number, poise: number, by: Player | null, seen: Enemy = e): void {
+  const crit = seen.state === 'stagger' && isBoss(e);
   const dealt = Math.max(1, Math.round(damage * (crit ? 1.5 : 1)));
   const mob = MOBS[e.kind as MobKind] as Mob | undefined;
   e.hp = Math.max(mob?.undying ? 1 : 0, e.hp - dealt);
@@ -73,13 +75,13 @@ function blocks(e: Enemy, fromX: number, fromY: number): boolean {
 }
 
 /** One weapon hit, with block, charms and weapon perks applied. */
-export function strikeEnemy(w: World, e: Enemy, p: Player, damage: number, poise: number, heavy: boolean): void {
-  if (blocks(e, p.x, p.y)) {
+export function strikeEnemy(w: World, e: Enemy, p: Player, damage: number, poise: number, heavy: boolean, seen: Enemy = sight(p, e)): void {
+  if (blocks(seen, p.x, p.y)) {
     emit(w, { e: 'clank', x: e.x, y: e.y });
-    damageEnemy(w, e, damage * 0.12, heavy ? poise : poise * 0.6, p);
+    damageEnemy(w, e, damage * 0.12, heavy ? poise : poise * 0.6, p, seen);
     return;
   }
-  let dealt = damage * might(p) * (e.z > 0 && !isBoss(e) ? 1.15 * p.mods.juggle : 1);
+  let dealt = damage * might(p) * (seen.z > 0 && !isBoss(e) ? 1.15 * p.mods.juggle : 1);
   const perk = WEAPONS[p.weapon].perk;
   if (perk === 'bleed' && ++e.mem.cuts >= 6) {
     e.mem.cuts = 0;
@@ -88,7 +90,7 @@ export function strikeEnemy(w: World, e: Enemy, p: Player, damage: number, poise
   }
   if (perk === 'ember' && heavy) addHazard(w, { kind: 'ember', x: e.x, y: e.y, r: 70, life: 150, damage: 7 * p.mods.power });
   if (p.mods.leech > 0) p.hp = Math.min(p.mods.hp, p.hp + p.mods.leech);
-  damageEnemy(w, e, dealt, poise, p);
+  damageEnemy(w, e, dealt, poise, p, seen);
   // Hitting a grabber loosens its grip on whoever it holds.
   const held = w.players.find((o) => o.id === e.mem.held && o.state === 'pinned');
   if (held) held.struggle += 2;
@@ -98,7 +100,7 @@ export function shoot(w: World, p: Player, kind: ShotKind, speed: number, damage
   const a = Math.atan2(p.dy, p.dx) + spread;
   w.projectiles.push({
     id: w.nextId++, kind, x: p.x + Math.cos(a) * 40, y: p.y + Math.sin(a) * 40, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-    r, damage, pink: false, owner: p.id, life, bounce: 0, home: 0, hit: [], ...(move ? { move } : {}),
+    r, damage, pink: false, owner: p.id, life, bounce: 0, home: 0, hit: [], ...(move ? { move } : {}), ...(w.by ? { seq: w.by.seq, late: w.tick - p.seen } : {}),
   });
 }
 
@@ -155,11 +157,12 @@ const reel = (e: Enemy, p: Player) => {
 function connect(w: World, e: Enemy, p: Player, last: boolean): void {
   const s = swingOf(p);
   const heavy = p.state === 'heavy';
-  const guarded = blocks(e, p.x, p.y);
-  const aloft = e.z > 20 && !isBoss(e);
+  const seen = sight(p, e);
+  const guarded = blocks(seen, p.x, p.y);
+  const aloft = seen.z > 20 && !isBoss(e);
   if (!p.landed) flair(w, p, moveOf(p));
   p.landed = true;
-  strikeEnemy(w, e, p, s.damage * wound(p, PLAYER.charge.damage) * (p.art === 'reply' ? p.mods.reply : 1), s.poise * wound(p, PLAYER.charge.poise), heavy);
+  strikeEnemy(w, e, p, s.damage * wound(p, PLAYER.charge.damage) * (p.art === 'reply' ? p.mods.reply : 1), s.poise * wound(p, PLAYER.charge.poise), heavy, seen);
   if (s.bind && !guarded) e.bound = Math.max(e.bound, isBoss(e) ? s.bind / 2 : s.bind);
   if (isBoss(e) || guarded || e.hp <= 0) return;
   if (s.launch) return launch(w, e, s.launch);
@@ -185,12 +188,13 @@ function resolveCast(w: World, p: Player): void {
   const { range, half } = PLAYER.cast;
   const a = Math.atan2(p.dy, p.dx);
   const off = (o: { x: number; y: number }) => Math.abs(angleDiff(a, Math.atan2(o.y - p.y, o.x - p.x))) * 400 + dist(o.x, o.y, p.x, p.y);
-  const [foe] = w.enemies.filter((e) => isTargetable(e) && inArc(p.x, p.y, a, range, half, e.x, e.y, e.radius)).sort((x, y) => off(x) - off(y));
+  const [seen] = w.enemies.filter(canHit).map((e) => sight(p, e)).filter((e) => isTargetable(e) && inArc(p.x, p.y, a, range, half, e.x, e.y, e.radius)).sort((x, y) => off(x) - off(y));
+  const foe = seen && w.enemies.find((e) => e.id === seen.id);
   const [pal] = w.players.filter((o) => o !== p && o.state !== 'dead' && dist(o.x, o.y, p.x, p.y) > 110 && inArc(p.x, p.y, a, range, half * 0.6, o.x, o.y, PLAYER.radius)).sort((x, y) => off(x) - off(y));
-  const at = foe && pal ? (off(foe) <= off(pal) ? foe : pal) : (foe ?? pal);
+  const at = seen && pal ? (off(seen) <= off(pal) ? seen : pal) : (seen ?? pal);
   emit(w, { e: 'cast', x: p.x, y: p.y, x2: at?.x ?? p.x + p.dx * range * 0.8, y2: at?.y ?? p.y + p.dy * range * 0.8, who: p.id, caught: !!at });
   if (!at) return;
-  if (at === foe) {
+  if (foe && at === seen) {
     flair(w, p, 'cast');
     if (!isBoss(foe)) {
       // Being yanked by the claw is one thing a peg crab's guard cannot help with.
@@ -200,8 +204,17 @@ function resolveCast(w: World, p: Player): void {
     }
   }
   const [nx, ny] = normalize(at.x - p.x, at.y - p.y);
-  const go = Math.max(0, dist(at.x, at.y, p.x, p.y) - (at === foe ? foe.radius + 46 : 62));
+  const go = Math.max(0, dist(at.x, at.y, p.x, p.y) - (foe && at === seen ? foe.radius + 46 : 62));
   p.hook = { x: p.x + nx * go, y: p.y + ny * go };
+}
+
+/** Still there to be hit, wherever it was. */
+const canHit = (e: Enemy) => e.hp > 0 && e.state !== 'dead';
+/** Close enough to touch, as this player sees it. */
+function within(p: Player, e: Enemy, reach: number): boolean {
+  if (!canHit(e)) return false;
+  const seen = sight(p, e);
+  return isTargetable(seen) && dist(seen.x, seen.y, p.x, p.y) < reach + e.radius;
 }
 
 function resolveSpecial(w: World, p: Player): void {
@@ -221,7 +234,7 @@ function resolveSpecial(w: World, p: Player): void {
       emit(w, { e: 'slam', x: p.x, y: p.y });
       const reach = 210 + n * 80;
       for (const e of w.enemies) {
-        if (!isTargetable(e) || dist(e.x, e.y, p.x, p.y) >= reach + e.radius) continue;
+        if (!within(p, e, reach)) continue;
         strikeEnemy(w, e, p, damage * (grand ? 0.8 : 0.85), grand ? 40 : 60, true);
         if (grand) launch(w, e, 420);
       }
@@ -231,7 +244,7 @@ function resolveSpecial(w: World, p: Player): void {
     addHazard(w, { kind: 'mend', x: p.x, y: p.y, r: grand ? 230 : 130, life: grand ? 540 : 330, damage: 0 });
     if (grand) {
       for (const e of w.enemies) {
-        if (!isTargetable(e) || dist(e.x, e.y, p.x, p.y) >= 230 + e.radius) continue;
+        if (!within(p, e, 230)) continue;
         strikeEnemy(w, e, p, damage, 40, true);
         shove(e, ...normalize(e.x - p.x + 0.01, e.y - p.y), 900);
       }
@@ -244,7 +257,7 @@ function resolveSpecial(w: World, p: Player): void {
     if (!leg.on) return;
     if (leg.into === 0) p.swing++;
     for (const e of w.enemies) {
-      if (!isTargetable(e) || e.mem.swings[p.id] === p.swing || dist(e.x, e.y, p.x, p.y) > e.radius + 46) continue;
+      if (e.mem.swings[p.id] === p.swing || !within(p, e, 46)) continue;
       e.mem.swings[p.id] = p.swing;
       strikeEnemy(w, e, p, damage * (grand ? 0.85 : 1.1), poise, true);
     }
@@ -287,8 +300,9 @@ export function resolveSwing(w: World, p: Player): void {
     emit(w, { e: 'swing', x: p.x, y: p.y, a, range: s.range, half: s.half, big: heavy && hits === 1, who: p.id });
   }
   for (const e of w.enemies) {
-    if (!isTargetable(e) || e.mem.swings[p.id] === p.swing) continue;
-    if (!inArc(p.x, p.y, a, s.range, s.half, e.x, e.y, e.radius)) continue;
+    if (!canHit(e) || e.mem.swings[p.id] === p.swing) continue;
+    const seen = sight(p, e);
+    if (!isTargetable(seen) || !inArc(p.x, p.y, a, s.range, s.half, seen.x, seen.y, e.radius)) continue;
     e.mem.swings[p.id] = p.swing;
     connect(w, e, p, beat === hits - 1);
   }
@@ -304,7 +318,7 @@ function reward(w: World, p: Player, enemyId: number): void {
   p.counter = PLAYER.window.counter;
   gainVerve(p, PLAYER.verve.answer);
   emit(w, { e: 'parry', x: p.x, y: p.y, who: p.id });
-  if (p.mods.riposte > 0) for (const o of w.enemies) if (isTargetable(o) && dist(o.x, o.y, p.x, p.y) < 190 + o.radius) damageEnemy(w, o, p.mods.riposte, 10, p);
+  if (p.mods.riposte > 0) for (const o of w.enemies) if (within(p, o, 190)) damageEnemy(w, o, p.mods.riposte, 10, p);
   const e = w.enemies.find((o) => o.id === enemyId);
   if (e) damagePoise(w, e, PLAYER.parry.poise);
 }
@@ -323,17 +337,19 @@ function evade(w: World, p: Player, hit: Hit): void {
 }
 
 function land(w: World, p: Player, hit: Hit): void {
-  p.pending = null;
   const taken = Math.max(1, Math.round(hit.damage * (1 - p.mods.armor) * (p.starch > 0 ? 0.67 : 1)));
   p.hp = Math.max(0, p.hp - taken);
   p.verve *= PLAYER.verve.keep;
-  const [nx, ny] = normalize(p.x - hit.x, p.y - hit.y);
+  // The middle of a long seam is nowhere in particular, so it does not throw you anywhere.
+  const [nx, ny] = hit.seam ? [0, 0] : normalize(p.x - hit.x, p.y - hit.y);
   p.kx = nx * hit.knock;
   p.ky = ny * hit.knock;
   emit(w, { e: 'ouch', x: p.x, y: p.y, n: taken, who: p.id });
-  if (p.mods.thorns > 0) for (const o of w.enemies) if (isTargetable(o) && dist(o.x, o.y, p.x, p.y) < 170 + o.radius) damageEnemy(w, o, p.mods.thorns, 8, p);
+  if (p.mods.thorns > 0) for (const o of w.enemies) if (within(p, o, 170)) damageEnemy(w, o, p.mods.thorns, 8, p);
   if (p.hp > 0) {
     if (hit.pin) return pinPlayer(w, p, hit.enemy);
+    const e = hit.hold && w.enemies.find((o) => o.id === hit.enemy);
+    if (e && e.state === 'active' && !e.mem.held) return pinPlayer(w, p, e.id);
     setState(p, 'hurt');
     p.iframes = PLAYER.hurt.iframes;
     return;
@@ -364,25 +380,49 @@ export function hitPlayer(w: World, p: Player, hit: Hit): boolean {
     if (p.state === 'dodge') evade(w, p, hit);
     return false;
   }
-  if (p.pending) return true;
-  if (p.grace > 0) p.pending = { ...hit, t: p.grace };
-  else land(w, p, hit);
+  land(w, p, hit);
   return true;
 }
 
-/** Laggy players get `grace` ticks for a dodge or parry already in flight to count. */
-export function stepPending(w: World, p: Player): void {
-  const h = p.pending;
-  if (!h) return;
-  if (h.parryable && isParrying(p)) {
-    p.pending = null;
-    reward(w, p, h.enemy);
-  } else if (isInvulnerable(p)) {
-    p.pending = null;
-    if (p.state === 'dodge') evade(w, p, h);
-  } else if (--h.t <= 0) {
-    land(w, p, h);
+/**
+ * A blow falls on a patch of floor. Whoever is here takes it now; for whoever is far away it is
+ * written down until they have seen it. `struck` lists those it has already connected with, or is
+ * null if it goes on hurting. Returns whom it caught just now, and did not have it thrown back.
+ */
+export function menace(w: World, shape: Shape, hit: Hit, struck: number[] | null, o: { shot?: Projectile; hold?: boolean; /** How much further out it goes each tick. */ grows?: number } = {}): Player[] {
+  const caught: Player[] = [];
+  for (const p of w.players) {
+    if (isAway(p) || !isStanding(p) || struck?.includes(p.id) || !touches(shape, p)) continue;
+    const parried = hit.parryable && isParrying(p);
+    if (!hitPlayer(w, p, hit)) continue;
+    struck?.push(p.id);
+    if (!parried) caught.push(p);
+    // One pin, one victim.
+    if (o.shot) return caught;
   }
+  if (w.players.some(isAway)) warn(w, shape, o.hold ? { ...hit, hold: true } : hit, o.shot ?? struck, o.shot ? { shot: o.shot.id, vx: o.shot.vx / 60, vy: o.shot.vy / 60 } : { vr: o.grows ?? 0 });
+  return caught;
+}
+
+/** Somebody far away has now seen everything after `from` and up to `to`. Returns what connected. */
+export function face(w: World, p: Player, from: number, to: number): Threat[] {
+  const met: Threat[] = [];
+  const { by } = w;
+  for (const t of w.threats) {
+    if (t.to <= from || t.from > to || (t.group && p.marks.includes(t.group))) continue;
+    if (!isStanding(p)) break;
+    let there = false;
+    for (let tick = Math.max(from + 1, t.from); tick <= Math.min(to, t.to) && !there; tick++) there = touches(shapeAt(t, tick), p);
+    if (!there) continue;
+    // Known by the threat and not by the button, since both ends have to call it the same thing.
+    w.by = { own: p.id, seq: -t.id };
+    if (!hitPlayer(w, p, t.hit)) continue;
+    mark(p, t.group);
+    met.push(t);
+    if (t.shot) w.projectiles = w.projectiles.filter((b) => b.id !== t.shot);
+  }
+  w.by = by;
+  return met;
 }
 
 export interface Strike {
@@ -390,21 +430,13 @@ export interface Strike {
   knock: number;
   parryable?: boolean;
   pin?: boolean;
+  hold?: boolean;
 }
 
 /** Hit every player in a pie slice, at most once per `e.mem.struck` reset. Returns who was caught. */
 export function strikeArc(w: World, e: Enemy, range: number, half: number, s: Strike): Player[] {
-  const a = Math.atan2(e.dy, e.dx);
-  const caught: Player[] = [];
-  for (const p of w.players) {
-    if (e.mem.struck.includes(p.id) || !isStanding(p)) continue;
-    if (!inArc(e.x, e.y, a, range, half, p.x, p.y, PLAYER.radius)) continue;
-    const parried = !!s.parryable && isParrying(p);
-    if (!hitPlayer(w, p, { damage: s.damage * e.power, knock: s.knock, x: e.x, y: e.y, parryable: !!s.parryable, enemy: e.id, ...(s.pin ? { pin: true } : {}) })) continue;
-    e.mem.struck.push(p.id);
-    if (!parried) caught.push(p);
-  }
-  return caught;
+  const hit = { damage: s.damage * e.power, knock: s.knock, x: e.x, y: e.y, parryable: !!s.parryable, enemy: e.id, ...(s.pin ? { pin: true } : {}) };
+  return menace(w, { k: 'arc', x: e.x, y: e.y, a: Math.atan2(e.dy, e.dx), range, half }, hit, e.mem.struck, { hold: !!s.hold });
 }
 
 export const strikeCircle = (w: World, e: Enemy, r: number, s: Strike) => strikeArc(w, e, r, Math.PI, s);
@@ -431,6 +463,31 @@ export function explode(w: World, x: number, y: number, r: number, damage: numbe
   for (const e of w.enemies) if (isTargetable(e) && dist(e.x, e.y, x, y) < r + e.radius) damageEnemy(w, e, damage, 40, by);
 }
 
+/** A player's shot meets whatever is in the way. False if that is the end of it. */
+function strikeWith(w: World, b: Projectile, by: Player | null): boolean {
+  for (const e of w.enemies) {
+    if (b.hit.includes(e.id) || !canHit(e)) continue;
+    const seen = b.late ? ghost(e, w.tick - b.late) : e;
+    if (!isTargetable(seen) || dist(b.x, b.y, seen.x, seen.y) > b.r + e.radius) continue;
+    if (b.kind === 'bomb') {
+      explode(w, b.x, b.y, 150, b.damage, by);
+      return false;
+    }
+    b.hit.push(e.id);
+    if (by && b.move && !(b.move === by.recent.at(-1) && b.move !== 'light')) flair(w, by, b.move);
+    if (by) strikeEnemy(w, e, by, b.damage, b.kind === 'needle' ? PLAYER.special.poise : b.damage * 0.5, b.damage > 30, seen);
+    if (b.kind === 'button') return false;
+  }
+  return true;
+}
+/** An enemy's shot meets whoever is in the way. True if it connected. */
+function menaceWith(w: World, b: Projectile): boolean {
+  const hit = { damage: b.damage, knock: 190, x: b.x - b.vx, y: b.y - b.vy, parryable: b.pink, enemy: 0 };
+  const struck: number[] = [];
+  menace(w, { k: 'line', x: b.x, y: b.y, x2: b.x, y2: b.y, r: b.r + PLAYER.radius }, hit, struck, { shot: b });
+  return struck.length > 0;
+}
+
 export function stepProjectile(w: World, b: Projectile): boolean {
   if (b.home > 0) {
     const near = w.players.filter(isStanding).sort((p, q) => dist(p.x, p.y, b.x, b.y) - dist(q.x, q.y, b.x, b.y))[0];
@@ -451,23 +508,14 @@ export function stepProjectile(w: World, b: Projectile): boolean {
     return false;
   }
   if (b.owner) {
-    for (const e of w.enemies) {
-      if (b.hit.includes(e.id) || !isTargetable(e) || dist(b.x, b.y, e.x, e.y) > b.r + e.radius) continue;
-      if (b.kind === 'bomb') {
-        explode(w, b.x, b.y, 150, b.damage, by);
-        return false;
-      }
-      b.hit.push(e.id);
-      if (by && b.move && !(b.move === by.recent.at(-1) && b.move !== 'light')) flair(w, by, b.move);
-      if (by) strikeEnemy(w, e, by, b.damage, b.kind === 'needle' ? PLAYER.special.poise : b.damage * 0.5, b.damage > 30);
-      if (b.kind === 'button') return false;
-    }
-    return true;
+    // Something thrown from far away flies through the world as its owner sees it, all the way.
+    const { by: whose } = w;
+    if (b.seq) w.by = { own: b.owner, seq: b.seq };
+    const flies = strikeWith(w, b, by);
+    w.by = whose;
+    return flies;
   }
-  for (const p of w.players) {
-    if (!isStanding(p) || dist(b.x, b.y, p.x, p.y) > b.r + PLAYER.radius) continue;
-    if (hitPlayer(w, p, { damage: b.damage, knock: 190, x: b.x - b.vx, y: b.y - b.vy, parryable: b.pink, enemy: 0 })) return false;
-  }
+  if (menaceWith(w, b)) return false;
   // Bubbles can be popped.
   if (b.kind === 'bubble') {
     for (const p of w.players) {

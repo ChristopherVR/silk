@@ -308,8 +308,8 @@ export const grab = (speed: number, damage: number, o: Tune = {}): Move => ({
     if (e.mem.held || t > 44) return void (e.t = 9999);
     e.x += e.dx * speed * DT;
     e.y += e.dy * speed * DT;
-    for (const p of strikeCircle(w, e, e.radius + 10, { damage, knock: 0 })) {
-      if (!isStanding(p) || e.mem.held || p.pending) continue;
+    for (const p of strikeCircle(w, e, e.radius + 10, { damage, knock: 0, hold: true })) {
+      if (!isStanding(p) || e.mem.held) continue;
       pinPlayer(w, p, e.id);
     }
   },

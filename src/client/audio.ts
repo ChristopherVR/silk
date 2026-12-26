@@ -106,7 +106,24 @@ function load(path: string): Promise<AudioBuffer | null> {
     p = bytes(path).then((b) => ctx!.decodeAudioData(b)).catch(() => null);
     loaded.set(path, p);
   }
+  if (path.startsWith('voice/')) forget(path);
   return p;
+}
+/** The last few things said, in case they are said again. A second of any sound, once opened, is a third of a megabyte. */
+const said: string[] = [];
+function forget(path: string): void {
+  const i = said.indexOf(path);
+  if (i >= 0) said.splice(i, 1);
+  said.push(path);
+  if (said.length > 8) loaded.delete(said.shift()!);
+}
+/** Decoded music is big, so keep only what is on, or about to be. */
+function clearShelf(): void {
+  const on = new Set([wanted, playing?.id].flatMap((id) => [`music/${id}`, `music/${id}.heat`]));
+  for (const path of loaded.keys()) {
+    if (path.startsWith('music/') && !on.has(path) && !STINGS.some((s) => path === `music/${s}`)) loaded.delete(path);
+    if (path.startsWith('air/') && path !== `air/${airWanted}`) loaded.delete(path);
+  }
 }
 
 let speaking: AudioBufferSourceNode | null = null;
@@ -171,16 +188,18 @@ export function setHeat(to: number): void {
 
 function lift(fall: number): void {
   if (!ctx || !playing) return;
-  const { gain, src, id } = playing;
+  const { gain, src } = playing;
   gain.gain.cancelScheduledValues(ctx.currentTime);
   gain.gain.setTargetAtTime(0, ctx.currentTime, fall);
   for (const s of src) s.stop(ctx.currentTime + fall * 6);
-  // Decoded music is big, so keep only what is on.
-  if (id !== wanted) for (const p of [`music/${id}`, `music/${id}.heat`]) loaded.delete(p);
+  // Cut loose once it has faded, or the desk would hold on to every record ever played.
+  src[0]!.onended = () => gain.disconnect();
   playing = null;
 }
 function playTrack(): void {
   lift(0.3);
+  // Including any that were still on their way when something else was asked for.
+  clearShelf();
   const id = wanted;
   const mine = ++asks;
   if (!id) return;
@@ -221,7 +240,9 @@ export function sting(id: Sting, rest = 0): void {
     // Late is worse than never.
     if (!buffer || ctx!.currentTime - asked > 0.6) return;
     const src = new AudioBufferSourceNode(ctx!, { buffer });
-    src.connect(new GainNode(ctx!, { gain: rest ? 1.15 : 0.85 })).connect(music);
+    const gain = new GainNode(ctx!, { gain: rest ? 1.15 : 0.85 });
+    src.connect(gain).connect(music);
+    src.onended = () => gain.disconnect();
     src.start(id === 'lose' ? ctx!.currentTime + 0.5 : 0);
   });
 }
@@ -240,10 +261,12 @@ export function setAir(id: string): void {
   echoLevel.gain.setTargetAtTime(wet, ctx.currentTime, 0.1);
   if (blowing) {
     blowing.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.5);
-    blowing.src.stop(ctx.currentTime + 3);
-    loaded.delete(`air/${blowing.id}`);
+    const { src, gain } = blowing;
+    src.stop(ctx.currentTime + 3);
+    src.onended = () => gain.disconnect();
     blowing = null;
   }
+  clearShelf();
   if (!id) return;
   void load(`air/${id}`).then((buffer) => {
     if (!buffer || airWanted !== id || blowing) return;
@@ -312,9 +335,13 @@ export function fx(id: Fx, o: { at?: Spot | undefined; gain?: number; rate?: num
     lastTake.set(id, i);
     const [from, length] = takes[i]!;
     const src = new AudioBufferSourceNode(ctx!, { buffer, playbackRate: (o.rate ?? 1) * (0.96 + Math.random() * 0.08) });
-    src.connect(new GainNode(ctx!, { gain })).connect(new StereoPannerNode(ctx!, { pan })).connect(master);
+    const side = new StereoPannerNode(ctx!, { pan });
+    src.connect(new GainNode(ctx!, { gain })).connect(side).connect(master);
     busy++;
-    src.onended = () => busy--;
+    src.onended = () => {
+      busy--;
+      side.disconnect();
+    };
     src.start(0, from, length);
   });
 }

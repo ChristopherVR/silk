@@ -32,13 +32,15 @@ export interface PackInfo {
   kind: 'expansion' | 'mod';
   /** house: from the server's mods folder, so it works online. yours: added in this browser. */
   from: 'house' | 'yours';
+  /** The ids of the gear it brought. */
+  gear: string[];
   adds: { places: number; bosses: number; mobs: number; charms: number; weapons: number; curios: number; sounds: number };
 }
 export const PACKS: PackInfo[] = [];
 
 interface Door { in: string; exit: Zone['exits'][number] }
 export interface Pack {
-  info: Omit<PackInfo, 'from'>;
+  info: Omit<PackInfo, 'from' | 'gear'>;
   charms: Record<string, CharmDef>;
   weapons: Record<string, WeaponDef>;
   bosses: Record<string, BossDef>;
@@ -567,5 +569,5 @@ export function installPack(pack: Pack, from: PackInfo['from']): void {
   Object.assign(LINES, pack.words.lines);
   Object.assign(CURIOS, pack.words.curios);
   Object.assign(RIDDLES, pack.words.riddles);
-  PACKS.push({ ...pack.info, from });
+  PACKS.push({ ...pack.info, from, gear: [...Object.keys(pack.charms), ...Object.keys(pack.weapons)] });
 }

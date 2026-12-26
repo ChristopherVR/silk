@@ -1,5 +1,5 @@
 import { ALLIES, ALLY_IDS, favours, type AllyId } from './allies.ts';
-import { addHazard, damageEnemy, emit, enemyPower, hitPlayer, isTargetable, random, resolveSwing, setEnemy, shoot, stepPending, stepProjectile } from './combat.ts';
+import { addHazard, damageEnemy, emit, enemyPower, isTargetable, random, face, menace, resolveSwing, setEnemy, shoot, stepProjectile } from './combat.ts';
 import { isBoss } from './enemies/cast.ts';
 import {
   CHARM_SLOTS, DIFFICULTY, ITEM_IDS, MAX_ITEM, MAX_STAT, MAX_WEAPON, PLAYER, SCALE, SHOP, TRIM_IDS, TRIM_MAX, WEAPONS, derive, levelCost, swingOf, waxCost, waxFee,
@@ -10,7 +10,8 @@ import { BOSSES } from './enemies/bosses/index.ts';
 import { MOBS } from './enemies/mobs/index.ts';
 import { dist, inArc, segmentDistance } from './math.ts';
 import { feedPuzzles, freshPuzzles, hitPuzzles, puzzleFlag, stepPuzzles, type Puzzle } from './puzzles.ts';
-import { createPlayer, idlePlayer, isInvulnerable, isStanding, setState, stepPlayer, type PlayerEnv } from './player.ts';
+import { MAX_PAST, isAway, remember } from './threats.ts';
+import { createPlayer, idlePlayer, isStanding, setState, stepPlayer, type PlayerEnv } from './player.ts';
 import { LINES, sceneTicks } from './story.ts';
 import { TRAP_WARN, rideAt, trapDue } from './terrain.ts';
 import { PLACES, STOP_DEPTH, isPassing, isVoyage, setSail, stopOf, type Place } from './voyage.ts';
@@ -167,7 +168,7 @@ export function createWorld(seed: number, c: Campaign = newCampaign()): World {
   const w: World = {
     tick: 0, rng: seed | 0, nextId: 1, zone: lamp.zone, players: [], bags: new Map(), enemies: [], projectiles: [], rings: [], hazards: [], rites: [], graves: [],
     wind: { x: 0, y: 0 }, fight: 'none', arena: '', flags: [...c.flags], puzzles: [], open: 0, loop: c.loop, difficulty: c.difficulty, lamp: lamp.id,
-    scene: null, next: null, wipe: 0, events: [],
+    scene: null, next: null, wipe: 0, events: [], threats: [], nextThreat: 1, by: null,
   };
   // A story begun before anybody needed rescuing: whoever its bosses kept is free already.
   if (!has(w, 'seen:quilt')) for (const id of ALLY_IDS) if (has(w, `boss:${ALLIES[id].guard}`)) setFlag(w, `ally:${id}`);
@@ -239,7 +240,6 @@ function restore(p: Player): void {
   p.hp = p.mods.hp;
   p.stamina = p.mods.stamina;
   p.flasks = p.mods.flasks;
-  p.pending = null;
   p.kx = p.ky = 0;
   p.starch = p.sugar = 0;
   p.linger = p.rush = p.counter = 0;
@@ -264,10 +264,10 @@ function enterZone(w: World, id: string, lampId = ''): void {
   w.open = openMask(zoneOf(w), w.flags);
   w.puzzles = freshPuzzles(zoneOf(w));
   populate(w);
+  w.threats = [];
   for (const p of w.players) {
     if (!isStanding(p)) restore(p);
     setState(p, 'free');
-    p.pending = null;
     sendTo(w, p, lampId);
   }
   emit(w, { e: 'zone' });
@@ -306,10 +306,13 @@ export function startScene(w: World, id: string): void {
   w.scene = { id, t: 0, votes: [] };
 }
 
+/** What a finished story leaves in the house: friends, lamps, the scrapbook. */
+export const LASTING = /^(seen:intro|seen:quilt|out$|home$|lamp:|ally:|ended|truth|curio:|book:|pack:)/;
+
 /** The story starts over, tighter. Gear, levels, lamps, friends and the scrapbook stay. */
 function nextLoop(w: World): void {
   w.loop++;
-  w.flags = w.flags.filter((f) => /^(seen:intro|seen:quilt|out$|home$|lamp:|ally:|ended|truth|curio:|book:|pack:)/.test(f));
+  w.flags = w.flags.filter((f) => LASTING.test(f));
   w.lamp = 'box';
   for (const p of w.players) restore(p);
   enterZone(w, 'box', 'box');
@@ -633,11 +636,8 @@ function stepHazards(w: World): void {
     if (h.trap && h.life % 40 === 8) for (const e of w.enemies) if (!isBoss(e) && isTargetable(e) && inside(e, e.radius * 0.5)) damageEnemy(w, e, 45, 60, null);
     const lingering = h.kind === 'fire' || h.kind === 'puddle';
     if (h.life % 34 === 0) h.struck = [];
-    for (const p of w.players) {
-      if (!isStanding(p) || h.struck.includes(p.id) || !inside(p, PLAYER.radius * 0.4)) continue;
-      const from = h.x === h.x2 && h.y === h.y2 ? { x: h.x, y: h.y } : { x: p.x, y: p.y };
-      if (hitPlayer(w, p, { damage: h.damage, knock: lingering ? 60 : 320, ...from, parryable: false, enemy: 0, dull: lingering })) h.struck.push(p.id);
-    }
+    const { x, y, x2, y2 } = h;
+    menace(w, { k: 'line', x, y, x2, y2, r: h.r + PLAYER.radius * 0.4 }, { damage: h.damage, knock: lingering ? 60 : 320, x, y, parryable: false, enemy: 0, dull: lingering, ...(x !== x2 || y !== y2 ? { seam: true } : {}) }, h.struck);
     return h.life > 0;
   });
 }
@@ -657,7 +657,7 @@ function stepTraps(w: World, z: Zone): void {
     if (!near(at.x, at.y, 900)) continue;
     const loud = w.tick % 90 === 0;
     if (loud) emit(w, { e: 'honk', x: at.x, y: at.y });
-    for (const p of w.players) if (isStanding(p) && dist(p.x, p.y, at.x, at.y) < r.r) hitPlayer(w, p, { damage: r.hits * hurt * enemyPower(w), knock: 620, x: at.x, y: at.y, parryable: false, enemy: 0 });
+    menace(w, { k: 'line', x: at.x, y: at.y, x2: at.x, y2: at.y, r: r.r }, { damage: r.hits * hurt * enemyPower(w), knock: 620, x: at.x, y: at.y, parryable: false, enemy: 0 }, null);
     for (const e of w.enemies) if (!isBoss(e) && isTargetable(e) && w.tick % 20 === 0 && dist(e.x, e.y, at.x, at.y) < r.r + e.radius) damageEnemy(w, e, 45, 60, null);
   }
 }
@@ -693,7 +693,9 @@ function reap(w: World): void {
   for (const e of w.enemies) {
     if (e.hp > 0 || e.state === 'dead') continue;
     setEnemy(e, 'dead');
-    emit(w, { e: 'poof', x: e.x, y: e.y });
+    // Nobody is hit by something they have already seen the last of.
+    w.threats = isBoss(e) ? [] : w.threats.filter((t) => t.hit.enemy !== e.id);
+    emit(w, { e: 'poof', x: e.x, y: e.y, id: e.id });
     const rate = DIFFICULTY[w.difficulty].buttons * (1 + 0.5 * w.loop);
     for (const p of w.players) {
       if (!p.mods.feast || !isStanding(p) || dist(p.x, p.y, e.x, e.y) > 420) continue;
@@ -784,6 +786,7 @@ function stepScene(w: World, inputs: Map<number, PlayerInput[]>): void {
   s.t++;
   for (const p of w.players) {
     for (const input of inputs.get(p.id) ?? []) {
+      if (input.seen) p.seen = Math.max(p.seen, input.seen);
       if (idlePlayer(p, input) & (Btn.Dodge | Btn.Interact) && s.t > 30 && !s.votes.includes(p.id)) s.votes.push(p.id);
     }
   }
@@ -815,7 +818,15 @@ export function stepWorld(w: World, inputs: Map<number, PlayerInput[]>): void {
     for (const input of inputs.get(p.id) ?? []) {
       const before = p.prevButtons;
       stepPlayer(p, input, env);
-      resolveSwing(w, p);
+      if (input.seen) {
+        // Somebody far away: their blows land on what they were looking at, and so do the ones that land on them.
+        const from = p.seen || input.seen - 1;
+        p.seen = Math.max(from, input.seen);
+        w.by = { own: p.id, seq: input.seq };
+        resolveSwing(w, p);
+        face(w, p, from, p.seen);
+        w.by = null;
+      } else resolveSwing(w, p);
       smack(w, p);
       if (p.t === 0 && p.state === 'fly') emit(w, { e: 'boing', x: p.x, y: p.y });
       if (p.t === 0 && (p.state === 'zip' || p.state === 'fall')) emit(w, { e: 'whoosh', x: p.x, y: p.y });
@@ -824,7 +835,11 @@ export function stepWorld(w: World, inputs: Map<number, PlayerInput[]>): void {
       // Someone opened a door: everyone has moved, so this tick's leftovers no longer apply.
       if (w.zone !== zone || w.scene) return;
     }
-    stepPending(w, p);
+    // Not saying what you have seen does not make you safe from it.
+    if (isAway(p) && p.seen < w.tick - MAX_PAST) {
+      face(w, p, p.seen, w.tick - MAX_PAST);
+      p.seen = w.tick - MAX_PAST;
+    }
   }
 
   const z = zoneOf(w);
@@ -866,11 +881,7 @@ export function stepWorld(w: World, inputs: Map<number, PlayerInput[]>): void {
       return true;
     }
     r.r += r.speed * DT;
-    for (const p of w.players) {
-      if (r.struck.includes(p.id) || isInvulnerable(p)) continue;
-      if (Math.abs(dist(p.x, p.y, r.x, r.y) - r.r) > 20) continue;
-      if (hitPlayer(w, p, { damage: r.damage, knock: 300, x: r.x, y: r.y, parryable: false, enemy: 0 })) r.struck.push(p.id);
-    }
+    menace(w, { k: 'ring', x: r.x, y: r.y, r: r.r }, { damage: r.damage, knock: 300, x: r.x, y: r.y, parryable: false, enemy: 0 }, r.struck, { grows: r.speed * DT });
     return r.r < r.max;
   });
   stepHazards(w);
@@ -889,4 +900,5 @@ export function stepWorld(w: World, inputs: Map<number, PlayerInput[]>): void {
   reap(w);
   stepFight(w);
   stepWipe(w);
+  remember(w);
 }

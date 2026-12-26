@@ -16,9 +16,13 @@ interface Tile { sprite: Sprite; key: string }
 export class Tiles {
   readonly container = new Container();
   private readonly laid = new Map<string, Tile>();
+  /** What was in view when the last piece went down. Until that changes there is nothing to do. */
+  private settled = '';
 
   /** Lay whatever `seen` needs now, and one piece from just outside it for later. */
   update(z: Zone, open: number, seen: Box): void {
+    const view = `${z.id} ${open} ${[seen.l / W, seen.r / W, seen.t / H, seen.b / H].map(Math.floor).join()}`;
+    if (view === this.settled) return;
     const near = (o: number) => {
       const out: [number, number][] = [];
       for (let y = Math.floor(seen.t / H) - o; y <= Math.floor(seen.b / H) + o; y++) for (let x = Math.floor(seen.l / W) - o; x <= Math.floor(seen.r / W) + o; x++) out.push([x, y]);
@@ -45,7 +49,7 @@ export class Tiles {
       return true;
     };
     for (const o of near(0)) lay(o);
-    near(1).some(lay);
+    if (!near(1).some(lay)) this.settled = view;
     const keep = new Set(near(2).map(([x, y]) => `${x},${y}`));
     for (const [at, t] of this.laid) if (!keep.has(at)) this.lift(at, t);
   }
@@ -56,6 +60,7 @@ export class Tiles {
     this.laid.delete(at);
   }
   clear(): void {
+    this.settled = '';
     for (const [at, t] of this.laid) this.lift(at, t);
   }
 }

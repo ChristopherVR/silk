@@ -14,13 +14,14 @@ import { exitsOf, floorsOf, isFloored, type Zone } from '../sim/zone.ts';
 import { isStanding } from '../sim/player.ts';
 import { BOSS_FRAMES, LOOPS, drawBoss, turnHue, type BossAnim } from './art/boss.ts';
 import { rigOf } from './art/bodies.ts';
-import { cel, dropCels, type Cel } from './art/cels.ts';
+import { cel, dropCels, sweepCels, type Cel } from './art/cels.ts';
 import { DEEP, drawDeep } from './art/ground.ts';
 import { HERO_FRAMES, SLOT_COLORS, drawHero, type HeroAnim } from './art/hero.ts';
 import { MOB_FRAMES, drawMob, type MobAnim } from './art/mobs.ts';
 import { FX_FRAMES, drawFx, drawProp, drawShot, type FxKind } from './art/props.ts';
 import { lookOf } from './art/looks/index.ts';
 import { SORTS, WIDTH } from './art/scenery.ts';
+import { Fence } from './fence.ts';
 import { createFilm } from './film.ts';
 import { Fixtures, type Easel } from './fixtures.ts';
 import { Stage } from './stage.ts';
@@ -35,7 +36,6 @@ const INK = 0x1d1410;
 const CREAM = 0xfff3d2;
 const PINK = 0xff7fb0;
 const RED = 0xc23a2a;
-const TEAL = 0x2f9c95;
 
 const isBoss = (e: { kind: string }): e is { kind: BossKind } => e.kind in BOSSES;
 /** The house in the snow, before anybody presses anything. */
@@ -192,9 +192,8 @@ export class Renderer implements Easel {
   private readonly fixtures = new Fixtures(this);
   private readonly casts = new Container();
   readonly floor = new Graphics();
+  private readonly fence = new Fence();
   private readonly things = new Container();
-  /** Drawn over everybody, but still in the room's light. */
-  private readonly front = new Graphics();
   private readonly lights = new Lights();
   /** Moves with the world but is not dimmed by it: beams, hits, dials, names. */
   private readonly bright = new Container();
@@ -241,7 +240,7 @@ export class Renderer implements Easel {
     host.append(this.app.canvas);
     await Promise.all([document.fonts.load('44px Ranchers'), document.fonts.load('44px Limelight')]);
     this.things.sortableChildren = true;
-    this.world.addChild(this.ground.container, this.fixtures.discs, this.fixtures.rafts, this.casts, this.floor, this.things, this.front);
+    this.world.addChild(this.ground.container, this.fixtures.discs, this.fixtures.rafts, this.casts, this.floor, this.fence.far, this.things, this.fence.near);
     this.bright.addChild(this.beams, this.air, this.sparks);
     for (let i = 0; i < 44; i++) {
       const sprite = new Sprite({ texture: this.lights.glow, anchor: 0.5, blendMode: 'add' });
@@ -737,38 +736,6 @@ export class Renderer implements Easel {
     }
   }
 
-  /** Pins and thread close the arena while a fight is on. */
-  private drawGate(view: View): void {
-    const a = view.fight === 'active' ? arenaOf(view) : null;
-    if (!a) return;
-    const n = Math.round(a.r / 17);
-    const at = (i: number, up: number): [number, number] => {
-      const q = (i / n) * TAU;
-      const [x, y] = [a.x + Math.cos(q) * (a.r + 14), a.y + Math.sin(q) * (a.r + 14)];
-      return [px(x, y), py(x, y) - up];
-    };
-    const middle = py(a.x, a.y);
-    // The far half stands behind everybody, the near half in front.
-    const on = (y: number) => (y < middle ? this.floor : this.front);
-    for (const [up, color] of [[24, CREAM], [44, 0xd8432f]] as const) {
-      for (const [width, c] of [[7, INK], [3, color]] as const) {
-        for (let i = 0; i < n; i++) {
-          const [x0, y0] = at(i, up);
-          const [x1, y1] = at(i + 1, up);
-          const w = Math.sin(this.clock * 0.09 + i * 1.7) * 6 + 5;
-          on(y0 + up).moveTo(x0, y0).quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + w, x1, y1).stroke({ color: c, width });
-        }
-      }
-    }
-    for (let i = 0; i < n; i++) {
-      const [x, y] = at(i, 0);
-      const g = on(y);
-      g.moveTo(x, y).lineTo(x, y - 58).stroke({ color: INK, width: 9, cap: 'round' });
-      g.moveTo(x, y).lineTo(x, y - 58).stroke({ color: 0xdfe6e4, width: 4, cap: 'round' });
-      g.circle(x, y - 62, 9).fill(i % 2 ? 0xf2c230 : TEAL).stroke({ color: INK, width: 4 });
-    }
-  }
-
   private drawHazard(h: Hazard): void {
     const [x, y, x2, y2] = [px(h.x, h.y), py(h.x, h.y), px(h.x2, h.y2), py(h.x2, h.y2)];
     const line = h.x !== h.x2 || h.y !== h.y2;
@@ -953,7 +920,7 @@ export class Renderer implements Easel {
       this.loose = [];
       this.clearActors();
       this.ground.clear();
-      dropCels('deep:', 'boss:', 'mob:', 'prop:');
+      dropCels('deep:', 'near:', 'boss:', 'mob:', 'prop:');
       this.fixtures.hang(z);
       this.zone = view.zone;
       this.open = -1;
@@ -1118,7 +1085,6 @@ export class Renderer implements Easel {
     this.clock += dt * 60;
     this.seen.clear();
     this.floor.clear();
-    this.front.clear();
     this.air.clear();
     this.set.visible = !view.scene;
     if (!view.scene) {
@@ -1144,7 +1110,7 @@ export class Renderer implements Easel {
         this.shadow(b.x, b.y, b.r + 2, 0.35);
       }
       this.drawThreads(view);
-      this.drawGate(view);
+      this.fence.update(view.fight === 'active' ? arenaOf(view) : null, this.clock);
       this.drawWind(view);
       this.drawSmears(dt);
       this.drawCasts(view, dt);
@@ -1185,6 +1151,7 @@ export class Renderer implements Easel {
   }
 
   private project(dt: number): void {
+    sweepCels();
     const u = this.film.uniforms;
     u.uFrame = Math.floor(this.clock / (settings.calm ? 8 : 2.5)) % 100000;
     u.uGrain = settings.grain ? 1 : 0;
@@ -1217,7 +1184,12 @@ export class Renderer implements Easel {
     for (const { sheet } of this.deep) sheet.texture = Texture.EMPTY;
     this.zone = '';
     this.cam.ready = false;
-    dropCels('deep:', 'boss:', 'mob:');
+    // Nothing of the last game is on the page any more, so all of its paint can go.
+    this.fixtures.clear();
+    for (const c of [...this.beams.removeChildren(), ...this.near.removeChildren()]) c.destroy();
+    dropCels('deep:', 'near:', 'boss:', 'mob:', 'prop:', 'hero:', 'shot:', 'fx:', 'disc:');
+    this.loose = [];
+    this.fence.clear();
     this.drama = 0;
   }
 }
