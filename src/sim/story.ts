@@ -391,6 +391,10 @@ export interface Card {
   tail?: number;
   /** Sounds, by name: at a tick of the shot (from its end if negative), or as a line starts. */
   cues?: (readonly [name: string, at: number | string])[];
+  /** The record and the noise of the place, where they are not the picture's own (`PLATES` in client/score.ts). '' is silence. */
+  music?: string;
+  /** `here` is wherever the players are. */
+  air?: string;
   /** Thread colour, for `spool` and `freed`. */
   tint?: string;
   /** Who is being let go, for `freed`. */
@@ -398,56 +402,53 @@ export interface Card {
 }
 
 /** Two quiet shots of whoever kept the thread, then the thread itself. */
-const freed = (boss: BossKind, id: string, tint: string): { music: string; cards: Card[] } => ({
-  music: 'story',
+const freed = (boss: BossKind, id: string, tint: string, air: { before?: string; after?: string } = {}): { cards: Card[] } => ({
   cards: [
-    { art: 'freed', boss, tint, lines: [`${id}1`], from: [800, 470, 1], to: [800, 500, 1.12], weather: 'dust', open: 'fade', cues: [['music:letter', 0]] },
-    { art: 'freed', boss, tint, lines: [`${id}2`], from: [800, 540, 1.55], to: [800, 520, 1.75], weather: 'dust', open: 'cut', lead: 24, tail: 60 },
-    { art: 'spool', tint, lines: [`${id}3`], from: [760, 450, 1.35], to: [800, 450, 1], weather: 'dust', cues: [['spool', 4], ['music:hope', 0]] },
+    { art: 'freed', boss, tint, lines: [`${id}1`], from: [800, 470, 1], to: [800, 500, 1.12], weather: 'dust', open: 'fade', air: air.before ?? 'here' },
+    { art: 'freed', boss, tint, lines: [`${id}2`], from: [800, 540, 1.55], to: [800, 520, 1.75], weather: 'dust', open: 'cut', lead: 24, tail: 60, air: air.before ?? 'here' },
+    { art: 'spool', tint, lines: [`${id}3`], from: [760, 450, 1.35], to: [800, 450, 1], weather: 'dust', cues: [['spool', 4]], air: air.after ?? air.before ?? 'here' },
   ],
 });
 const END: Card = { art: 'curtain', lines: [], tail: 420, from: [800, 450, 1.08], to: [800, 450, 1], cues: [['curtain', 0]] };
 
-export const SCENES: Record<string, { music: string; cards: Card[] }> = {
+export const SCENES: Record<string, { cards: Card[] }> = {
   intro: {
-    music: 'story',
     cards: [
       { art: 'lane', lines: ['intro1'], from: [900, 330, 1], to: [780, 560, 1.75], weather: 'snow', open: 'fade', lead: 170, tail: 50, cues: [['wind', 0]] },
-      { art: 'duet', lines: ['intro2'], from: [820, 480, 1.42], to: [840, 480, 1.02], weather: 'dust', open: 'fade', cues: [['stitch', 20], ['treadle', 40]] },
+      { art: 'duet', lines: ['intro2'], from: [820, 480, 1.42], to: [840, 480, 1.02], weather: 'dust', open: 'fade' },
       { art: 'duet', lines: ['intro3'], from: [850, 420, 1.55], to: [870, 410, 1.72], weather: 'dust', open: 'cut', lead: 20, tail: 50 },
       { art: 'leaving', lines: ['intro4'], from: [800, 460, 1.06], to: [800, 500, 1.32], weather: 'snow', open: 'fade', tail: 80, cues: [['wind', 0], ['door', -112]] },
-      { art: 'letter', lines: ['intro5', 'intro6'], from: [780, 400, 1.6], to: [810, 440, 1.02], weather: 'dust', open: 'fade', cues: [['music:letter', 0], ['page', 20]] },
-      { art: 'waiting', lines: ['intro7'], from: [520, 450, 1.25], to: [860, 460, 1.04], open: 'fade', lead: 60, weather: 'dust', cues: [['clock', 10]] },
-      { art: 'waiting', lines: ['intro8'], from: [1010, 440, 1.7], to: [1010, 420, 2.15], open: 'cut', lead: 30, tail: 40, cues: [['music:dread', 0], ['spark', 14], ['treadle', 'intro8']] },
-      { art: 'shroud', lines: ['intro9', 'intro13'], from: [780, 560, 1.5], to: [820, 440, 1], weather: 'snow', open: 'cut', tail: 60, cues: [['needle', 0], ['stitch', 24], ['stitch', 150], ['stitch', 280], ['thunder', -70]] },
-      { art: 'machine', lines: ['intro10'], from: [800, 640, 1.3], to: [800, 420, 1.12], weather: 'embers', open: 'cut', lead: 60, tail: 70, cues: [['thunder', 6], ['heart', 'intro10']] },
-      { art: 'lamp', lines: ['intro11', 'intro12'], from: [980, 480, 1.5], to: [760, 560, 1.12], weather: 'dust', open: 'fade', lead: 70, tail: 90, cues: [['music:hope', 40], ['match', 'intro11']] },
+      { art: 'letter', lines: ['intro5', 'intro6'], from: [780, 400, 1.6], to: [810, 440, 1.02], weather: 'dust', open: 'fade', cues: [['page', 20]] },
+      { art: 'waiting', lines: ['intro7'], from: [520, 450, 1.25], to: [860, 460, 1.04], open: 'fade', lead: 60, weather: 'dust' },
+      { art: 'waiting', lines: ['intro8'], from: [1010, 440, 1.7], to: [1010, 420, 2.15], open: 'cut', lead: 30, tail: 40, music: 'dread', cues: [['spark', 14], ['treadle', 'intro8']] },
+      { art: 'shroud', lines: ['intro9', 'intro13'], from: [780, 560, 1.5], to: [820, 440, 1], weather: 'snow', open: 'cut', tail: 60, cues: [['needle', 0], ['snap', -50]] },
+      { art: 'machine', lines: ['intro10'], from: [800, 640, 1.3], to: [800, 420, 1.12], weather: 'embers', open: 'cut', lead: 60, tail: 70, cues: [['boss_stitcher', 6], ['heart', 'intro10']] },
+      { art: 'lamp', lines: ['intro11', 'intro12'], from: [980, 480, 1.5], to: [760, 560, 1.12], weather: 'dust', open: 'fade', lead: 70, tail: 90, cues: [['match', 'intro11']] },
       { art: 'title', lines: [], from: [800, 450, 1.12], to: [800, 450, 1], open: 'cut', weather: 'embers', tail: 300, cues: [['stitch', 10], ['stitch', 70], ['spool', 150]] },
     ],
   },
-  red: freed('baron', 'red', '#d8432f'),
+  // The house remembers what a fire sounds like, and so should you.
+  red: freed('baron', 'red', '#d8432f', { after: 'hearth' }),
   blue: freed('mangle', 'blue', '#3f7fc4'),
-  gold: freed('kettle', 'gold', '#e8b03a'),
+  // A kitchen that has never been so quiet cannot be bubbling.
+  gold: freed('kettle', 'gold', '#e8b03a', { before: 'still', after: 'hearth' }),
   green: freed('jack', 'green', '#4f9a4a'),
   silver: {
-    music: 'story',
     cards: [
-      { art: 'king', lines: ['silver1'], from: [800, 420, 1], to: [800, 520, 1.15], weather: 'dust', open: 'fade', cues: [['music:letter', 0]] },
+      { art: 'king', lines: ['silver1'], from: [800, 420, 1], to: [800, 520, 1.15], weather: 'dust', open: 'fade' },
       { art: 'king', lines: ['silver2'], from: [800, 600, 1.7], to: [800, 590, 1.9], weather: 'dust', open: 'cut', lead: 24, tail: 60 },
-      { art: 'letter', lines: ['silver3'], from: [800, 520, 1.6], to: [800, 430, 1.05], weather: 'dust', open: 'fade', cues: [['page', 10], ['music:hope', 0]] },
+      { art: 'letter', lines: ['silver3'], from: [800, 520, 1.6], to: [800, 430, 1.05], weather: 'dust', open: 'fade', music: 'hope', air: 'still', cues: [['page', 10]] },
     ],
   },
   door: {
-    music: 'story',
     cards: [
-      { art: 'door', lines: ['door1'], from: [800, 250, 1.5], to: [800, 500, 1.3], weather: 'embers', open: 'fade', cues: [['music:dread', 0], ['creak', 20]] },
-      { art: 'door', lines: ['door2'], from: [800, 560, 1.12], to: [800, 450, 1], weather: 'embers', open: 'cut', tail: 60, cues: [['treadle', 10], ['heart', -60]] },
+      { art: 'door', lines: ['door1'], from: [800, 250, 1.5], to: [800, 500, 1.3], weather: 'embers', open: 'fade', cues: [['creak', 20]] },
+      { art: 'door', lines: ['door2'], from: [800, 560, 1.12], to: [800, 450, 1], weather: 'embers', open: 'cut', tail: 60, cues: [['heart', -60]] },
     ],
   },
   ending: {
-    music: 'ending',
     cards: [
-      { art: 'needle', lines: ['end1'], from: [800, 600, 1.4], to: [800, 380, 1.02], weather: 'dust', open: 'fade', cues: [['heart', 0], ['snap', 20], ['music:ending', 60]] },
+      { art: 'needle', lines: ['end1'], from: [800, 600, 1.4], to: [800, 380, 1.02], weather: 'dust', open: 'fade', cues: [['heart', 0], ['snap', 20]] },
       { art: 'dawn', lines: ['end2'], from: [820, 600, 1.6], to: [820, 440, 1], weather: 'petals', cues: [['door', 10]] },
       { art: 'cloth', lines: ['end3'], from: [660, 450, 1.05], to: [820, 520, 1.3], weather: 'dust', open: 'fade' },
       { art: 'chair', lines: ['end4', 'end5'], from: [560, 520, 1.4], to: [860, 440, 1.02], weather: 'dust', open: 'fade', tail: 80 },
@@ -455,12 +456,11 @@ export const SCENES: Record<string, { music: string; cards: Card[] }> = {
     ],
   },
   truth: {
-    music: 'ending',
     cards: [
-      { art: 'silver', lines: ['true1'], from: [800, 640, 1.35], to: [800, 390, 0.98], weather: 'dust', open: 'fade', cues: [['music:letter', 0], ['page', 'true1']] },
+      { art: 'silver', lines: ['true1'], from: [800, 640, 1.35], to: [800, 390, 0.98], weather: 'dust', open: 'fade', cues: [['page', 'true1']] },
       { art: 'quiet', lines: ['true2'], from: [800, 460, 1], to: [820, 470, 1.25], weather: 'dust', open: 'fade' },
       { art: 'quiet', lines: ['true3'], from: [860, 440, 1.8], to: [860, 430, 2.1], weather: 'dust', open: 'cut', lead: 40, tail: 80 },
-      { art: 'key', lines: ['true4'], from: [800, 420, 1], to: [1010, 500, 1.6], weather: 'dust', open: 'fade', tail: 70, cues: [['music:ending', 0], ['door', -90]] },
+      { art: 'key', lines: ['true4'], from: [800, 420, 1], to: [1010, 500, 1.6], weather: 'dust', open: 'fade', tail: 70, cues: [['door', -90]] },
       { art: 'home', lines: ['true5', 'true6'], from: [800, 420, 1.7], to: [800, 460, 1], weather: 'petals', tail: 110, cues: [['bell', 0]] },
       END,
     ],

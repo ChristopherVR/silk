@@ -1,5 +1,5 @@
 import { BOSSES } from '../sim/enemies/bosses/index.ts';
-import { SCENES, sceneAt } from '../sim/story.ts';
+import { type Card, type CardArt, sceneAt } from '../sim/story.ts';
 import type { BossKind } from '../sim/types.ts';
 import { placeAt } from '../sim/voyage.ts';
 import { ZONES } from '../sim/zone.ts';
@@ -17,22 +17,56 @@ const MINI: Partial<Record<string, string>> = {
   cuckoo: 'roam', fortune: 'roam', underbed: 'roam', brolly: 'roam', dapple: 'roam', soak: 'scrap', cheese: 'scrap', eight: 'scrap',
   wobble: 'daft', oddsock: 'daft', goose: 'daft', bunny: 'daft', enough: 'daft',
 };
-/** Which record a storybook plate wants. A scene can overrule this with a `music:` cue. */
-const PLATES: Partial<Record<string, string>> = {
-  machine: 'dread', shroud: 'dread', needle: 'dread', letter: 'letter', silver: 'letter', king: 'letter', quiet: 'letter', lamp: 'hope', spool: 'hope', door: 'hope',
+/**
+ * What each picture of the storybook sounds like: the record, and the noise of wherever it is. '' is silence, and
+ * `here` is wherever the players are. A shot can say otherwise with `music` or `air` of its own.
+ */
+export const PLATES: Record<CardArt, { music: string; air: string }> = {
+  // The house that hummed, from outside in the snow; then why it did.
+  lane: { music: 'story', air: 'lane' },
+  duet: { music: 'story', air: 'workroom' },
+  // She goes, and the band goes with her. One small box is left playing.
+  leaving: { music: 'letter', air: 'doorway' },
+  letter: { music: 'letter', air: 'hearth' },
+  // It waited completely: nothing but the clock.
+  waiting: { music: '', air: 'house' },
+  shroud: { music: 'dread', air: 'sewing' },
+  machine: { music: 'dread', air: 'machine' },
+  lamp: { music: 'hope', air: 'drawer' },
+  title: { music: 'hope', air: 'title' },
+  freed: { music: 'letter', air: 'here' },
+  spool: { music: 'hope', air: 'here' },
+  king: { music: 'letter', air: 'here' },
+  door: { music: 'dread', air: 'behind' },
+  // The needle stays up. For the first time since winter nothing in the house is going.
+  needle: { music: '', air: 'still' },
+  dawn: { music: 'ending', air: 'dawn' },
+  cloth: { music: 'ending', air: 'morning' },
+  chair: { music: 'ending', air: 'morning' },
+  silver: { music: 'letter', air: 'machine' },
+  quiet: { music: 'letter', air: 'still' },
+  // Quiet enough to hear a key in the door.
+  key: { music: '', air: 'still' },
+  home: { music: 'ending', air: 'dawn' },
+  curtain: { music: 'ending', air: 'morning' },
 };
 /** How big a room is: seconds of ring, and how much of it you hear. */
 export const ROOMS: Record<string, [seconds: number, wet: number]> = {
   title: [0.8, 0.12], quilt: [1.2, 0.1], box: [0.5, 0.12], drawer: [0.6, 0.18], laundry: [0.9, 0.06], pantry: [0.8, 0.2], attic: [1.3, 0.2], machine: [1.9, 0.26], jar: [1.1, 0.34], floor: [2.4, 0.34], musicbox: [1.5, 0.28], sill: [1.0, 0.08], theatre: [1.6, 0.24],
-  globe: [1.8, 0.32], spice: [0.7, 0.06], reef: [1.6, 0.3], jungle: [0.9, 0.16], moon: [2.8, 0.24], house: [1.4, 0.25],
+  globe: [1.8, 0.32], spice: [0.7, 0.06], reef: [1.6, 0.3], jungle: [0.9, 0.16], moon: [2.8, 0.24],
+  lane: [0.6, 0.05], workroom: [0.8, 0.12], doorway: [1, 0.12], hearth: [0.9, 0.16], house: [1.4, 0.25], sewing: [1.2, 0.14], behind: [2, 0.3], still: [1.6, 0.26], dawn: [0.7, 0.05], morning: [1.2, 0.16],
 };
 
 /** What a place sounds like. One from a pack is like whichever of ours it takes after. */
 export const sounds = (zone: string): string => (ZONES[zone]?.pack ? ZONES[zone].theme : placeAt(zone));
 const song = (zone: string): string => ZONES[zone]?.song ?? sounds(zone);
 
-/** The record a cutscene has asked for by name, until the scene ends. */
-export const request = { track: '' };
+/** What one shot of a scene sounds like, for people standing in `zone`. */
+export function shot(card: Card, zone: string): { track: string; air: string } {
+  const { music, air } = PLATES[card.art];
+  const place = card.air ?? air;
+  return { track: card.music ?? music, air: place === 'here' ? sounds(zone) : place };
+}
 
 /** What the sound desk should be doing right now. */
 export interface Desk {
@@ -53,10 +87,8 @@ export class Score {
     if (view.scene) {
       this.heat = 0;
       this.calm = 99;
-      const { art } = sceneAt(view.scene.id, view.scene.t).card;
-      return { track: request.track || PLATES[art] || SCENES[view.scene.id]!.music, speed: 1, heat: 0, air: 'house' };
+      return { ...shot(sceneAt(view.scene.id, view.scene.t).card, view.zone), speed: 1, heat: 0 };
     }
-    request.track = '';
     if (view.wipe) return { track: '', speed: 1, heat: 0, air: sounds(view.zone) };
     if (view.fight === 'active') return this.boss(view);
     const standing = view.players.filter((p) => p.state !== 'down' && p.state !== 'dead');

@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { FX } from '../src/client/fx.gen.ts';
-import { HOT, ROOMS, Score, request } from '../src/client/score.ts';
+import { HOT, PLATES, ROOMS, Score, shot } from '../src/client/score.ts';
 import type { View } from '../src/client/session.ts';
 import { BOSSES } from '../src/sim/enemies/bosses/index.ts';
 import { MOBS } from '../src/sim/enemies/mobs/index.ts';
@@ -19,7 +19,7 @@ test('every line is recorded, and nothing recorded is left over', () => {
 });
 
 test('every place, boss and scene has its music', () => {
-  const need = ['title', 'mini', 'secret', 'win', 'lose', ...Object.keys(ZONES), ...PLACE_IDS, ...Object.entries(BOSSES).flatMap(([id, b]) => (b.mini ? [] : [id])), ...Object.values(SCENES).map((s) => s.music)];
+  const need = ['title', 'mini', 'secret', 'win', 'lose', ...Object.keys(ZONES), ...PLACE_IDS, ...Object.entries(BOSSES).flatMap(([id, b]) => (b.mini ? [] : [id]))];
   expect(need.filter((id) => !existsSync(join(root, `music/${id}.opus`)))).toEqual([]);
 });
 
@@ -37,7 +37,7 @@ test('every place has a noise and a size, and everybody in it has a voice', () =
   const poses = new Set(Object.values(BOSSES).flatMap((b) => Object.values(b.moves).map((m) => m.pose)));
   expect([...poses].filter((p) => !(`tell_${p}` in FX))).toEqual([]);
   const cues = Object.values(SCENES).flatMap((s) => s.cards.flatMap((c) => (c.cues ?? []).map(([name]) => name)));
-  expect(cues.filter((id) => !id.startsWith('music:') && !(id in FX))).toEqual([]);
+  expect(cues.filter((id) => !(id in FX))).toEqual([]);
 });
 
 const foe = (o: object) => ({ id: 9, kind: 'lint', x: 100, y: 0, hp: 10, maxHp: 10, state: 'stalk', phase: 1, ...o });
@@ -63,12 +63,21 @@ test('a boss brings more of the band in with each phase', () => {
   expect(at({ hp: 5 }).heat).toBe(1);
 });
 
-test('a scene can ask for a record, and gives it back when it ends', () => {
+test('every shot of the storybook has its record and its noise, and both suit the picture', () => {
+  const shots = Object.values(SCENES).flatMap((s) => s.cards.map((c) => ({ c, ...shot(c, 'attic') })));
+  expect(shots.filter((s) => s.track && !existsSync(join(root, `music/${s.track}.opus`)))).toEqual([]);
+  expect(shots.filter((s) => !existsSync(join(root, `air/${s.air}.opus`)) || !ROOMS[s.air])).toEqual([]);
+  // Every picture is used, or its line in the table is a leftover.
+  expect(Object.keys(PLATES).filter((art) => !shots.some((s) => s.c.art === art))).toEqual([]);
+  const intro = SCENES.intro!.cards.map((c) => [c.art, shot(c, 'box').track, shot(c, 'box').air]);
+  // It waits in silence, and only then does something start to go wrong.
+  expect(intro.filter(([art]) => art === 'waiting').map(([, track]) => track)).toEqual(['', 'dread']);
+  expect(new Set(intro.map(([, , air]) => air)).size).toBeGreaterThan(7);
+});
+
+test('a scene sounds of itself, and the place comes back when it ends', () => {
   const s = new Score();
-  const scene = view({ scene: { id: 'intro', t: 0, votes: [] } });
-  const own = s.read(scene, 0.1).track;
-  request.track = 'dread';
-  expect(s.read(scene, 0.1).track).toBe('dread');
-  s.read(view({}), 0.1);
-  expect(s.read(scene, 0.1).track).toBe(own);
+  expect(s.read(view({ scene: { id: 'intro', t: 0, votes: [] } }), 0.1)).toMatchObject({ track: 'story', air: 'lane', heat: 0 });
+  expect(s.read(view({ scene: { id: 'red', t: 0, votes: [] } }), 0.1).air).toBe('drawer');
+  expect(s.read(view({}), 0.1)).toMatchObject({ track: 'drawer', air: 'drawer' });
 });

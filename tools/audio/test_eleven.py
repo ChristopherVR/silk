@@ -96,6 +96,13 @@ class Checks(unittest.TestCase):
         wave[int(RATE * 0.5):int(RATE * 1.1)] = 0  # the next word begins before the timings say so
         self.assertAlmostEqual(len(paced(wave, timing, text, [(4, 0.7)])) / RATE, 1.9, 2)
 
+    def test_a_silence_counts_whole(self):
+        text = 'One. Two.'
+        timing = {'characters': list(text), 'character_start_times_seconds': [i * 0.1 for i in range(9)], 'character_end_times_seconds': [i * 0.1 + 0.1 for i in range(9)]}
+        wave = np.ones(int(RATE * 0.9))
+        wave[int(RATE * 0.1):int(RATE * 0.5)] = 0  # the word was over long before the timings say so
+        self.assertAlmostEqual(len(paced(wave, timing, text, [(4, 0.7)])) / RATE, 1.2, 2)
+
     def test_two_silences(self):
         text = 'One. Two.'
         timing = {'characters': list(text), 'character_start_times_seconds': [i * 0.1 for i in range(9)], 'character_end_times_seconds': [i * 0.1 + 0.1 for i in range(9)]}

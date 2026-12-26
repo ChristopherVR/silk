@@ -45,6 +45,9 @@ Same script, same moods, same rooms; a better actor. Put your key in the `ELEVEN
 
 - **Eleven actors** play everybody (`COMPANY` and `ACTS`), because a plan only keeps so many voices (Creator thirty, Starter ten). The Seamstress has hers to herself. Each is designed from a description the first time it is needed, and the other two that were offered are left in `takes/` to compare. The ids live in `eleven.json`: put any voice you like better there, under `actors`, or give one character their own under `characters`.
 - **Takes are kept** in `takes/` (not in git), so changing a room or a throat costs nothing, and a run that stops halfway goes on from there.
+- **Silences are measured, not trusted.** ElevenLabs says when each letter ends, but that slips around a tag or a long last letter, so `lull()` finds the real gap in the sound and only then lengthens it.
+- **Changing your mind.** To swap a voice, put the other id in `eleven.json` and record again. To hear a line differently, delete its take (`takes/<line>-*.wav`) and `public/audio/voice/<line>.opus`, and record it. That is paid for again.
+- **Without a key**, the ElevenLabs plugin in Claude Code can design voices, save them and say single lines. Name a saved voice `Silk: <actor>` and put its id in `eleven.json`, and `eleven.py` will use it.
 - **The two can be mixed.** `voices.py` leaves an ElevenLabs line alone until its words or direction change, and then records it with Kokoro again, so run `eleven.py` first. The credits in the game name whoever is in it.
 - **Licence**: recordings follow your plan. The free one wants credit and allows no commercial use.
 - `python tools/audio/test_eleven.py` checks all of it against a pretend ElevenLabs.
@@ -74,3 +77,5 @@ Every song goes through `finish()` in `songs.ts`, which adds what a bandleader w
     python tools/audio/effects.py <kit> air [place]  the ambience of each place
 
 The effects are recipes for noise, wood, tin, springs and whistles, plus a few real instruments. They go into one file, `fx.opus`, with an index in `src/client/fx.gen.ts`; commit both. `src/client/foley.ts` finds most of them by name: `boss_<kind>`, `mob_<kind>`, `tell_<pose>`, and game events by the event's own name.
+
+Ambiences are 32-second loops from `places()`: one for each place, then one for each kind of picture in the storybook (`PLATES` in `src/client/score.ts`). They all come out equally loud unless `HUSH` says otherwise. The noise in them is seeded, so add new ones at the end, or every one after yours changes. Name them on the command line to record only those.

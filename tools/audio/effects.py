@@ -398,6 +398,8 @@ def write(path, x, channels, rate, filters):
 # ---- ambience
 
 LOOP = 32.0
+# How loud a place is beside the others, where it ought not to be as loud.
+HUSH = {'lane': 0.85, 'workroom': 0.8, 'hearth': 0.6, 'house': 0.8, 'still': 0.3, 'dawn': 0.7, 'morning': 0.5}
 
 
 def wind(lo=150, hi=700, gusts=3, calm=0.35):
@@ -431,6 +433,13 @@ def beat(make, every, gain=1.0):
     return out
 
 
+def hum(*notes):
+    """A house humming to itself. Every note goes round a whole number of times, so the loop has no seam."""
+    t = secs(LOOP + 2)
+    breath = 0.6 + 0.4 * np.sin(2 * np.pi * 4 * t / LOOP)
+    return sum(np.sin(2 * np.pi * round(f * LOOP) / LOOP * t + 0.25 * np.sin(2 * np.pi * 5 * t)) / (k + 1) for k, f in enumerate(notes)) * breath
+
+
 wide = lambda make: np.stack([make(), make()], 1)
 
 
@@ -446,6 +455,7 @@ def places(b):
     flutter = lambda: mix(0.6, *[(band(noise(0.05), 300, 1600) * swell(0.05, 0.4, 1), k * 0.05, 1) for k in range(10)])
     sleigh = lambda k: tin(5200, 0.05, 0.2) if k % 4 in (0, 2, 3) else np.zeros(100)
     fire = lambda: puff(1500, 6000, 0.006, 0.04, 0.001)
+    stitch = lambda k: mix(0.16, (puff(1500, 7000, 0.003, 0.03, 0.0005), 0, 0.5), (wood(1400, 0.01, 0.06), 0.01, 0.35), (thud(130, 0.025, 0.1), 0.05, 0.5))
     return {
         'title': 0.6 * wide(lambda: wind(120, 500, 2)) + scatter(fire, 160, 0.2, 0.9),
         'box': 0.35 * wide(lambda: wind(120, 420, 2)) + beat(tick, 1.0, 0.25) + scatter(fire, 220, 0.2, 0.9) + scatter(creak, 3, 0.3, 0.6),
@@ -468,6 +478,24 @@ def places(b):
         'theatre': 0.6 * wide(lambda: wind(90, 380, 2)) + scatter(creak, 12, 0.3, 0.9) + scatter(fire, 120, 0.1, 0.5) + scatter(lambda: mix(0.6, (wood(r(260, 340), 0.05, 0.2), 0, 1), (wood(r(260, 340), 0.04, 0.2), 0.12, 0.4)), 5, 0.15, 0.4) + scatter(lambda: b.run(0, [int(r(60, 80))], 0.1, 1.2, 1.4, 0.3), 3, 0.06, 0.16) + scatter(lambda: rip(1.1, 260, 700, 1.0) * swell(1.1, 0.5, 1), 6, 0.2, 0.5),
         # Behind the storybook: an empty house, and a clock nobody winds.
         'house': 0.8 * wide(lambda: wind(130, 560, 2)) + beat(tick, 1.0, 0.45) + scatter(creak, 5, 0.3, 0.8),
+        # The storybook's other pictures (PLATES in client/score.ts). New ones go last, or the ones above come out different.
+        # Snow at night, and the house that hummed.
+        'lane': 0.9 * wide(lambda: wind(160, 900, 3, 0.25)) + 0.1 * wide(lambda: hum(98, 196, 392)) + beat(lambda k: band(stitch(k), 80, 500), 0.25, 0.12),
+        # The two of them at work: her foot, its needle, a good fire.
+        'workroom': 0.25 * wide(lambda: wind(80, 300, 2)) + beat(stitch, 0.25, 0.2) + beat(lambda k: wood(170 if k % 2 else 140, 0.05, 0.2), 0.5, 0.16) + beat(tick, 1.0, 0.12) + scatter(fire, 260, 0.2, 0.9),
+        # The front door open on a winter evening.
+        'doorway': 1.3 * wide(lambda: wind(190, 1300, 4, 0.3)) + beat(tick, 1.0, 0.14) + scatter(creak, 3, 0.2, 0.5),
+        # A room with somebody's candle still burning in it.
+        'hearth': 0.3 * wide(lambda: band(noise(LOOP + 2), 60, 220)) + scatter(fire, 420, 0.2, 1) + scatter(lambda: puff(200, 1200, 0.05, 0.2, 0.01), 10, 0.1, 0.3) + beat(tick, 1.0, 0.1),
+        # It sewed, and it sewed.
+        'sewing': 0.8 * wide(lambda: wind(160, 900, 3, 0.25)) + beat(stitch, 0.125, 0.5) + beat(lambda k: rip(0.6, 500, 2400) * swell(0.6, 0.5, 1), 2.0, 0.3),
+        # The same, through a very thick door.
+        'behind': 0.7 * wide(lambda: band(noise(LOOP + 2), 45, 160)) + beat(lambda k: thud(56 if k % 2 else 70, 0.12, 0.45), 0.8, 0.9) + beat(lambda k: band(stitch(k), 60, 420), 0.2, 0.5) + scatter(creak, 4, 0.2, 0.5),
+        # Nothing going at all.
+        'still': 1.0 * wide(lambda: wind(90, 320, 2, 0.6)) + scatter(creak, 2, 0.2, 0.4),
+        'dawn': 0.6 * wide(lambda: wind(240, 900, 3, 0.3)) + scatter(chirp, 34, 0.1, 0.5) + scatter(lambda: mix(0.7, (chirp(), 0, 1), (chirp(), 0.2, 0.8), (chirp(), 0.38, 0.6)), 12, 0.1, 0.4),
+        # The same birds, through the window.
+        'morning': 0.4 * wide(lambda: wind(130, 500, 2)) + scatter(lambda: band(chirp(), 300, 1800), 34, 0.1, 0.5) + scatter(creak, 3, 0.2, 0.5) + scatter(lambda: puff(300, 2500, 0.01, 0.06, 0.001), 40, 0.05, 0.2),
     }
 
 
@@ -481,7 +509,7 @@ def record_air(b, only):
         w = np.linspace(0, 1, k)[:, None]
         loop = x[:n].copy()
         loop[:k] = loop[:k] * np.sqrt(w) + x[n:] * np.sqrt(1 - w)
-        loop *= 0.07 / np.sqrt((loop**2).mean())
+        loop *= 0.07 * HUSH.get(name, 1) / np.sqrt((loop**2).mean())
         write(AUDIO / f'air/{name}.opus', np.tanh(loop), 2, '56k', 'highpass=f=50,lowpass=f=9000')
         print(f'{name:10} {(AUDIO / f"air/{name}.opus").stat().st_size // 1024} KB', flush=True)
 

@@ -1,10 +1,10 @@
 /** Written by tools/audio/voices.py: how long each recording runs, in ticks. */
 export const VOICE_TICKS: Record<string, number> = {
   intro1: 208,
-  intro2: 680,
+  intro2: 676,
   intro3: 336,
   intro4: 484,
-  intro5: 277,
+  intro5: 272,
   intro6: 227,
   intro7: 397,
   intro8: 527,
@@ -105,7 +105,7 @@ export const VOICE_TICKS: Record<string, number> = {
   penny3: 429,
   penny4: 425,
   penny5: 289,
-  baron_intro: 644,
+  baron_intro: 662,
   baron_phase2: 192,
   baron_win: 195,
   baron_end: 207,

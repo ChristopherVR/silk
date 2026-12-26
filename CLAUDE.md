@@ -10,7 +10,7 @@ Co-op action RPG in the browser, seen from a low, turned camera (2.5D). 1930s ru
 - `pnpm sheet bosses,poses:jack,ground:attic,map:attic,cards,moves,found,allies,...`: contact sheets of the drawings alone. `map` is a whole zone from above with everything labelled.
 - `NODE_OPTIONS= node scripts/probe.ts kettle,jack 12`: which attacks hurt the bots most.
 - `pnpm artifact`: the game as plain files with no server (`dist/artifact`, needs ffmpeg), for phones and for hosts that only serve files. Couch play only. Check it with `SILK_URL=<address> pnpm shots phone`.
-- `python tools/audio/eleven.py`: records the voices with ElevenLabs instead of Kokoro. Says what it would cost and does nothing without `--record`. The key comes from `ELEVENLABS_API_KEY` only: never ask for it in chat, never write it to a file.
+- `python tools/audio/eleven.py`: records the voices with ElevenLabs. Alone, it only says what that would cost. See Voices and sound.
 - `pnpm pack:mod mods/x.json`: checks a pack and makes one shareable file of it.
 - `pnpm start`: production build and server on one port (8787, or `PORT`).
 
@@ -105,10 +105,34 @@ Content is built from classes, one to a file, and the base class says what each 
 - **Trimming**: `TRIMS` in `items.ts`, and an icon in `TRIM_ICON` in `panels.ts`.
 - **Secret**: a `puzzles` entry in its place (kinds in `puzzles.ts`), a floor and arena that `needs` its flag, a line in `RIDDLES`. `test/finds.test.ts` solves each one alone.
 - **Curio**: `curios` in its place, words in `CURIOS`, a drawing in `art/found.ts`. A nod to another game may borrow the joke, never the name, design or catchphrase.
-- **Words**: `story.ts` only, with a direction for each sentence (`how`), then re-run `tools/audio/voices.py`. Scenes are timed by the recordings.
-- **Scene**: shots in `SCENES` (camera `from`/`to`, how it opens, weather, sound cues), plates in `art/cards.ts` painted as sheets at different depths, put on screen by `stage.ts`.
+- **Words**: `story.ts` only, with a direction for each sentence (`how`), then record it: see Voices and sound.
+- **Scene**: shots in `SCENES` (camera `from`/`to`, how it opens, weather, sound cues), plates in `art/cards.ts` painted as sheets at different depths, put on screen by `stage.ts`. A new picture needs its line in `PLATES`: see Voices and sound.
 - **Hand-drawn art**: `registerCel(key, …)` in `art/cels.ts` replaces a code-drawn frame with a texture.
 - **Balance**: `pnpm vitest run test/balance.test.ts --disable-console-intercept` prints every boss's win rates by skill, party and difficulty.
+
+## Voices and sound
+
+Everything heard is a recording in `public/audio`, made by the scripts in `tools/audio` (its README has the commands). The game only decides what to play and when.
+
+**From a line to a voice**
+
+1. `LINES` in `story.ts` has the words, who says them, and `how`: for each sentence, its moods and the silence after it, in seconds.
+2. `eleven.py` turns the moods into ElevenLabs audio tags and asks for the line. An actor in `COMPANY` plays several characters (`ACTS`), and `eleven.json` remembers which saved voice each actor is.
+3. The take goes through that character's throat, room and desk (`CAST`, `ROOMS` in `voices.py`), and its silences are set to what the script asks.
+4. Out come `public/audio/voice/<line>.opus`, the ledger `voices.json`, and `src/sim/voice.gen.ts`: how long each line runs, which is what scenes are timed by, and whom the credits name. Commit all of them together, with `eleven.json`. Never edit `voice.gen.ts` by hand.
+
+- ElevenLabs is what the game is moving to. Lines not done yet are still Kokoro (`voices.py`), and the two can be mixed: `"by": "eleven"` in `voices.json` says which are done. `voices.py` leaves those alone until their words or direction change, and then puts Kokoro back, so after changing a line run `eleven.py` first.
+- Recording costs the user's credits. Say what it will cost first, and only record what they asked for. The first line in a new voice is a test: give them two takes and the other voices offered, and let them choose. You cannot hear, so measure, and say that you only measured.
+- The key comes from `ELEVENLABS_API_KEY` only: never ask for it in chat, never write it to a file. The ElevenLabs plugin in Claude Code signs in without one, which will do for designing a voice and trying a line, but not for the whole script.
+- `tools/audio/takes` is not in git and holds recordings that were paid for. Do not delete it.
+
+**From a moment to a sound**
+
+- `score.ts` decides, `audio.ts` plays, `foley.ts` has the sounds of what is happening. `Score.read` looks at the view and names a record (`track`), how much of its hot layer (`heat`), and the noise of the place (`air`). In play they come from the zone or the boss; under speech, music and air turn themselves down.
+- In a scene they come from the picture. `PLATES` gives every `CardArt` a record and a background, and a shot can say otherwise with `music` or `air`. '' is silence, and `here` is wherever the players are. One-off sounds are the shot's `cues`.
+- They must suit what is on the page and what is being said: wind over snow, a fire if the words mention one, birds at dawn, and nothing but the clock while the Machine waits. A cue must not double what the background already does.
+- A background is a loop in `places()` in `effects.py`. Add new ones last, or the ones before them come out different. It also needs a size in `ROOMS` (`score.ts`), and a line in `HUSH` if it should be quieter than the rest.
+- `test/audio.test.ts` checks that every line, record, background and cue exists, and that every picture has its own.
 
 ## Art and sound direction
 

@@ -1,6 +1,6 @@
 import { px } from './iso.ts';
 import { FX } from './fx.gen.ts';
-import { HOT, ROOMS, request } from './score.ts';
+import { HOT, ROOMS } from './score.ts';
 import { onSettings, settings } from './settings.ts';
 
 /**
@@ -346,9 +346,8 @@ export function fx(id: Fx, o: { at?: Spot | undefined; gain?: number; rate?: num
   });
 }
 
-/** Sounds a cutscene asks for by name. `music:<id>` changes the record; anything unknown is silent. */
+/** Sounds a cutscene asks for by name. Anything unknown is silent. */
 export function cue(name: string): void {
-  if (name.startsWith('music:')) return void (request.track = name.slice(6));
   const id = name === 'bell' ? 'toll' : name === 'paper' ? 'page' : name;
   if (has(id)) fx(id);
 }

@@ -4,8 +4,10 @@
   "ticks": 208
  },
  "intro2": {
-  "stamp": "d5ce34bb901aadb4",
-  "ticks": 680
+  "stamp": "6b7eaabbff85ea3b",
+  "words": "8869eb39d3c90dab",
+  "by": "eleven",
+  "ticks": 676
  },
  "intro3": {
   "stamp": "049469ec70e84d8c",
@@ -19,7 +21,7 @@
   "stamp": "6a73389ae782ad03",
   "words": "08cb1a86d4e8d583",
   "by": "eleven",
-  "ticks": 277
+  "ticks": 272
  },
  "intro6": {
   "stamp": "024e2177885b8316",
@@ -425,7 +427,7 @@
   "stamp": "a5c339d3eeb38830",
   "words": "7c1ac4111d5f5471",
   "by": "eleven",
-  "ticks": 644
+  "ticks": 662
  },
  "baron_phase2": {
   "stamp": "a1d4d1ef02594aab",

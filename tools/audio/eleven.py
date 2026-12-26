@@ -128,17 +128,19 @@ def directed(line):
 
 
 def lull(wave, start, stop):
-    """The longest silence between two times: (where it begins, where it ends). Timings slip around a tag; the sound does not."""
-    step = RATE // 100
-    a = max(0, int(start * RATE))
-    quiet = [np.sqrt(np.mean(wave[i:i + step] ** 2)) < 0.06 * loudness(wave) for i in range(a, min(len(wave), int(stop * RATE)) - step + 1, step)]
-    best, run = (0, 0), 0
+    """The longest silence that touches the time between two words, whole: (where it begins, where it ends).
+    Timings slip, by a tag or by a long last letter. The sound does not."""
+    step, level = RATE // 100, 0.06 * loudness(wave)
+    quiet = [np.sqrt(np.mean(wave[i:i + step] ** 2)) < level for i in range(0, len(wave) - step + 1, step)]
+    best, since = None, None
     for i, q in enumerate([*quiet, False]):
-        if q:
-            run += 1
-        else:
-            best, run = max(best, (run, i - run)), 0
-    return (a + best[1] * step, a + (best[1] + best[0]) * step) if best[0] else None
+        if q and since is None:
+            since = i
+        elif not q and since is not None:
+            if since < stop * 100 and i > start * 100 and (not best or i - since > best[1] - best[0]):
+                best = (since, i)
+            since = None
+    return best and (best[0] * step, best[1] * step)
 
 
 def paced(wave, timing, text, stops):
