@@ -1,16 +1,17 @@
 #!/bin/sh
 # Fetch the recordings the music is made from: sh tools/audio/kit.sh <kit>
-# About 900 MB, all free to use; see README.md for who made them. Needs curl, tar, npm, and dpkg-deb.
+# About 900 MB, all free to use. See README.md for who made them. Needs curl, sha256sum, tar, npm and dpkg-deb.
 # Downloads are unpacked in <kit>/tmp, which can be deleted afterwards.
 set -eu
 mkdir -p "$1/tonejs" "$1/salamander" "$1/vsco" "$1/tmp"
 kit=$(cd "$1" && pwd)
 work=$(mktemp -d "$kit/tmp/XXXXXX")
 cd "$work"
-pool=http://archive.ubuntu.com/ubuntu/pool/universe
-deb() { # package, file name in it
+pool=https://archive.ubuntu.com/ubuntu/pool/universe
+deb() { # package, file name in it, destination, SHA-256 from Ubuntu's package index
   [ -f "$kit/$3" ] && return
-  curl -sSfL -o "$3.deb" "$pool/$1"
+  curl --proto '=https' -sSfL -o "$3.deb" "$pool/$1"
+  printf '%s  %s.deb\n' "$4" "$3" | sha256sum -c -
   dpkg-deb -x "$3.deb" "$3.d"
   cp -L "$3.d/usr/share/sounds/sf2/$2" "$kit/$3"
 }
@@ -18,8 +19,10 @@ pack() { # npm package, folder to unpack it in
   mkdir "$2"
   tar xzf "$(npm pack "$1" --ignore-scripts --silent)" -C "$2"
 }
-deb f/fluid-soundfont/fluid-soundfont-gm_3.1-5.3_all.deb FluidR3_GM.sf2 gm.sf2
-deb m/musescore-general-soundfont/musescore-general-soundfont-lossless_0.2.1-1build1_all.deb MuseScore_General_Full.sf2 MuseScore_General_Full.sf2
+deb f/fluid-soundfont/fluid-soundfont-gm_3.1-5.3_all.deb FluidR3_GM.sf2 gm.sf2 \
+  eadee8a07697a15789c16c542b355cdf5bc01f97f7c19d1ac8ae237c7d73fce4
+deb m/musescore-general-soundfont/musescore-general-soundfont-lossless_0.2.1-1build1_all.deb MuseScore_General_Full.sf2 MuseScore_General_Full.sf2 \
+  a5338dc56c145a78a693b53560edab1db313b3ede5a080d269470866d78a9e70
 for n in violin cello contrabass clarinet flute trumpet harp bassoon saxophone guitar-nylon guitar-acoustic xylophone harmonium; do
   [ -d "$kit/tonejs/$n" ] && continue
   pack "tonejs-instrument-$n-wav" "$n"

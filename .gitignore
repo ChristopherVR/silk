@@ -3,6 +3,12 @@ dist/
 shots/
 *.log
 .env*
+.npmrc
+.pypirc
+*.key
+*.pem
+*.p12
+*.pfx
 .worktrees/
 tools/.cache/
 tools/audio/score.json

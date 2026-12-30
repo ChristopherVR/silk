@@ -15,6 +15,11 @@ class Pretend(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         Pretend.seen.append((self.path, body, self.headers['xi-api-key']))
+        if self.path == '/redirect':
+            self.send_response(302)
+            self.send_header('Location', '/other')
+            self.end_headers()
+            return
         if Pretend.busy:
             Pretend.busy -= 1
             return self.reply(429, {'detail': {'message': 'slow down'}})
@@ -31,6 +36,10 @@ class Pretend(BaseHTTPRequestHandler):
         at = [i * 0.06 for i in range(len(text) + 1)]
         self.reply(200, {'audio_base64': base64.b64encode(wave.astype('<i2').tobytes()).decode(),
                          'alignment': {'characters': list(text), 'character_start_times_seconds': at[:-1], 'character_end_times_seconds': at[1:]}})
+
+    def do_GET(self):
+        Pretend.seen.append((self.path, None, self.headers.get('xi-api-key')))
+        self.reply(200, {})
 
     def reply(self, code, body):
         data = json.dumps(body).encode()
@@ -115,6 +124,22 @@ class Checks(unittest.TestCase):
         Pretend.refuse = (402, {'detail': {'message': 'out of credits'}})
         with self.assertRaisesRegex(Refused, 'out of credits'):
             self.company.studio.say('v', 'Hello.')
+
+    def test_credentials_stop_at_the_original_endpoint(self):
+        with self.assertRaisesRegex(Refused, '302'):
+            self.company.studio.ask('/redirect', {})
+        self.assertEqual(Pretend.seen, [('/redirect', {}, 'secret')])
+
+    def test_rejects_untrusted_endpoints_before_a_request(self):
+        for url in ['http://api.elevenlabs.io', 'https://api.elevenlabs.io.example.org', 'http://127.0.0.1:80@example.org']:
+            with self.subTest(url=url), self.assertRaises(Refused):
+                Studio('secret', url)
+
+    def test_errors_do_not_repeat_the_key(self):
+        Pretend.refuse = (401, {'detail': {'message': 'invalid key secret'}})
+        with self.assertRaisesRegex(Refused, '401') as error:
+            self.company.studio.ask('/record', {})
+        self.assertNotIn('secret', str(error.exception))
 
     def test_spends_nothing_unless_told(self):
         env = {**os.environ, 'ELEVENLABS_URL': self.url, 'ELEVENLABS_API_KEY': 'secret', 'PYTHONIOENCODING': 'utf-8'}

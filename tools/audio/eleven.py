@@ -15,7 +15,7 @@ The moods in story.ts become audio tags, and its silences are put back between t
 goes through the same throat, room and desk as in voices.py. Every take is kept in tools/audio/takes, so changing a
 room costs nothing.
 """
-import base64, hashlib, json, os, sys, time, urllib.error, urllib.request
+import base64, hashlib, json, os, re, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -66,28 +66,42 @@ class Refused(Exception):
     """ElevenLabs said no, and asking again will not help."""
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """The API key and recording script belong only at the original endpoint."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class Studio:
     """The far end of the line: one place that knows the address, the key and when to be patient."""
 
     def __init__(self, key, url='https://api.elevenlabs.io', wait=2.0):
+        if url != 'https://api.elevenlabs.io' and not re.fullmatch(r'http://127\.0\.0\.1:[0-9]{1,5}', url):
+            raise Refused('use the ElevenLabs API or the local test server')
         self.key, self.url, self.wait = key, url, wait
+        self.client = urllib.request.build_opener(NoRedirect)
 
     def ask(self, path, body=None):
         if not self.key:
             raise Refused('put your key in ELEVENLABS_API_KEY first')
+        if not re.fullmatch(r'[!-~]+', self.key):
+            raise Refused('check ELEVENLABS_API_KEY for spaces or invalid characters')
         data = None if body is None else json.dumps(body).encode()
         for attempt in range(5):
             req = urllib.request.Request(self.url + path, data, {'xi-api-key': self.key, 'Content-Type': 'application/json'})
             try:
-                with urllib.request.urlopen(req, timeout=120) as r:
+                with self.client.open(req, timeout=120) as r:
                     return json.load(r)
             except urllib.error.HTTPError as e:
-                said = e.read().decode('utf-8', 'replace')
+                with e:
+                    said = e.read().decode('utf-8', 'replace')
                 if e.code not in (429, 500, 502, 503, 504) or attempt == 4:
-                    raise Refused(f'{e.code}: {reason(said)}') from None
-            except (urllib.error.URLError, TimeoutError) as e:
+                    message = reason(said).replace(self.key, '[redacted]')[:200]
+                    raise Refused(f'{e.code}: {message}') from None
+            except (urllib.error.URLError, TimeoutError):
                 if attempt == 4:
-                    raise Refused(f'could not reach ElevenLabs: {e}') from None
+                    raise Refused('could not reach ElevenLabs') from None
             time.sleep(self.wait * 2 ** attempt)
 
     def design(self, actor):
@@ -110,9 +124,13 @@ class Studio:
 def reason(said):
     try:
         detail = json.loads(said)['detail']
-        return detail if isinstance(detail, str) else detail.get('message', str(detail))
+        if isinstance(detail, str):
+            return detail
+        if isinstance(detail, dict) and isinstance(detail.get('message'), str):
+            return detail['message']
     except (ValueError, KeyError, TypeError):
-        return said[:200]
+        pass
+    return 'request refused'
 
 
 def directed(line):
@@ -225,8 +243,9 @@ def main() -> None:
     if mode not in ('', '--try', '--record'):
         raise SystemExit(__doc__)
     only = args[1:]
+    # Node and FFmpeg do not need to inherit the key.
+    key = os.environ.pop('ELEVENLABS_API_KEY', '')
     lines, ledger = script(), read_ledger()
-    key = os.environ.get('ELEVENLABS_API_KEY', '')
     company = Company(Studio(key, os.environ.get('ELEVENLABS_URL', 'https://api.elevenlabs.io')))
     jobs = {n: lines[n] for n in only if n in lines} if mode == '--try' else wanted(lines, ledger, company, only)
     if mode == '--try' and (not only or len(jobs) < len(only)):
