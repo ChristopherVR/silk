@@ -43,7 +43,7 @@ function launch(stdio: StdioOptions, detached: boolean): ChildProcess {
   return spawn(process.execPath, [
     join(root, 'node_modules/concurrently/dist/bin/index.js'), '-n', 'web,game',
     '--restart-tries', detached ? '-1' : '0', '--restart-after', '1000',
-    'vite', 'node --watch src/server/main.ts',
+    'vite', 'node --watch src/server/main.ts --local',
   ], { cwd: root, env, stdio, detached, windowsHide: true });
 }
 

@@ -1,4 +1,5 @@
-import type { IncomingMessage } from 'node:http';
+import type { IncomingHttpHeaders } from 'node:http';
+import { isIP, SocketAddress } from 'node:net';
 import { Bucket } from '../net/bucket.ts';
 
 /** One address: a household, a school, or somebody up to no good. */
@@ -27,11 +28,13 @@ export class Guard {
   }
 
   /** The address to hold to account. Behind a proxy everyone would otherwise look like the proxy. */
-  addressOf(req: IncomingMessage): string {
+  addressOf(req: { headers: IncomingHttpHeaders; socket: { remoteAddress?: string } }): string {
     const said = this.proxied ? String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim() : '';
-    const address = said || req.socket.remoteAddress || '?';
+    const ip = isIP(said) ? said : req.socket.remoteAddress ?? '?';
+    if (isIP(ip) !== 6) return ip;
+    // Use the same spelling for equivalent addresses, including IPv4 mapped into IPv6.
+    const address = new SocketAddress({ address: ip.split('%', 1)[0], family: 'ipv6' }).address;
     if (address.startsWith('::ffff:')) return address.slice(7);
-    if (!address.includes(':')) return address;
     // One household has a whole /64 of IPv6 addresses, so go by the first half. Runs of noughts are left out when it is written down.
     const [head, tail] = address.split('::').map((s) => (s ? s.split(':') : []));
     const all = tail ? [...head!, ...Array<string>(Math.max(0, 8 - head!.length - tail.length)).fill('0'), ...tail] : head!;
@@ -39,11 +42,15 @@ export class Guard {
   }
 
   /** A page on another site can open a socket here with no questions asked by the browser, so ask. Things that are not browsers send no origin. */
-  welcomes(req: IncomingMessage): boolean {
+  welcomes(req: { headers: IncomingHttpHeaders }): boolean {
     const { origin, host } = req.headers;
-    if (!origin || this.origins.includes(origin)) return true;
+    if (origin === undefined) return true;
     try {
-      return new URL(origin).host === host;
+      const page = new URL(origin);
+      if (page.origin !== origin || (page.protocol !== 'https:' && page.protocol !== 'http:')) return false;
+      if (this.origins.includes(origin)) return true;
+      // A proxy terminates HTTPS. Its public page must also be secure.
+      return page.host === host && (!this.proxied || page.protocol === 'https:');
     } catch {
       return false;
     }

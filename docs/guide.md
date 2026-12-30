@@ -95,7 +95,7 @@ Connecting straight to each other means the people in your room can see your IP 
 | Variable | For |
 | --- | --- |
 | `PORT` | The port. 8787 if not set. |
-| `SILK_PROXY=1` | Set it behind one proxy of your own, which must set `X-Forwarded-For`. Without it, everybody counts as one visitor and shares one visitor's limits. |
+| `SILK_PROXY=1` | Use behind one trusted HTTPS proxy. Keep the server port private and have the proxy set `Host` to the public host and `X-Forwarded-For` to the client IP. Without this setting, everyone behind the proxy shares one visitor's limits. |
 | `SILK_ORIGINS` | Other sites whose pages may connect, separated by commas. The server's own pages always may. |
 | `SILK_STUN` | STUN servers, separated by commas, or `off`. Google's and Cloudflare's if not set. |
 | `SILK_TURN`, `SILK_TURN_SECRET` | A TURN server of your own (coturn with `use-auth-secret`). Players get passwords that expire. |

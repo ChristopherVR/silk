@@ -242,6 +242,30 @@ test('the switchboard puts a guest through, and carries notes and frames both wa
   expect(board.size).toBe(0);
 });
 
+test('a shared room code lets friends join but only the original host can reclaim it', () => {
+  const { board, host, call } = exchange();
+  const line = host.said[0]!;
+  if (line.t !== 'line' || !line.resume) throw new Error('Missing host token');
+  const guest = call();
+  expect(guest.said[0]).not.toHaveProperty('resume');
+  board.drop(host);
+  const reconnect = (resume?: string) => {
+    const next = phone();
+    const ask = parseAsk(JSON.stringify({ t: 'host', v: PROTOCOL, mods: 'm', want: line.room, resume, direct: true }));
+    if (ask?.t !== 'host') throw new Error('Invalid request');
+    board.open(next, ask, code => !board.has(code));
+    return next;
+  };
+  const other = reconnect();
+  expect(other.said[0]).toMatchObject({ room: 'HJKLM' });
+  board.drop(other);
+  const owner = reconnect(line.resume);
+  expect(owner.said[0]).toMatchObject({ room: line.room });
+  expect(owner.said[0]).not.toMatchObject({ resume: line.resume });
+  board.drop(owner);
+  expect(reconnect(line.resume).said[0]).toMatchObject({ room: 'NPQRS' });
+});
+
 test('the switchboard drops snapshots for the slow, hangs up on floods, and refuses strangers', () => {
   const { board, host, call } = exchange();
   const g = call();
@@ -260,9 +284,48 @@ test('the switchboard drops snapshots for the slow, hangs up on floods, and refu
   expect(Array.from({ length: 9 }, () => call()).at(-1)!.said[0]).toMatchObject({ t: 'error' });
 });
 
+test('the relay counts small frames as well as bytes from either end', () => {
+  const { board, host, call } = exchange();
+  const guest = call();
+  for (let i = 0; i < 240; i++) board.carry(guest, new Uint8Array([0, 1]), 0);
+  expect(guest.closed).toBe(false);
+  expect(host.frames).toHaveLength(240);
+  for (let i = 0; i < 1000; i++) board.carry(guest, new Uint8Array([0, 1]), 0);
+  expect(guest.closed).toBe(true);
+  expect(host.closed).toBe(false);
+  for (let i = 0; i < 1000; i++) board.carry(host, new Uint8Array([0, 0, 0, 1, 0, 1]), 0);
+  expect(host.closed).toBe(true);
+});
+
+test('WebSocket origins must be web origins trusted by this server', () => {
+  const host = 'silk.example';
+  const direct = new Guard();
+  const secure = new Guard({ proxied: true, origins: ['https://friends.example'] });
+  const page = (origin?: string) => ({ headers: { host, origin } });
+  expect(direct.welcomes(page('http://silk.example'))).toBe(true);
+  expect(direct.welcomes(page())).toBe(true);
+  expect(secure.welcomes(page('https://silk.example'))).toBe(true);
+  expect(secure.welcomes(page('https://friends.example'))).toBe(true);
+  for (const origin of ['', 'null', 'http://silk.example', 'https://silk.example:8080', 'ftp://silk.example',
+    'https://name@silk.example', 'https://silk.example/path', 'https://silk.example.other']) {
+    expect(secure.welcomes(page(origin)), origin).toBe(false);
+  }
+});
+
+test('forwarded addresses only count from a configured proxy, and equivalent addresses share limits', () => {
+  const direct = new Guard();
+  const proxy = new Guard({ proxied: true });
+  const req = (ip: string) => ({ headers: { 'x-forwarded-for': ip }, socket: { remoteAddress: '127.0.0.1' } });
+  expect(direct.addressOf(req('192.0.2.1'))).toBe('127.0.0.1');
+  expect(proxy.addressOf(req('invalid'))).toBe('127.0.0.1');
+  expect(proxy.addressOf(req('192.0.2.2, 192.0.2.1'))).toBe('192.0.2.1');
+  expect(proxy.addressOf(req('::ffff:c000:201'))).toBe('192.0.2.1');
+  expect(proxy.addressOf(req('2001:0DB8:0000::9'))).toBe(proxy.addressOf(req('2001:db8::7')));
+});
+
 test('a household is counted once, and guessing codes gets nobody in', () => {
   const g = new Guard();
-  const from = (remoteAddress: string) => g.addressOf({ headers: {}, socket: { remoteAddress } } as never);
+  const from = (remoteAddress: string) => g.addressOf({ headers: {}, socket: { remoteAddress } });
   expect(from('2600:3c00::1:2:3:4')).toBe(from('2600:3c00::5:2:3:4'));
   expect(from('2600:3c00:0:1::4')).not.toBe(from('2600:3c00::4'));
   expect([from('::ffff:10.0.0.1'), from('10.0.0.1'), from('::1')]).toEqual(['10.0.0.1', '10.0.0.1', '0:0:0:0']);

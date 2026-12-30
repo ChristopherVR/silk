@@ -83,7 +83,7 @@ export class Host extends Couch {
     const ws = this.ws = new WebSocket(switchboard());
     ws.binaryType = 'arraybuffer';
     let why = 'Could not reach the server.';
-    ws.onopen = () => this.ask({ t: 'host', v: PROTOCOL, mods: this.mods, want: this.room.code, direct: this.direct });
+    ws.onopen = () => this.ask({ t: 'host', v: PROTOCOL, mods: this.mods, want: this.room.code, resume: this.ways?.resume, direct: this.direct });
     ws.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
       if (typeof data !== 'string') {
         if (data.byteLength > 4) this.lines.get(new DataView(data).getUint32(0))?.peer.take(new Uint8Array(data.slice(4)), 'relay');

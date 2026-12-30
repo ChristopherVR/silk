@@ -84,7 +84,8 @@ settle();
 let hero: HeroId = HERO_IDS.find((h) => h === store.get('silk:hero')) ?? 'bobbin';
 let title = { note: (_: string) => {} };
 function showTitle(why = ''): void {
-  const code = SOLO ? '' : cleanCode(new URLSearchParams(location.search).get('room'));
+  // Still accept older invitations that put the code in the query string.
+  const code = SOLO ? '' : cleanCode(new URLSearchParams(location.hash.slice(1)).get('room') ?? new URLSearchParams(location.search).get('room'));
   title = buildTitle(menu, loadStory(), { hero, name: store.get('silk:name') ?? '', code, solo: SOLO }, {
     films: () => openFilms(menu, loadStory().flags, screenFilm),
     play: (c) => start({ online: false }, c),
@@ -101,6 +102,14 @@ function showTitle(why = ''): void {
   });
   title.note(why);
   if (menu.hidden || !anyScreen()) openScreen(menu, null, menu.querySelector<HTMLElement>('.btn.main')!);
+}
+
+/** A URL fragment stays in the browser and out of HTTP access logs. */
+function shareRoom(code: string): void {
+  const url = new URL(location.href);
+  url.search = '';
+  url.hash = 'room=' + code;
+  history.replaceState(null, '', url);
 }
 
 function start(mode: Mode, c: TitleChoice, seats: { device: Device; hero: HeroId }[] = []): void {
@@ -125,14 +134,14 @@ function start(mode: Mode, c: TitleChoice, seats: { device: Device; hero: HeroId
       hud.show(true);
       if (device === 'touch' && innerHeight > innerWidth) hud.say('Turn your phone on its side for a wider view', 5000);
       if (!room) return;
-      history.replaceState(null, '', `?room=${room}`);
+      shareRoom(room);
       hud.say(`Room ${room}: share the code or this page's link`, 7000);
     },
     onClosed: (why) => me === session && leave(why),
     onNotice: (msg) => hud.say(msg),
     onCode: (room) => {
       if (me !== session) return;
-      history.replaceState(null, '', `?room=${room}`);
+      shareRoom(room);
       hud.say(`New room code: ${room}`, 7000);
     },
     onProgress: () => me === session && persist(),

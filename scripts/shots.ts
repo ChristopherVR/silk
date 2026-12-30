@@ -1506,13 +1506,26 @@ async function theatre(only: string[]): Promise<void> {
   await Promise.all(jobs);
 }
 
+async function invitation(host: Page): Promise<URL> {
+  await host.waitForFunction(() => location.hash.startsWith('#room='));
+  const url = new URL(host.url());
+  if (url.searchParams.has('room')) throw new Error('Room code in an HTTP request');
+  return url;
+}
+
 /** Two browsers, one room, over the real server. */
 async function online(): Promise<void> {
   const host = await open(story('drawer'));
   await press(host, 'Play online');
   await press(host, 'Host online');
-  await host.waitForFunction(() => location.search.includes('room='));
-  const guest = await open(story('box'), host.url());
+  const link = await invitation(host);
+  // A host who loses the server briefly can still use the invitation already shared.
+  const resumed = host.waitForEvent('websocket', ws => ws.url().endsWith('/ws'))
+    .then(ws => ws.waitForEvent('framereceived'));
+  await host.evaluate(() => (window as any).silk.session().link.ws.close());
+  const reply = JSON.parse(String((await resumed).payload));
+  if (reply.t !== 'line' || link.hash !== '#room=' + reply.room) throw new Error('Room changed after reconnecting');
+  const guest = await open(story('box'), link.href);
   await guest.locator('.hero').nth(2).click();
   await shot(guest, 'online-invited');
   await guest.getByRole('button', { name: /^Join room/ }).click();
@@ -1545,8 +1558,13 @@ async function peers(): Promise<void> {
     const host = await open(story('drawer'));
     await press(host, 'Play online');
     await press(host, o.button ?? 'Host online');
-    await host.waitForFunction(() => location.search.includes('room='));
-    const guest = await open(story('box'), host.url());
+    const link = await invitation(host);
+    if (o.button === 'Host on the server') {
+      // Invitations from older builds still work.
+      link.search = link.hash.slice(1);
+      link.hash = '';
+    }
+    const guest = await open(story('box'), link.href);
     if (o.hidden) {
       await guest.evaluate(() => localStorage.setItem('silk:settings', '{"hidden":true}'));
       await guest.reload();
@@ -1623,8 +1641,9 @@ async function far(): Promise<void> {
   const host = await open(story('drawer'));
   await press(host, 'Play online');
   await press(host, 'Host online');
-  await host.waitForFunction(() => location.search.includes('room='));
-  const guest = await open(story('box'), `${host.url()}&ping=500&jitter=60&loss=2`);
+  const link = await invitation(host);
+  link.search = 'ping=500&jitter=60&loss=2';
+  const guest = await open(story('box'), link.href);
   await guest.getByRole('button', { name: /^Join room/ }).click();
   await guest.waitForFunction(() => (window as any).silk.view()?.players.length === 2);
   await guest.waitForTimeout(4000);

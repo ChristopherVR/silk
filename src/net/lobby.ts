@@ -6,8 +6,8 @@ import { cleanCode } from './protocol.ts';
  * talk directly, over WebRTC. If they cannot, it carries the game itself: see frame.ts.
  */
 export type LobbyAsk =
-  /** I am hosting. `want` is the code I had before the line dropped; `direct` is false if I would rather nobody learned my address. */
-  | { t: 'host'; v: number; mods: string; want: string; direct: boolean }
+  /** Only the original host has the resume token for a dropped line. */
+  | { t: 'host'; v: number; mods: string; want: string; resume?: string; direct: boolean }
   /** Put me through to this room, whoever runs it. */
   | { t: 'call'; v: number; mods: string; room: string }
   | { t: 'note'; to: number; note: Note }
@@ -21,7 +21,7 @@ export interface IceServer {
 }
 export type LobbySay =
   /** The line is open. */
-  | { t: 'line'; room: string; ice: IceServer[]; direct: boolean; relay: boolean }
+  | { t: 'line'; room: string; resume?: string; ice: IceServer[]; direct: boolean; relay: boolean }
   /** That room is on the server itself: say hello on this same socket. */
   | { t: 'here' }
   | { t: 'ring'; from: number }
@@ -57,7 +57,7 @@ export function parseAsk(raw: string): LobbyAsk | null {
   const v = typeof m.v === 'number' ? m.v : 0;
   const mods = isText(m.mods, 40) ? m.mods : '';
   switch (m.t) {
-    case 'host': return { t: 'host', v, mods, want: cleanCode(m.want), direct: m.direct === true };
+    case 'host': return { t: 'host', v, mods, want: cleanCode(m.want), resume: isText(m.resume, 32) ? m.resume : undefined, direct: m.direct === true };
     case 'call': return { t: 'call', v, mods, room: cleanCode(m.room) };
     case 'hang': return isId(m.to) ? { t: 'hang', to: m.to } : null;
     case 'note': {

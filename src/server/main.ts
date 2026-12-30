@@ -141,6 +141,7 @@ function connect(ws: WebSocket, address: string): void {
     if (caller.seated) clearTimeout(hall);
   };
   ws.on('message', (data, binary) => {
+    if (ws.readyState !== ws.OPEN) return;
     try {
       hear(data as Buffer, binary);
     } catch (e) {
@@ -215,4 +216,5 @@ setInterval(() => {
   }
 }, 4);
 
-http.listen(PORT, () => console.log(`Silk server on http://localhost:${PORT}`));
+http.listen({ port: PORT, host: process.argv.includes('--local') ? 'localhost' : undefined },
+  () => console.log(`Silk server on http://localhost:${PORT}`));
