@@ -67,9 +67,10 @@ export const STUFFS = ['felt', 'buttons', 'tape', 'ribbon', 'cork', 'beads', 'th
   'board', 'patchwork', 'books', 'parlour', 'hill', 'steel', 'hazard', 'grate', 'oily', 'rubber', 'damp', 'web', 'wool', 'nest', 'dust', 'string', 'beam', 'satin', 'enamel', 'brass', 'snow', 'slate', 'ice'];
 /** What each kind of puzzle part looks like. */
 const PARTS: Record<Puzzle['kind'], string> = { order: 'bell', flip: 'tap', turn: 'letter', step: 'treadle', lure: 'pan', echo: 'tine', path: 'arrow', whack: 'pot' };
-const ID = /^[a-z][a-z0-9]{1,13}$/;
+const validId = (id: string) => /^[a-z][a-z0-9]{1,13}$/.test(id) && !Object.hasOwn(Object.prototype, id);
+const ID_RULE = 'ids are 2 to 14 small letters and digits, starting with a letter, and cannot be reserved names';
 /** What a picture or a sound may be, and how many characters of it. No SVG: that can carry scripts. */
-const MEDIA = {
+export const MEDIA = {
   pictures: { is: /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/, most: 400_000, many: 24, says: 'a PNG, WebP or JPEG picture as a base64 data: address' },
   sounds: { is: /^data:audio\/(ogg|mpeg|wav|mp4|webm);base64,[A-Za-z0-9+/]+={0,2}$/, most: 1_400_000, many: 24, says: 'an MP3, Ogg, WAV or M4A sound as a base64 data: address' },
 } as const;
@@ -101,10 +102,18 @@ class Reader {
   }
   entries(v: unknown, at: string): [string, Raw][] {
     if (v === undefined) return [];
-    return Object.entries(this.obj(v, at)).slice(0, 60).map(([id, o]) => {
-      if (!ID.test(id)) this.bad(`${at}.${id}`, 'ids are 2 to 14 small letters and digits, starting with a letter');
-      return [id, this.obj(o, `${at}.${id}`)];
-    });
+    const out: [string, Raw][] = [];
+    for (const [id, o] of Object.entries(this.obj(v, at)).slice(0, 60)) {
+      if (!validId(id)) this.bad(`${at}.${id}`, ID_RULE);
+      else out.push([id, this.obj(o, `${at}.${id}`)]);
+    }
+    return out;
+  }
+  id(o: Raw, at: string): string {
+    const id = this.text(o, 'id', at, 14);
+    if (validId(id)) return id;
+    this.bad(`${at}.id`, ID_RULE);
+    return '';
   }
   num(o: Raw, key: string, at: string, [lo, hi]: Range, otherwise?: number): number {
     const v = o[key];
@@ -176,7 +185,8 @@ export const KITS: Record<string, Kit> = {
 };
 
 function readMove(r: Reader, o: Raw, at: string, mobs: string[]): Move {
-  const kit = KITS[r.pick(o, 'kit', at, Object.keys(KITS))]!;
+  const name = r.pick(o, 'kit', at, Object.keys(KITS));
+  const kit = KITS[name]!;
   const [args, tune]: [Raw, Raw] = [{}, {}];
   for (const [k, range] of Object.entries(kit.need)) args[k] = r.num(o, k, at, range);
   for (const [k, list] of Object.entries(kit.words ?? {})) {
@@ -187,10 +197,10 @@ function readMove(r: Reader, o: Raw, at: string, mobs: string[]): Move {
   for (const k of kit.flags ?? []) if (typeof o[k] === 'boolean') tune[k] = o[k];
   if (o.chain !== undefined) {
     const c = r.obj(o.chain, `${at}.chain`);
-    tune.chain = { to: String(c.to), phase: r.num(c, 'phase', `${at}.chain`, [1, 3], 1), odds: r.num(c, 'odds', `${at}.chain`, [0, 0.9]) };
+    tune.chain = { to: r.text(c, 'to', `${at}.chain`, 14), phase: r.num(c, 'phase', `${at}.chain`, [1, 3], 1), odds: r.num(c, 'odds', `${at}.chain`, [0, 0.9]) };
   }
   const known = ['kit', 'chain', ...Object.keys(kit.need), ...Object.keys(kit.words ?? {}), ...Object.keys(TUNE), ...Object.keys(kit.may ?? {}), ...(kit.flags ?? [])];
-  for (const k of Object.keys(o)) if (!known.includes(k)) r.bad(`${at}.${k}`, `"${String(o.kit)}" has no such setting. It takes ${known.slice(2).join(', ')}`);
+  for (const k of Object.keys(o)) if (!known.includes(k)) r.bad(`${at}.${k}`, `"${name}" has no such setting. It takes ${known.slice(2).join(', ')}`);
   return kit.build(args, tune);
 }
 
@@ -231,8 +241,7 @@ export function readPack(raw: unknown): { pack: Pack; problems: string[] } {
   const r = new Reader();
   const f = r.obj(raw, 'file');
   if (f.silk !== 1) r.bad('silk', 'should be 1, the version of this file format');
-  const id = r.text(f, 'id', 'file', 14);
-  if (!ID.test(id)) r.bad('id', 'should be 2 to 14 small letters and digits, starting with a letter');
+  const id = r.id(f, 'file');
   if (PACKS.some((p) => p.id === id)) r.bad('id', `a pack called "${id}" is already here`);
   const taken = (table: object, key: string, at: string) => void (Object.hasOwn(table, key) && r.bad(at, `"${key}" is already taken`));
   const words: Pack['words'] = { lines: {}, curios: {}, riddles: {} };
@@ -242,9 +251,9 @@ export function readPack(raw: unknown): { pack: Pack; problems: string[] } {
     const all = f[key] === undefined ? [] : Object.entries(r.obj(f[key], key));
     if (all.length > rule.many) r.bad(key, `should have at most ${rule.many} entries`);
     return Object.fromEntries(all.slice(0, rule.many).flatMap(([k, v]) => {
-      if (!ID.test(k)) r.bad(`${key}.${k}`, 'ids are 2 to 14 small letters and digits, starting with a letter');
-      if (typeof v !== 'string' || !rule.is.test(v)) r.bad(`${key}.${k}`, `should be ${rule.says}`);
-      else if (v.length > rule.most) r.bad(`${key}.${k}`, `is too big. Keep it under ${Math.floor((rule.most * 3) / 4 / 1000)} KB`);
+      if (!validId(k)) r.bad(`${key}.${k}`, ID_RULE);
+      else if (typeof v === 'string' && v.length > rule.most) r.bad(`${key}.${k}`, `is too big. Keep it under ${Math.floor((rule.most * 3) / 4 / 1000)} KB`);
+      else if (typeof v !== 'string' || !rule.is.test(v)) r.bad(`${key}.${k}`, `should be ${rule.says}`);
       else return [[k, v] as const];
       return [];
     }));
@@ -315,7 +324,7 @@ export function readPack(raw: unknown): { pack: Pack; problems: string[] } {
     if (o.expressions === true && !art) r.bad(at + '.expressions', 'needs a picture');
     const moves = Object.fromEntries(r.entries(o.moves, `${at}.moves`).map(([m, v]) => [m, readMove(r, v, `${at}.moves.${m}`, allMobs)]));
     const phases = r.list(o.phases, `${at}.phases`, 2).filter((p): p is number => typeof p === 'number' && p > 0 && p < 1);
-    const enter = r.list(o.enter, `${at}.enter`, 2).map(String);
+    const enter = r.list(o.enter, `${at}.enter`, 2).map(m => typeof m === 'string' ? m : '');
     if (enter.length !== phases.length) r.bad(`${at}.enter`, 'needs one move for each entry in phases');
     for (const m of enter) if (!Object.hasOwn(moves, m)) r.bad(`${at}.enter`, `there is no move called "${m}"`);
     for (const [m, v] of Object.entries(moves)) if (v.chain && !Object.hasOwn(moves, v.chain.to)) r.bad(`${at}.moves.${m}.chain.to`, `there is no move called "${v.chain.to}"`);
@@ -371,7 +380,7 @@ export function readPack(raw: unknown): { pack: Pack; problems: string[] } {
       floor, arenas,
       props: each('props', (v, a) => ({ kind: looksOr(v, a, () => r.pick(v, 'kind', a, SCENERY)), ...r.spot(v.at, `${a}.at`), r: r.num(v, 'radius', a, [30, 220], 58) }), 300),
       lamps: each('lamps', (v, a) => {
-        const lamp = r.text(v, 'id', a, 14);
+        const lamp = r.id(v, a);
         once(ids.lamp, lamp, `${a}.id`);
         return { id: lamp, ...r.spot(v.at, `${a}.at`), ...(v.name === undefined ? {} : { name: r.text(v, 'name', a, 40) }) };
       }, 8),
@@ -379,12 +388,12 @@ export function readPack(raw: unknown): { pack: Pack; problems: string[] } {
       trails: r.list(o.trails, `${at}.trails`, 8).map((t, i) => r.list(t, `${at}.trails[${i}]`, 30).map((q, j) => { const s = r.spot(q, `${at}.trails[${i}][${j}]`); return [s.x, s.y] as [number, number]; })),
       switches: each('switches', (v, a) => {
         const kind = r.pick(v, 'kind', a, ['lever', 'crack', 'wick'] as const);
-        const sets = `${kind}:${r.text(v, 'id', a, 14)}`;
+        const sets = `${kind}:${r.id(v, a)}`;
         once(ids.sets, sets, `${a}.id`);
         return { kind, ...r.spot(v.at, `${a}.at`), sets, ...(kind === 'crack' && v.faint === true ? { faint: true as const } : {}) };
       }, 12),
       chests: each('chests', (v, a) => {
-        const chest = r.text(v, 'id', a, 14);
+        const chest = r.id(v, a);
         once(ids.chest, chest, `${a}.id`);
         const needs = r.flags(v, 'needs', a);
         return { id: chest, ...r.spot(v.at, `${a}.at`), ...(v.guard === true ? { guard: true } : {}), ...(needs.length ? { needs, locked: r.text(v, 'locked', a, 90, 'Shut.') } : {}), loot: readLoot(r, v.loot, `${a}.loot`, has) };
@@ -392,22 +401,22 @@ export function readPack(raw: unknown): { pack: Pack; problems: string[] } {
       exits: each('exits', (v, a) => readExit(r, v, a), 8),
       npcs: [],
       curios: each('curios', (v, a) => {
-        const c = r.text(v, 'id', a, 14);
+        const c = r.id(v, a);
         taken(CURIOS, c, `${a}.id`);
         taken(words.curios, c, `${a}.id`);
         words.curios[c] = { name: r.text(v, 'name', a, 40), text: r.text(v, 'text', a, 320) };
         return { id: c, look: looksOr(v, a, () => r.pick(v, 'looks', a, [...SCENERY, ...Object.keys(CURIOS)])), ...r.spot(v.at, `${a}.at`), ...(v.loot === undefined ? {} : { loot: readLoot(r, v.loot, `${a}.loot`, has) }) };
       }, 20),
       puzzles: each('puzzles', (v, a): Puzzle => {
-        const p = r.text(v, 'id', a, 14);
+        const p = r.id(v, a);
         taken(RIDDLES, p, `${a}.id`);
         taken(words.riddles, p, `${a}.id`);
         words.riddles[p] = r.text(v, 'riddle', a, 200);
         const kind = r.pick(v, 'kind', a, Object.keys(PARTS) as Puzzle['kind'][]);
         const parts = r.list(v.parts, `${a}.parts`, 12).map((q, i) => r.spot(q, `${a}.parts[${i}]`));
         if (parts.length < (kind === 'lure' ? 1 : 2)) r.bad(`${a}.parts`, 'needs more parts');
-        const start = r.list(v.start, `${a}.start`, 8).map(Number);
-        const faces = r.list(v.faces, `${a}.faces`, 8).map(String);
+        const start = r.list(v.start, `${a}.start`, 8).map(n => typeof n === 'number' ? n : NaN);
+        const faces = r.list(v.faces, `${a}.faces`, 8).map(s => typeof s === 'string' ? s : '');
         if (kind === 'turn' && (faces.length !== parts.length || faces.some((q) => !/^[A-Z]{2,6}$/.test(q)))) r.bad(`${a}.faces`, 'needs 2 to 6 capital letters for each part, the right one first');
         if (kind === 'turn' && start.some((n, i) => !Number.isInteger(n) || n < 0 || n >= (faces[i]?.length ?? 0))) r.bad(`${a}.start`, 'should pick a face that each part has');
         if (kind === 'echo' && (start.length < 3 || start.some((n) => !Number.isInteger(n) || n < 0 || n >= parts.length))) r.bad(`${a}.start`, 'should be the tune: 3 to 8 part numbers, counting from 0');
@@ -498,7 +507,10 @@ function whole(r: Reader, o: Raw, key: string, at: string, range: Range, otherwi
 
 function readShape(r: Reader, v: Raw, a: string): Shape {
   const nums = ([v.rect, v.disc, v.lane, v.ring].find(Array.isArray) ?? []) as number[];
-  if (nums.length !== (v.rect || v.ring ? 4 : v.lane ? 5 : 3) || !nums.every((n) => Number.isFinite(n) && Math.abs(n) < FAR)) r.bad(a, `should be {"rect": [left, top, right, bottom]}, {"disc": [x, y, radius]}, {"lane": [x, y, to x, to y, half its width]} or {"ring": [x, y, outer radius, inner radius]}, all within ${FAR} of the middle`);
+  if (nums.length !== (v.rect || v.ring ? 4 : v.lane ? 5 : 3) || !nums.every((n) => Number.isFinite(n) && Math.abs(n) < FAR)) {
+    r.bad(a, `should be {"rect": [left, top, right, bottom]}, {"disc": [x, y, radius]}, {"lane": [x, y, to x, to y, half its width]} or {"ring": [x, y, outer radius, inner radius]}, all within ${FAR} of the middle`);
+    return { kind: 'circle', x: 0, y: 0, r: 60 };
+  }
   const [p = 0, q = 0, s = 0, t = 0, half = 0] = nums;
   if (v.rect) {
     if (s - p < 100 || t - q < 100) r.bad(a, 'should be at least 100 wide and 100 tall');

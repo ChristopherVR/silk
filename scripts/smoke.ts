@@ -84,6 +84,11 @@ async function play(edition: 'server' | 'static' | 'offline', url: string) {
   try {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120_000 });
     await start.waitFor();
+    if (edition !== 'server') {
+      const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+      assert.match(policy ?? '', offline ? /script-src 'sha256-[^']+';/ : /script-src 'self';/);
+      assert.equal(await page.locator('meta[name="referrer"]').getAttribute('content'), 'no-referrer');
+    }
     assert.equal(await button('Play online').isVisible(), edition === 'server');
     assert(await button('Play together').isVisible());
     if (offline) await checkRecordings(page);

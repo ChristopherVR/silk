@@ -2,9 +2,11 @@
  * One offline HTML file for a couch playtest. Run after scripts/artifact.ts so
  * the MP3s and house packs are identical to the hosted couch build.
  */
-import { closeSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build } from 'vite';
+import { mediaFiles, securedPage } from './assets.ts';
 
 const root = join(import.meta.dirname, '..');
 const source = join(root, 'dist/artifact');
@@ -38,12 +40,18 @@ function url(path: string): string {
   const mime = path.endsWith('.webp') ? 'image/webp' : path.endsWith('.mp3') ? 'audio/mpeg' : 'application/json';
   return `data:${mime};base64,${readFileSync(join(source, path)).toString('base64')}`;
 }
-const html = take('index.html')
-  .replace(/<script type="module"[^>]* src="([^"]+)"><\/script>/g, (_, src: string) =>
-    `<script type="module">${take(src).replace(/<\/script/gi, '<\\/script')}</script>`)
+const scripts: string[] = [];
+const page = take('index.html')
+  .replace(/<script type="module"[^>]* src="([^"]+)"><\/script>/g, (_, src: string) => {
+    const code = take(src).replace(/<\/script/gi, '<\\/script').replace(/\r\n?/g, '\n');
+    scripts.push(`'sha256-${createHash('sha256').update(code).digest('base64')}'`);
+    return `<script type="module">${code}</script>`;
+  })
   .replace(/<link rel="stylesheet"[^>]* href="([^"]+)">/g, (_, href: string) =>
     `<style>${take(href)}</style>`)
   .replace(/src="\.\/(art\/[\w-]+\.webp)"/g, (_, path: string) => `src="${url(path)}"`);
+if (!scripts.length) throw new Error('Missing game script');
+const html = securedPage(page, scripts.join(' '));
 const notices = take('notices.txt');
 // Vite can emit the host clock even after it has removed online play.
 for (const name of files.keys()) {
@@ -65,10 +73,8 @@ try {
   embed('notices.txt', 'data:text/plain;charset=utf-8;base64,' + Buffer.from(notices).toString('base64'));
   embed('mods.json');
   for (const folder of ['art', 'audio']) {
-    const names = readdirSync(join(source, folder), { recursive: true, encoding: 'utf8' });
-    for (const name of names.sort()) {
-      if (/\.(webp|mp3)$/.test(name)) embed(folder + '/' + name.replaceAll('\\', '/'));
-    }
+    const names = mediaFiles(join(source, folder), folder === 'art' ? '.webp' : '.mp3');
+    for (const name of names.sort()) embed(folder + '/' + name.replaceAll('\\', '/'));
   }
   writeFileSync(fd, html.slice(end));
 } finally {

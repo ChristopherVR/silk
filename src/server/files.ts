@@ -1,27 +1,28 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { createReadStream, existsSync, realpathSync } from 'node:fs';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { extname, join, normalize, sep } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2',
-  '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg',
+  '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg',
   '.woff': 'font/woff', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.json': 'application/json', '.ogg': 'audio/ogg', '.opus': 'audio/ogg',
 };
 /** Everything else is squeezed already. */
 const SQUEEZE = new Set(['.html', '.js', '.css', '.svg', '.json', '.txt']);
 const squeeze = promisify(gzip);
 
-/**
- * Sent with everything. The page needs nothing from anywhere else, so nothing else is allowed: if a
- * name or a pack ever did get some script onto the page, it could not load more or send anything away.
- * The address of a page can hold a room code, so it is not told to other sites.
- */
+/** The hosted game loads its own modules. The single-file edition allows only its bundled script. */
+export function contentPolicy(scripts = "'self'"): string {
+  return `default-src 'self'; script-src ${scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'`;
+}
+
+/** Browsers only honour frame-ancestors in a response header. */
 export const HEADERS = {
-  'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+  'content-security-policy': contentPolicy() + "; frame-ancestors 'self'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   'cross-origin-opener-policy': 'same-origin',
@@ -37,7 +38,8 @@ export class Files {
   private readonly zipped = new Map<string, Kept>();
 
   constructor(dir: string) {
-    this.dir = dir;
+    // The dev server can start before the first production build.
+    this.dir = existsSync(dir) ? realpathSync.native(dir) : resolve(dir);
   }
 
   add(path: string, type: string, text: string): void {
@@ -61,14 +63,20 @@ export class Files {
       const body = zips ? await made.zip : made.body;
       return this.send(req, res, { type: made.type, tag: made.tag, cache: 'no-cache', zip: zips, body });
     }
-    const file = normalize(join(this.dir, path === '/' ? 'index.html' : path));
-    if (!file.startsWith(this.dir + sep)) return say(403);
-    const info = await stat(file).catch(() => null);
+    if (path === '/') path = '/index.html';
+    // Only ordinary asset names. No hidden files, alternate streams or platform-specific separators.
+    if (!/^\/[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(path)) return say(403);
+    const ext = extname(path);
+    if (!Object.hasOwn(MIME, ext)) return say(404);
+    const file = join(this.dir, path);
+    // A link anywhere in the path could otherwise put a private file under a public name.
+    const actual = await realpath(file).catch(() => null);
+    if (actual && actual !== file) return say(403);
+    const info = actual ? await stat(actual).catch(() => null) : null;
     if (!info?.isFile()) return say(404, 'Not found. Run "pnpm build" first, or use "pnpm dev".');
-    const ext = extname(file);
     const stamp = `${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}`;
     const o = {
-      type: MIME[ext] ?? 'application/octet-stream', tag: `W/"${stamp}"`,
+      type: MIME[ext]!, tag: `W/"${stamp}"`,
       // The build puts a hash in the names of these, so what is in them never changes.
       cache: path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : ext === '.html' ? 'no-cache' : 'public, max-age=3600',
     };
