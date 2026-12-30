@@ -1,10 +1,16 @@
 # Silk
 
+**[Play Silk in your browser](https://christophervr.github.io/silk/)** · [First steps and controls](docs/playtest.md)
+
+Choose a hero and press **Begin**. The GitHub Pages edition supports solo play and up to four people on one screen. It saves progress in that browser. Choose **Films** to replay the opening. For online rooms, [run the game server](#playing-over-the-internet).
+
 An action RPG for one to four players. Fight your way through a sewing box full of embroidered villains, screwball comedy and intricate boss battles. The cast comes to life in the style of a 1930s theatrical cartoon. Share a couch, play online or do both.
 
 The Seamstress left for town one snowy morning. Before her Machine could read the last line of her note, a moth made off with it. Now the Machine has sewn the workroom door shut. Four little heroes from the back of a drawer set out to find the threads that hold it.
 
-Needs Node 24+ and pnpm.
+## Run locally
+
+Development requires Node 24+ and pnpm.
 
 ```sh
 pnpm install
@@ -103,11 +109,17 @@ Connecting straight to each other means the people in your room can see your IP 
 
 *Extras* on the title screen switches packs on and off and takes new ones from a file. The Hatbox comes with the game. Packs in `mods/` work online too; ones you add yourself are for couch play. A pack can bring its own pictures, music and voices. `mods/README.md` explains how to make one.
 
+## Test and publish
+
 `pnpm check` runs the type checks and tests. `pnpm playtest` plays through both orders of the house on Snug with each solo hero, two players and a full party. These runs start with empty progress, follow the guiding thread and spend earned buttons. They exercise the simulation without the browser.
 
 `pnpm shots conversations scenes cameras poses models` checks character staging, films, device rotation, graphics recovery, WebGL 1 compatibility and weapon poses in Chrome against the running dev build. The model check also reads the projected textures to catch clipping on gloves, boots and blades. Run `pnpm shots stills` on its own to refresh the eleven Films thumbnails from in-game frames. See [the playtest guide](docs/playtest.md) for a first session with a new player.
 
 `pnpm artifact` builds a couch-only copy in `dist/artifact` (needs FFmpeg). Serve that folder as a static site. It needs no game server. Run this after `pnpm build`, which replaces `dist`.
+
+To publish a release, push to `main`, open [Publish Silk](https://github.com/ChristopherVR/silk/actions/workflows/pages.yml) in GitHub Actions and select **Run workflow** on `main`. This checks the game and deploys the static edition to GitHub Pages. The previous release stays live until deployment succeeds. [revision.txt](https://christophervr.github.io/silk/revision.txt) identifies the published commit.
+
+Run `pnpm smoke --site https://christophervr.github.io/silk/` to check the published game in a fresh Chrome profile.
 
 For web hosts that accept a ZIP, keep `index.html` at the root. On Windows, run this from the project directory after building the artifact.
 

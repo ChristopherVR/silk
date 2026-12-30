@@ -3,6 +3,7 @@
  * pnpm build && pnpm portable && pnpm smoke
  * pnpm smoke <copy of Silk.html> tests just that file, with the network switched off.
  * pnpm smoke --films [copy of Silk.html] watches the entire offline programme.
+ * pnpm smoke --site https://example.org/silk/ checks a published static edition.
  */
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -68,6 +69,9 @@ async function play(edition: 'server' | 'static' | 'offline', url: string) {
   page.setDefaultTimeout(45_000);
   const errors: string[] = [];
   page.on('requestfailed', r => errors.push(r.url().slice(0, 140) + ' ' + r.failure()?.errorText));
+  page.on('response', r => {
+    if (r.status() >= 400) errors.push(r.status() + ' ' + r.url().slice(0, 140));
+  });
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => {
     if (m.type() === 'error' || m.text().includes('Could not load')) errors.push(m.text().slice(0, 200));
@@ -242,7 +246,13 @@ async function hosted(edition: 'server' | 'static') {
   }
 }
 
-try {
+async function smoke() {
+  if (process.argv[2] === '--site') {
+    const url = new URL(process.argv[3] ?? '');
+    assert(['https:', 'http:'].includes(url.protocol), 'Supply the URL of the static game');
+    await play('static', url.href);
+    return;
+  }
   const films = process.argv[2] === '--films';
   const file = process.argv[films ? 3 : 2];
   if (!file && !films) {
@@ -252,6 +262,10 @@ try {
   const url = pathToFileURL(file ? resolve(file) : resolve(root, 'dist/Silk.html')).href;
   if (films) await screen(url);
   else await play('offline', url);
+}
+
+try {
+  await smoke();
 } finally {
   await browser.close();
 }
