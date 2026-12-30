@@ -93,10 +93,36 @@ export interface Dressing {
   big?: number;
 }
 
+/** Short rounds among the scenery. Keep the authored sentries on their beats, and leave some at home. */
+function patrols(z: ZonePlan, roll: () => number): void {
+  z.mobs = z.mobs.map((m, i) => {
+    if (m.walk || i % 2 || m.kind === 'sock' || m.kind === 'popper' || m.kind === 'flake') return m;
+    const angle = roll() * 2 * Math.PI;
+    const length = Math.round(185 + 175 * roll());
+    for (let k = 0; k < 5; k++) {
+      const a = angle + k * 2.4;
+      const x = Math.round(m.x + Math.cos(a) * length);
+      const y = Math.round(m.y + Math.sin(a) * length);
+      if (z.props.some((p) => segmentDistance(p.x, p.y, m.x, m.y, x, y) < p.r + 46)) continue;
+      if (z.lamps.some((p) => segmentDistance(p.x, p.y, m.x, m.y, x, y) < 450)) continue;
+      if (z.arenas.some((p) => dist(x, y, p.x, p.y) < p.r + 80)) continue;
+      const on = (u: number, v: number) => z.floor.some((f) => {
+        if (f.needs) return false;
+        const [cx, cy] = nearestInside(f, u, v, 52);
+        return Math.abs(cx - u) + Math.abs(cy - v) < 1;
+      });
+      if (on(x, y) && on((m.x + x) / 2, (m.y + y) / 2) && on((m.x + 3 * x) / 4, (m.y + 3 * y) / 4)
+        && on((3 * m.x + x) / 4, (3 * m.y + y) / 4)) return { ...m, walk: { x, y } };
+    }
+    return m;
+  });
+}
+
 /** Scenery for the open ground of a place that has everything else already. */
 export function dress(z: ZonePlan, o: Dressing): ZonePlan {
   const roll = dice(o.seed);
   const clear: [Point, number][] = [
+    ...(z.snags ?? []).flatMap((s): [Point, number][] => [...s.points, ...s.waves.flat()].map((p) => [p, s.kind === 'fight' ? 190 : 125])),
     ...z.lamps.map((p): [Point, number] => [p, 290]), ...z.chests.map((p): [Point, number] => [p, 150]), ...z.switches.map((p): [Point, number] => [p, 190]),
     ...z.exits.map((p): [Point, number] => [p, 210]), ...z.npcs.map((p): [Point, number] => [p, 190]), ...z.mobs.flatMap((m): [Point, number][] => [[m, 70], ...(m.walk ? [[m.walk, 70] as [Point, number]] : [])]),
     ...(z.curios ?? []).flatMap((c): [Point, number][] => [[c, 150], ...(c.then ? [[c.then, 150] as [Point, number]] : [])]),
@@ -107,7 +133,8 @@ export function dress(z: ZonePlan, o: Dressing): ZonePlan {
     ...(z.traps ?? []).map((t): [Point, number] => [t, t.r + 40]),
   ];
   const turning = (z.discs ?? []).filter((d) => d.r0);
-  const lines = [...(z.trails ?? []).map((t): [[number, number][], number] => [t, 90]), ...(z.rides ?? []).map((r): [[number, number][], number] => [r.loop ? [...r.stops, r.stops[0]!] : r.stops, r.r + 60]),
+  const lines = [...(z.trails ?? []).map((t): [[number, number][], number] => [t, 120]), ...(z.rides ?? []).map((r): [[number, number][], number] => [r.loop ? [...r.stops, r.stops[0]!] : r.stops, r.r + 60]),
+    ...(z.snags ?? []).map((s): [[number, number][], number] => [s.points.map((p) => [p.x, p.y]), 105]),
     ...z.mobs.flatMap((m): [[number, number][], number][] => (m.walk ? [[[[m.x, m.y], [m.walk.x, m.walk.y]], 50]] : []))];
   for (const f of z.floor) {
     if (f.needs || f.kind === 'lane' || (f.kind === 'ring' && f.r - f.r0 < 500) || z.arenas.some((a) => f.kind === 'circle' && a.x === f.x && a.y === f.y)) continue;
@@ -134,5 +161,6 @@ export function dress(z: ZonePlan, o: Dressing): ZonePlan {
       n++;
     }
   }
+  if (z.snags) patrols(z, dice(o.seed + 73));
   return z;
 }

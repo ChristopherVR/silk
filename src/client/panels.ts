@@ -1,15 +1,17 @@
 import { fx } from './audio.ts';
 import {
-  CHARMS, CHARM_SLOTS, DIFFICULTY, ITEMS, ITEM_IDS, MAX_STAT, MAX_WEAPON, MOVESETS, PERKS, SHOP, STATS, STAT_SAYS, TIERS, TRIMS, TRIM_IDS, WEAPONS, levelCost, waxCost, waxFee,
+  CHARMS, CHARM_SLOTS, DIFFICULTY, ITEMS, ITEM_IDS, MAX_STAT, MAX_WEAPON, MOVESETS, PERKS, SHOP, STATS, TIERS, TRIMS, TRIM_IDS, WEAPONS, derive, levelCost, waxCost, waxFee,
   ARTS, GRANDS, HEROES, HOW, type CharmId, type ItemId, type Press, type TrimId, type WeaponId,
 } from '../sim/data.ts';
-import { ALLIES, ALLY_IDS, freed } from '../sim/allies.ts';
+import { ALLIES, ALLY_IDS, favours, freed } from '../sim/allies.ts';
 import { NAMES } from '../sim/story.ts';
 import type { Act, Player } from '../sim/types.ts';
 import { PLACES, isVoyage, type Place } from '../sim/voyage.ts';
 import { bossesBeaten } from '../sim/world.ts';
 import { LAMPS, ZONES, stands } from '../sim/zone.ts';
 import { drawIcon } from './art/icons.ts';
+import { token } from './art/tokens.ts';
+import { portrait } from './art/portrait.ts';
 import { drawProp, drawShot } from './art/props.ts';
 import { SLOT_COLORS } from './art/hero.ts';
 import { pen } from './art/ink.ts';
@@ -87,9 +89,14 @@ export class Panels {
     const focus = [...this.root.querySelectorAll('button')].findIndex((b) => b === document.activeElement);
     const card = this.root.firstElementChild as HTMLElement;
     card.style.setProperty('--c', SLOT_COLORS[p.slot] ?? SLOT_COLORS[0]);
+    const scroll = card.dataset.tab === this.tab ? card.querySelector('.list')?.scrollTop : 0;
+    card.dataset.tab = this.tab;
     card.replaceChildren(...this.content(p, l, view));
+    if (scroll) card.querySelector('.list')!.scrollTop = scroll;
     const all = [...this.root.querySelectorAll('button')];
-    all[Math.max(0, Math.min(focus, all.length - 1))]?.focus({ preventScroll: true });
+    const next = all[Math.max(0, Math.min(focus, all.length - 1))];
+    next?.focus({ preventScroll: true });
+    if (next?.closest('.list')) next.scrollIntoView({ block: 'nearest' });
   }
 
   private act(a: Act): void {
@@ -101,6 +108,8 @@ export class Panels {
     const text = el('span', 'text', '', el('b', '', name), el('small', '', says));
     const b = button('', `item${on ? ' on' : ''}`, run ?? (() => {}), ...(pic ? [pic] : []), text, el('span', 'side', side));
     b.setAttribute('aria-disabled', String(!run));
+    if (/^\d+$/.test(side)) b.lastElementChild!.prepend(token('button'));
+    if (!run) b.onclick = null;
     return b;
   }
 
@@ -115,7 +124,13 @@ export class Panels {
   private content(p: Player, l: Local, view: View): Node[] {
     const bag = l.bag!;
     const color = SLOT_COLORS[p.slot] ?? SLOT_COLORS[0];
-    const out: Node[] = [el('h2', '', TITLES[this.kind]), el('p', 'purse', `${p.name}:  ${p.buttons} buttons,  ${bag.wax} wax`)];
+    const level = 1 + STATS.reduce((n, id) => n + p.stats[id], 0);
+    const purse = el('div', 'purse', '',
+      el('span', '', '', token('button'), el('b', '', String(p.buttons)), el('small', '', 'buttons')),
+      el('span', '', '', token('wax'), el('b', '', String(bag.wax)), el('small', '', 'wax')));
+    const out: Node[] = [el('header', 'panel-head', '',
+      el('div', 'player-art', '', portrait(p.hero, p.slot)),
+      el('div', 'caption', '', el('h2', '', TITLES[this.kind]), el('span', '', `${p.name}  ·  Level ${level}`)), purse)];
     const list = el('div', 'list');
     const tabs = (names: string[]) => out.push(el('div', 'tabs', '', ...names.map((n) => {
       const b = button(n, 'tab', () => void (this.tab = n));
@@ -128,10 +143,20 @@ export class Panels {
     switch (this.kind === 'shop' || this.kind === 'smith' ? this.kind : this.tab) {
       case 'Mend': {
         const cost = levelCost(p.stats);
-        out.push(el('p', 'hint', `Rested and oiled. The next stitch costs ${cost} buttons.`));
+        const needed = cost - p.buttons;
+        const say = STATS.every((s) => p.stats[s] >= MAX_STAT) ? 'Every stitch is in place.'
+          : needed > 0 ? `Collect ${needed} more button${needed === 1 ? '' : 's'} to level up.` : 'Choose a permanent upgrade.';
+        out.push(el('p', 'hint', (isVoyage(view.zone) ? '' : 'Health and oil restored. ') + say));
+        const perks = favours(view.flags);
+        const before = derive(p.hero, p.stats, bag, p.trims, perks);
         for (const s of STATS) {
           const full = p.stats[s] >= MAX_STAT;
-          list.append(this.row(null, `${s[0]!.toUpperCase()}${s.slice(1)}  ${p.stats[s]}`, STAT_SAYS[s], full ? 'Full' : `${cost}`, !full && p.buttons >= cost ? () => this.act({ a: 'level', id: s }) : null));
+          const after = derive(p.hero, { ...p.stats, [s]: p.stats[s] + 1 }, bag, p.trims, perks);
+          const [icon, stat, label] = s === 'vigor' ? ['heart', 'hp', 'Max health'] as const
+            : s === 'grit' ? ['boot', 'stamina', 'Max stamina'] as const : ['needle', 'power', 'Weapon power'] as const;
+          const amount = (x: number) => stat === 'power' ? `${x.toFixed(2)}×` : String(x);
+          const preview = `${label}  ${amount(before[stat])}${full ? '' : '  →  ' + amount(after[stat])}`;
+          list.append(this.row(token(icon), `${s[0]!.toUpperCase()}${s.slice(1)}  ${p.stats[s]}`, preview, full ? 'Full' : String(cost), !full && needed <= 0 ? () => this.act({ a: 'level', id: s }) : null));
         }
         break;
       }
@@ -205,7 +230,7 @@ export class Panels {
         // Whoever is free first, then the ones still to find.
         for (const id of [...loose, ...ALLY_IDS.filter((a) => !loose.includes(a))]) {
           const free = loose.includes(id);
-          const b = this.row(picture((c) => drawProp(c, free ? id : 'cocoon', free ? 5 : 0), 46, 90, 0.53),
+          const b = this.row(picture((c) => drawProp(c, free ? 'friend:' + id : 'cocoon', free ? 1 : 0), 46, 90, 0.5),
             free ? (NAMES[id] ?? id) : 'Somebody', free ? `${ALLIES[id].says} At home: ${homeOf(id)}.` : `Sewn up in ${heldIn(id) || `${PLACES[ALLIES[id].from as Place].name}, by way of the trunk`}.`, '', null);
           b.classList.add(free ? 'found' : 'lost');
           list.append(b);
@@ -228,7 +253,7 @@ export class Panels {
           const [pic, name, says] = s.kind === 'weapon' ? [weaponPic(s.id as WeaponId, color), WEAPONS[s.id as WeaponId].name, MOVESETS[WEAPONS[s.id as WeaponId].type].says]
             : s.kind === 'charm' ? [charmPic(s.id as CharmId), CHARMS[s.id as CharmId].name, CHARMS[s.id as CharmId].says]
               : s.kind === 'item' ? [itemPic(s.id as ItemId), ITEMS[s.id as ItemId].name, ITEMS[s.id as ItemId].says]
-                : [picture((c) => drawProp(c, 'candle', 0), 48, 92, 0.52), 'Lump of Wax', 'Old Flatiron needs it to sharpen things.'];
+                : [token('wax'), 'Lump of Wax', 'Old Flatiron needs it to sharpen things.'];
           const owned = (s.kind === 'weapon' && bag.weapons[s.id as WeaponId] !== undefined) || (s.kind === 'charm' && bag.charms.includes(s.id as CharmId));
           const count = s.kind === 'item' ? `  ×${bag.items[s.id as ItemId] ?? 0}` : '';
           list.append(this.row(pic, name + count, says, owned ? 'Yours' : `${s.price}`, !owned && p.buttons >= s.price ? () => this.act({ a: 'buy', id: s.id }) : null, owned));

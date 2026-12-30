@@ -15,6 +15,8 @@ export type PoseId = 'sweep' | 'backhand' | 'thrust' | 'spit' | 'leap' | 'roll' 
  */
 export interface Move {
   pose: PoseId;
+  /** Peak above the floor, so a tight camera can make room during windup. */
+  rise?: number;
   windup: number;
   active: number;
   recover: number;
@@ -123,8 +125,9 @@ export function spiral(kind: ShotKind, arms: number, ticks: number, speed: numbe
 export function leap(r: number, damage: number, o: Tune & { rings?: number; under?: boolean; ring?: number } = {}): Move {
   const { rings = 1, under = false, ring = 18, ...rest } = o;
   const fly = under ? 58 : 48;
+  const rise = under ? 0 : 260;
   return {
-    pose: 'leap', windup: 26, active: fly + 4, recover: 62, min: under ? 0 : 160, max: 1200, weight: 3, phase: 1, cooldown: 300, turn: 0.1,
+    pose: 'leap', rise, windup: 26, active: fly + 4, recover: 62, min: under ? 0 : 160, max: 1200, weight: 3, phase: 1, cooldown: 300, turn: 0.1,
     start: (_w, e, target) => {
       e.tx = target?.x ?? e.x;
       e.ty = target?.y ?? e.y;
@@ -140,7 +143,7 @@ export function leap(r: number, damage: number, o: Tune & { rings?: number; unde
         e.x += (e.tx - e.x) / left;
         e.y += (e.ty - e.y) / left;
         const k = (t + 1) / fly;
-        e.z = under ? -1 : 4 * 260 * k * (1 - k);
+        e.z = under ? -1 : 4 * rise * k * (1 - k);
       } else if (t === fly) {
         e.z = 0;
         emit(w, { e: 'slam', x: e.x, y: e.y });

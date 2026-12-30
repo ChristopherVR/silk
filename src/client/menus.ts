@@ -3,7 +3,8 @@ import { VOICED_BY } from '../sim/voice.gen.ts';
 import { DIFFICULTY, HEROES, HERO_IDS, STATS, TIERS } from '../sim/data.ts';
 import type { Campaign, HeroId } from '../sim/types.ts';
 import { ZONES, lampAt } from '../sim/zone.ts';
-import { drawHero } from './art/hero.ts';
+import { portrait } from './art/portrait.ts';
+import { assetUrl } from './files.ts';
 import { PACKS } from '../sim/packs.ts';
 import { openBook } from './book.ts';
 import { openExtras } from './extras.ts';
@@ -31,12 +32,7 @@ export function sheet(host: HTMLElement, title: string, body: Node[], done = 'Do
 
 export function heroPicks(slotOf: (i: number) => number, chosen: HeroId | null, pick: (id: HeroId) => void): HTMLElement {
   const all = HERO_IDS.map((id, i) => {
-    const art = el('canvas');
-    art.width = art.height = 260;
-    const c = art.getContext('2d')!;
-    c.translate(104, 240);
-    c.scale(1.32, 1.32);
-    drawHero(c, id, slotOf(i), 'idle', 1, false, HEROES[id].start);
+    const art = portrait(id, slotOf(i), !chosen);
     const b = button('', 'hero', () => {
       all.forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
       pick(id);
@@ -72,6 +68,7 @@ export function openSettings(host: HTMLElement): void {
   sheet(host, 'Settings', [el('div', 'options', '',
     slider('Music', 'music'), slider('Voices', 'voice'), slider('Effects', 'effects'), slider('Screen shake', 'shake'),
     toggle('Minimap', 'The ground around you, in the corner of the screen', 'minimap'),
+    toggle('Guiding thread', 'Show the next task and follow gold stitches through the house', 'guide'),
     toggle('Subtitles', 'Show every spoken line', 'subtitles'),
     toggle('Rumble', 'Shake the controller with every blow', 'rumble'),
     toggle('Reduced motion', 'No flashes, slower grain, still pictures', 'calm'),
@@ -85,12 +82,20 @@ export const SOLO = import.meta.env.MODE === 'artifact';
 
 export const CREDITS = [
   ['Voices', `Computer voices made with ${VOICED_BY.map((v) => (v === 'Kokoro' ? 'Kokoro (Apache 2.0)' : v)).join(' and ')}.`],
-  ['Music', 'Written in code for this game with Strudel. Played on VSCO 2 Community Edition by Versilian Studios (CC0), Salamander Grand Piano by Alexander Holm (CC BY 3.0), tonejs-instruments by Nicholaus Brosowsky (CC BY 3.0), and the MuseScore General and FluidR3 soundfonts (MIT).'],
-  ['Lettering', 'Ranchers by Impallari Type and Limelight by Sorkin Type (Open Font Licence).'],
-  ['Drawn with', 'PixiJS (MIT).'],
+  ['Music', 'Four film cues made with OpenAI Sound. The rest of the score was written in Strudel and played on VSCO 2 Community Edition by Versilian Studios (CC0), Salamander Grand Piano by Alexander Holm (CC BY 3.0), tonejs-instruments by Nicholaus Brosowsky (CC BY 3.0), and the MuseScore General and FluidR3 soundfonts (MIT).'],
+  ['Lettering', 'Ranchers by Pablo Impallari and Brenda Gallo, Limelight by Sorkin Type (Open Font Licence).'],
+  ['Illustrations', 'Painted backgrounds, portraits and scenery created with OpenAI image generation.'],
+  ['Drawn with', 'PixiJS and Three.js (MIT).'],
 ] as const;
 export function openCredits(host: HTMLElement): void {
-  sheet(host, 'Credits', CREDITS.map(([a, b]) => el('p', 'credit', '', el('b', '', a), el('span', '', b))));
+  const credits: Node[] = CREDITS.map(([a, b]) => el('p', 'credit', '', el('b', '', a), el('span', '', b)));
+  if (import.meta.env.PROD) credits.push(button('Save licences', '', () => {
+    const link = el('a');
+    link.href = assetUrl('notices.txt');
+    link.download = 'Silk-licences.txt';
+    link.click();
+  }));
+  sheet(host, 'Credits', credits);
 }
 
 /** How the game is getting to you, for the menu. */
@@ -135,6 +140,7 @@ export interface TitleChoice {
 }
 export interface TitleActions {
   play: (c: TitleChoice) => void;
+  films: () => void;
   /** Several people round this screen. */
   together: (c: TitleChoice) => void;
   /** `server` keeps the room on the server. Otherwise it is in this tab, and friends connect to it. */
@@ -146,6 +152,7 @@ export interface TitleActions {
 /** The title card. `solo` leaves out the online row, for a build with no server behind it. Rebuilt each time it is shown, so it always tells the truth about the save. */
 export function buildTitle(menu: HTMLElement, story: Campaign, was: { hero: HeroId; name: string; code: string; solo: boolean }, go: TitleActions): { note: (t: string) => void } {
   const choice: TitleChoice = { hero: was.hero, name: was.name, tier: story.difficulty };
+  menu.style.setProperty('--cover', `url("${new URL(assetUrl('art/title.webp'), document.baseURI).href}")`);
   const nameBox = el('input');
   Object.assign(nameBox, { maxLength: 14, placeholder: 'Your name', value: was.name });
   nameBox.setAttribute('aria-label', 'Your name');
@@ -163,10 +170,13 @@ export function buildTitle(menu: HTMLElement, story: Campaign, was: { hero: Hero
     b.setAttribute('aria-pressed', String(id === choice.tier));
     return b;
   }));
+  tiers.setAttribute('role', 'group');
+  tiers.setAttribute('aria-label', 'Difficulty');
   // Someone who followed a link wants that room first and their own story second.
   const own = button(begun ? 'Continue' : 'Begin', was.code ? '' : 'main', () => go.play(choice));
   const play = was.code ? button(`Join room ${was.code}`, 'main', () => go.join(choice, was.code)) : own;
   const small = [button('Settings', 'plain', () => openSettings(document.body)), button('Controls', 'plain', () => openControls(document.body)), button('Credits', 'plain', () => openCredits(document.body))];
+  small.unshift(button('Films', 'plain films', go.films));
   if (begun) small.push(button('Start over', 'plain', () => {
     const shut = sheet(document.body, 'Start over?', [
       el('p', 'hint', 'The story goes back to the first page. Your heroes keep their levels and gear.'),
@@ -189,15 +199,23 @@ export function buildTitle(menu: HTMLElement, story: Campaign, was: { hero: Hero
     where.replaceChildren(el('b', '', lamp.name ?? at), el('small', '', bits.join('  ·  ')));
   };
   resting();
+  const notes = el('p', 'hint hero-note', HEROES[choice.hero].blurb);
+  notes.setAttribute('aria-live', 'polite');
+  const cast = heroPicks((i) => i, choice.hero, (id) => {
+    choice.hero = id;
+    notes.textContent = HEROES[id].blurb;
+    resting();
+  });
+  cast.setAttribute('role', 'group');
+  cast.setAttribute('aria-label', 'Choose a hero');
+  const logo = menu.querySelector<HTMLImageElement>('.wordmark');
+  const heading = logo?.naturalWidth ? el('h1', '', '', logo) : el('h1', 'lettering', 'Silk');
   menu.replaceChildren(el('div', 'card title', '',
-    el('h1', '', 'Silk'), where,
-    heroPicks((i) => i, choice.hero, (id) => {
-      choice.hero = id;
-      resting();
-    }),
+    heading, where,
+    cast, notes,
     tiers, says,
-    el('div', 'row', '', nameBox, play),
-    el('div', 'row', '', ...(was.code ? [own] : []),
+    el('div', 'row begin', '', nameBox, play),
+    el('div', 'row more', '', ...(was.code ? [own] : []),
       button('Play together', '', () => go.together(choice)),
       ...(SOLO ? [] : [button('Play online', '', () => openOnline(document.body, { host: (server) => go.host(choice, server), join: (code) => go.join(choice, code) }))]),
       button('Scrapbook', '', () => openBook(document.body, loadStory().flags)), button('Extras', '', () => openExtras(document.body))),

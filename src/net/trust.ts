@@ -142,11 +142,13 @@ const EVENTS: Record<string, Fields> = Object.fromEntries([
   ...says({ ...who, n: much }, 'ouch'),
   ...says(who, 'parry', 'evade', 'slip', 'wound', 'grand', 'dodge', 'heal', 'special', 'down', 'revived', 'levelup', 'shoot', 'use', 'freed', 'pinned', 'hop', 'land'),
   ...says({ ...at, id: maybe(id) }, 'poof'),
-  ...says(at, 'launch', 'splat', 'slam', 'bonk', 'roar', 'pins', 'snare', 'pickup', 'break', 'whoosh', 'clank', 'boom', 'snap', 'pop', 'lever', 'chest', 'reveal', 'boing', 'lit', 'honk', 'solved'),
+  ...says(at, 'launch', 'splat', 'slam', 'bonk', 'roar', 'pins', 'snare', 'break', 'whoosh', 'clank', 'boom', 'snap', 'pop', 'lever', 'chest', 'reveal', 'boing', 'lit', 'honk', 'solved'),
+  ...says({ ...who, n: int(1, 1e9) }, 'pickup'),
   ...says({ who: id, what: one('weapon', 'charm', 'item', 'wax'), id: gear, n: much }, 'loot'),
   ...says({ who: id, npc: key(NAMES) }, 'talk'),
   ...says({ ...who, id: key(CURIOS), first: yes }, 'curio'),
   ...says({ ...at, n: num(0, 1000) }, 'chime'),
+  ...says({ ...at, index: int(0, 15), buttons: int(0, 100000), swift: yes }, 'snag'),
   ...says({ ...at, ally: key(ALLIES) }, 'rescue'),
   ...says({ who: id }, 'rest'),
   ...says({ id: text(40) }, 'line'),
@@ -165,6 +167,7 @@ const event: Check<GameEvent> = (v) => {
 
 const zone: Check<string> = (v) => (typeof v === 'string' && v.length < 24 && zoneById(v) ? v : no());
 const picture = shape<Snapshot>({
+  snags: list(shape<Snapshot['snags'][number]>({ mask: int(0, 65535), wave: int(0, 8), foes: list(id, 12), left: int(0, 3600) }), 16),
   tick: id, zone, players: list(player, MAX_PLAYERS), enemies: list(enemy, 300), projectiles: list(shot, 500), rings: list(ring, 60), hazards: list(hazard, 300), rites: list(rite, 12), graves: list(grave, 8),
   wind: shape<{ x: number; y: number }>({ x: much, y: much }), fight: one('none', 'active'), arena: either(boss, one('')), puzzles: list(list(num(-1e4, 1e6), 40), 20), open: int(-(2 ** 31), 2 ** 31),
   scene: orNull(shape<NonNullable<Snapshot['scene']>>({ id: key(SCENES), t: num(0, 1e6), votes: list(id, 8) })), wipe: ticks, events: list(event, 600), threats: list(threat, 1500),
@@ -172,6 +175,8 @@ const picture = shape<Snapshot>({
 const snap: Check<Snapshot> = (v) => {
   const s = picture(v);
   const z = zoneById(s.zone)!;
+  if (s.snags.length !== (z.snags?.length ?? 0) || s.snags.some((a, i) =>
+    a.wave > z.snags![i]!.waves.length || a.mask >= 1 << z.snags![i]!.points.length)) return no();
   // The puzzles have to be this place's puzzles, and the fight has to have a ring to be in.
   if (s.puzzles.length !== (z.puzzles?.length ?? 0) || (s.fight === 'active' && !z.arenas.some((a) => a.id === s.arena))) return no();
   return s;

@@ -1,5 +1,5 @@
 import { chart, type Camp, type Dressing } from '../chart.ts';
-import { prop, row, lever } from './kit.ts';
+import { prop, row, lever, fight, cut, run } from './kit.ts';
 import { Place, type Part } from './place.ts';
 
 /** Clock hands: 0 is up, 90 is right. */
@@ -28,15 +28,29 @@ export class MusicBox extends Place {
   });
 
   floor: Part<'floor'> = this.map.floor;
-  props: Part<'props'> = [...prop('drum', 150, this.trail('crank')[0]!, this.trail('bell')[0]!), ...prop('gear', 150, this.trail('satin')[0]!)];
+  props: Part<'props'> = [
+    ...prop('drum', 150, this.trail('crank')[0]!, this.trail('bell')[0]!), ...prop('gear', 150, this.trail('satin')[0]!),
+    ...prop('chime', 112, [-385, 5600], [365, 5660], on(158, 4490), on(120, 3660), on(35, 3720), on(-65, 3730)),
+    ...prop('jewelbox', 100, [-410, 6090], on(148, 3710), on(128, 4520), on(104, 3690), on(100, 2630)),
+    ...prop('key', 86, on(174, 3710), on(135, 3610), on(-51, 4440), on(31, 2010), on(69, 2640)),
+  ];
+  snags = [
+    fight('overture', 'The overture', 65, [0, 5180], [['mouse', 100, 5150], ['mouse', -110, 5020]], [['dancer', 45, 4890]]),
+    run('arpeggio', 'The high notes', 78, [6, 12.5], ...arc(158, 126, 4100, 6)),
+    run('bass', 'The low notes', 78, [12.5, 6], ...arc(193, 223, 4050, 6)),
+    cut('harp', 'The harp strings', 69, on(215, 2140), on(219, 2580)),
+    cut('ribbon', 'The music roll', 75, on(67, 3930), on(64, 4390)),
+    fight('encore', 'Encore!', 85, on(62, 2300), [['dancer', ...on(65, 2140)], ['mouse', ...on(59, 2340)]], [['cog', ...on(64, 2480)], ['dancer', ...on(56, 2060)]]),
+  ];
   trails: Part<'trails'> = [[[0, 5900], ...arc(180, 0, 4100, 14)], [...arc(0, 180, 2300, 10), [0, 1900]], [[0, 1500], [0, 0]]];
   discs = [
     { x: 0, y: 0, r: 4450, r0: 3750, spin: -0.032 }, { x: 0, y: 0, r: 2620, r0: 1980, spin: 0.055 }, { ...this.at('prima'), r: 620, spin: 0.11 },
     { ...this.at('crank'), r: 700, spin: -0.18 }, { ...this.at('bell'), r: 700, spin: 0.16 }, { ...this.at('satin'), r: 650, spin: 0.17 },
   ];
   blinks = [
-    blink(0, -3340, 200, 0), blink(0, -3120, 200, -45), blink(0, -2900, 200, -90), blink(0, 1780, 190, 0),
-    ...[45, 135, 225, 315].flatMap((a, k) => [3340, 3120, 2900].map((r, i) => blink(...on(a, r), 190, k * 80 + i * (k % 2 ? 45 : -45)))).filter((_, i) => i >= 6),
+    // Leave room for feet at both lips. Two surfaces that only touch still leave a body-width gap.
+    blink(0, -3340, 245, 0), blink(0, -3120, 216, -45), blink(0, -2900, 245, -90), blink(0, 1780, 205, 0),
+    ...[225, 315].flatMap((a, k) => [3340, 3120, 2900].map((r, i) => blink(...on(a, r), i === 1 ? 216 : 245, 160 + k * 80 + i * (k % 2 ? 45 : -45)))),
   ];
   springs = [
     { ...this.at('velvet', 600, 350), tx: 8300, ty: -350 }, { ...this.at('jewel', 100, 280), tx: 6050, ty: -1750 },

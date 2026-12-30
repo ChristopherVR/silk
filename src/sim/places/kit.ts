@@ -2,6 +2,20 @@ import { dist } from '../math.ts';
 import type { Ride, Trap } from '../terrain.ts';
 import type { MobKind } from '../types.ts';
 import type { Floor } from '../zone.ts';
+import type { Snag } from '../snags.ts';
+
+type XY = [number, number];
+const points = (at: XY[]) => at.map(([x, y]) => ({ x, y }));
+/** The marker, then each wave of regulars, at their actual points of arrival. */
+export const fight = (id: string, name: string, buttons: number, at: XY, ...waves: [MobKind, number, number][][]): Snag =>
+  ({ id, name, kind: 'fight', buttons, points: points([at]), waves: waves.map((wave) => wave.map(([kind, x, y]) => ({ kind, x, y }))), par: 0 });
+export const cut = (id: string, name: string, buttons: number, ...at: XY[]): Snag =>
+  ({ id, name, kind: 'cut', buttons, points: points(at), waves: [], par: 0 });
+/** A pair gives the times from the first and last button respectively. */
+export const run = (id: string, name: string, buttons: number, seconds: number | [number, number], ...at: XY[]): Snag => {
+  const [out, back] = typeof seconds === 'number' ? [seconds, seconds] : seconds;
+  return { id, name, kind: 'run', buttons, points: points(at), waves: [], par: Math.round(out * 60), reversePar: Math.round(back * 60) };
+};
 
 // Short ways of saying what every place has some of.
 

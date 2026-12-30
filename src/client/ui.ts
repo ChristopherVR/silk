@@ -29,6 +29,7 @@ const stack: Screen[] = [];
 const watchers: ((open: boolean) => void)[] = [];
 export const onScreens = (fn: (open: boolean) => void) => void watchers.push(fn);
 export const anyScreen = () => stack.length > 0;
+export const topScreen = () => stack.at(-1)?.root;
 
 const reachable = (root: HTMLElement) =>
   [...root.querySelectorAll<HTMLElement>('button, input, select')].filter((e) => !(e as HTMLButtonElement).disabled && e.offsetParent !== null);

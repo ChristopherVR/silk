@@ -158,7 +158,7 @@ export abstract class Mob {
     return { damage: this.damage, knock: 280, parryable: true };
   }
   protected sightOf(e: Enemy): number {
-    return e.mem.minion ? 2000 : this.sight;
+    return e.mem.minion ? 2000 : e.mem.guard ? Math.max(650, this.sight) : this.sight;
   }
   protected go(o: Turn, x: number, y: number, k = 1): void {
     const v = this.speed * k * (o.e.bound > 0 ? 0.2 : 1);
@@ -243,6 +243,19 @@ export abstract class Mob {
     const [nx, ny] = normalize(near.x - e.x, near.y - e.y);
     this.face(o, nx, ny);
     this.lurk(e);
+    // Two pursuers can look like one if they leap together. Give the leading one a beat to
+    // commit, and have the other circle in from the flank. Only hold off for a short time.
+    if (!e.mem.minion && o.zone.snags && this.acts === 'lint' && nearD < 340 && e.t < 52) {
+      const leading = o.w.enemies.find((a) => a !== e && !isBoss(a) && a.hp > 0 && (
+        (a.state === 'windup' && a.t < 16 && dist(a.tx, a.ty, near.x, near.y) < 110) ||
+        (a.state === 'stalk' && a.id < e.id && dist(a.x, a.y, e.x, e.y) < 130 && dist(a.x, a.y, near.x, near.y) < nearD + 30)));
+      if (leading) {
+        const side = nx * (leading.y - e.y) > ny * (leading.x - e.x) ? -1 : 1;
+        const inward = nearD < this.range ? -0.25 : 0.55;
+        this.go(o, nx * inward - ny * side * 0.8, ny * inward + nx * side * 0.8);
+        return;
+      }
+    }
     if (nearD < this.range && e.t > 12) {
       e.mem.struck = [];
       e.tx = near.x;
@@ -255,6 +268,7 @@ export abstract class Mob {
 
   private move(o: Turn): void {
     const { w, e, zone } = o;
+    if (e.state === 'stalk' && zone.snags && !e.mem.minion) skirt(o);
     for (const other of w.enemies) {
       if (other === e || isBoss(other) || other.z < 0 || e.z < 0) continue;
       const d = dist(other.x, other.y, e.x, e.y);
@@ -268,5 +282,29 @@ export abstract class Mob {
     const [cx, cy] = this.flies ? [0, 0] : driftAt(zone, e.x, e.y);
     // Those that fly do not fly through the walls of the box.
     [e.x, e.y] = confine(zone, e.x + (o.vx * slow + cx) * DT, e.y + (o.vy * slow + cy) * DT, e.radius, w.open, null);
+  }
+}
+
+/** Steer at the nearer tangent to a spool in the way. A committed attack keeps its original line. */
+function skirt(o: Turn): void {
+  const { e, zone } = o;
+  const speed = Math.hypot(o.vx, o.vy);
+  if (!speed) return;
+  const nx = o.vx / speed, ny = o.vy / speed;
+  let nearest = 110;
+  for (const p of zone.props) {
+    const x = p.x - e.x, y = p.y - e.y;
+    const r = e.radius + p.r + 7;
+    if (Math.abs(x) > r + 110 || Math.abs(y) > r + 110) continue;
+    const ahead = x * nx + y * ny;
+    const cross = x * ny - y * nx;
+    if (ahead <= 0 || Math.abs(cross) >= r) continue;
+    const d = Math.hypot(x, y);
+    if (d - r >= nearest) continue;
+    nearest = d - r;
+    const turn = Math.min(1, r / d) * (cross < 0 ? -1 : 1);
+    const along = Math.sqrt(1 - turn * turn);
+    o.vx = (x * along - y * turn) * speed / d;
+    o.vy = (y * along + x * turn) * speed / d;
   }
 }

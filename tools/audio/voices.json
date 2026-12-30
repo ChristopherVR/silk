@@ -1,980 +1,1526 @@
 {
  "intro1": {
-  "stamp": "feb1945bb5bf2d44",
-  "ticks": 208
- },
- "intro2": {
-  "stamp": "6b7eaabbff85ea3b",
-  "words": "8869eb39d3c90dab",
-  "by": "eleven",
-  "ticks": 676
+  "stamp": "d664959005d3c3be",
+  "words": "ba962bfb57ec6d80",
+  "ticks": 153,
+  "by": "sound"
  },
  "intro3": {
-  "stamp": "049469ec70e84d8c",
-  "ticks": 336
+  "stamp": "1af820612d2b639e",
+  "words": "29c0dc8b8572dd4e",
+  "ticks": 202,
+  "by": "sound"
+ },
+ "intro2": {
+  "stamp": "67b11f3c5e876246",
+  "words": "9506ef893c34bf67",
+  "ticks": 97,
+  "by": "sound"
  },
  "intro4": {
-  "stamp": "47250e1da248d0e0",
-  "ticks": 484
+  "stamp": "c55bfc13f1d8f230",
+  "words": "7fb1b7572bc77044",
+  "ticks": 190,
+  "by": "sound"
  },
  "intro5": {
-  "stamp": "6a73389ae782ad03",
-  "words": "08cb1a86d4e8d583",
-  "by": "eleven",
-  "ticks": 272
+  "stamp": "4056d93e8fdefbf8",
+  "words": "dc37a71da1185b76",
+  "ticks": 293,
+  "by": "sound"
  },
  "intro6": {
-  "stamp": "024e2177885b8316",
-  "ticks": 227
+  "stamp": "9feae698d6011652",
+  "words": "b66f13da36e972d3",
+  "ticks": 153,
+  "by": "sound"
  },
  "intro7": {
-  "stamp": "abd3caf3e8c518d5",
-  "ticks": 397
+  "stamp": "9e5f1fc41fd69861",
+  "words": "e656c259b2240721",
+  "ticks": 122,
+  "by": "sound"
  },
  "intro8": {
-  "stamp": "b7cd1466869aa0ca",
-  "ticks": 527
+  "stamp": "758dbb1a3da3b050",
+  "words": "66561911b7f7f8e5",
+  "ticks": 197,
+  "by": "sound"
  },
  "intro9": {
-  "stamp": "985992256044a4ea",
-  "ticks": 612
+  "stamp": "fc6620f7f73a00e5",
+  "words": "a2974901eb9abd55",
+  "ticks": 151,
+  "by": "sound"
  },
  "intro13": {
-  "stamp": "0a4d05bcfe80dd5d",
-  "ticks": 555
+  "stamp": "a4c7388679cd8c3a",
+  "words": "65b3111fc06e3cba",
+  "ticks": 219,
+  "by": "sound"
  },
  "intro10": {
-  "stamp": "d04ca2c3bef5a3e4",
-  "ticks": 330
+  "stamp": "54827940945138d7",
+  "words": "2b96455e97c92496",
+  "ticks": 262,
+  "by": "sound"
+ },
+ "oath": {
+  "stamp": "a63623c7022d6507",
+  "words": "0e7e7b86347fb11d",
+  "ticks": 224,
+  "by": "sound"
+ },
+ "prisoner": {
+  "stamp": "60c0c04232084e09",
+  "words": "11a2aeba682ad7ff",
+  "ticks": 123,
+  "by": "sound"
+ },
+ "lookout": {
+  "stamp": "362ca0eabfebc55c",
+  "words": "5aea5b8d4d89a6fb",
+  "ticks": 194,
+  "by": "sound"
+ },
+ "caught": {
+  "stamp": "df46989570589f28",
+  "words": "b5b8f9952f1cfd97",
+  "ticks": 83,
+  "by": "sound"
  },
  "intro11": {
-  "stamp": "be6b0e90b3194164",
-  "ticks": 544
+  "stamp": "82c1fcfcd701ce53",
+  "words": "886e8b108ff6ea0f",
+  "ticks": 154,
+  "by": "sound"
  },
  "intro12": {
-  "stamp": "aa6ec24a721fb7dd",
-  "ticks": 139
+  "stamp": "24bfd8089cd88e67",
+  "words": "e31fc8cf22ed9e1c",
+  "ticks": 129,
+  "by": "sound"
+ },
+ "halt": {
+  "stamp": "26f91958ea65faef",
+  "words": "d9d5eaba3eadf9d6",
+  "ticks": 287,
+  "by": "sound"
+ },
+ "sits": {
+  "stamp": "3e727f2d6fb455be",
+  "words": "30402ffcce8d406c",
+  "ticks": 65,
+  "by": "sound"
+ },
+ "pounce": {
+  "stamp": "a54ff296d66e40a1",
+  "words": "4f3a8802f3b83463",
+  "ticks": 90,
+  "by": "sound"
+ },
+ "warning": {
+  "stamp": "2b3050621267e5e7",
+  "words": "0e729db382ae575a",
+  "ticks": 214,
+  "by": "sound"
+ },
+ "velvet": {
+  "stamp": "51f8d064243861a7",
+  "words": "7903588f428f7e68",
+  "ticks": 292,
+  "by": "sound"
+ },
+ "furious": {
+  "stamp": "4c529f1976f4e075",
+  "words": "e9a28e1af60d5ece",
+  "ticks": 67,
+  "by": "sound"
  },
  "red1": {
-  "stamp": "7a79bc6f84db36af",
-  "ticks": 303
+  "stamp": "1565be88a210c258",
+  "words": "af62f384c427b02b",
+  "ticks": 199,
+  "by": "sound"
  },
  "red2": {
-  "stamp": "26ddcf86ecd78174",
-  "ticks": 334
+  "stamp": "68eb1e44a575aa37",
+  "words": "c90856d54b9222d4",
+  "ticks": 294,
+  "by": "sound"
  },
  "red3": {
-  "stamp": "a634b526ab893b02",
-  "ticks": 524
+  "stamp": "5e748662353b8550",
+  "words": "132c3c576150a19e",
+  "ticks": 273,
+  "by": "sound"
  },
  "blue1": {
-  "stamp": "769809c88aa945a9",
-  "ticks": 256
+  "stamp": "72fd5f3df0697131",
+  "words": "901392d755e272a3",
+  "ticks": 236,
+  "by": "sound"
  },
  "blue2": {
-  "stamp": "d20e490465b85f68",
-  "ticks": 378
+  "stamp": "c7425861bcb96643",
+  "words": "40058055dcc4d7dd",
+  "ticks": 359,
+  "by": "sound"
  },
  "blue3": {
-  "stamp": "29fd7843fb2b6c97",
-  "ticks": 307
+  "stamp": "41df8d5f27624d21",
+  "words": "62d7973fe38143f1",
+  "ticks": 211,
+  "by": "sound"
  },
  "gold1": {
-  "stamp": "5fccbdc7ed689878",
-  "ticks": 317
+  "stamp": "a7f41209480bba53",
+  "words": "596c6c5409cb8073",
+  "ticks": 174,
+  "by": "sound"
  },
  "gold2": {
-  "stamp": "bd2f0fc55dfd4c33",
-  "ticks": 416
+  "stamp": "3bbbdba876831181",
+  "words": "5573c3c80089f3a7",
+  "ticks": 377,
+  "by": "sound"
  },
  "gold3": {
-  "stamp": "b3137c80250d5155",
-  "ticks": 293
+  "stamp": "a7db0484c16d69d1",
+  "words": "abf01cedab857201",
+  "ticks": 156,
+  "by": "sound"
  },
  "green1": {
-  "stamp": "b9370f47424fc6fe",
-  "ticks": 282
+  "stamp": "12131908a10a380c",
+  "words": "3dbed05b476c80ab",
+  "ticks": 221,
+  "by": "sound"
  },
  "green2": {
-  "stamp": "7a33bdb08029d719",
-  "ticks": 257
+  "stamp": "4492efcadb5cba03",
+  "words": "2e5aa9a5501c2974",
+  "ticks": 356,
+  "by": "sound"
  },
  "green3": {
-  "stamp": "f8cf8bf2f4d07305",
-  "ticks": 442
+  "stamp": "8d876c49262cf263",
+  "words": "c54213e1467b4870",
+  "ticks": 235,
+  "by": "sound"
  },
  "silver1": {
-  "stamp": "31e4b0c7b3b31fc2",
-  "ticks": 267
+  "stamp": "1211a30fe9977ff0",
+  "words": "091b49aa35456ac4",
+  "ticks": 163,
+  "by": "sound"
  },
  "silver2": {
-  "stamp": "645ba3932b3c4590",
-  "ticks": 295
+  "stamp": "f7445bfccea9025a",
+  "words": "688d24d6477074ce",
+  "ticks": 272,
+  "by": "sound"
  },
  "silver3": {
-  "stamp": "3b8e5afff0f0357a",
-  "ticks": 511
+  "stamp": "9ddb648589c7afa1",
+  "words": "4a2c7ea8ade07c14",
+  "ticks": 354,
+  "by": "sound"
  },
  "door1": {
-  "stamp": "f1fef8ea0187b8c5",
-  "ticks": 451
+  "stamp": "b2db3667ce691b9e",
+  "words": "95ea06f793a0e1f4",
+  "ticks": 252,
+  "by": "sound"
  },
  "door2": {
-  "stamp": "71d852751e57d729",
-  "ticks": 566
+  "stamp": "9e0e9fe996b78819",
+  "words": "a656635a8384d865",
+  "ticks": 245,
+  "by": "sound"
  },
  "end1": {
-  "stamp": "e870eaf34ec14e41",
-  "ticks": 378
+  "stamp": "1202fdbabd51a64d",
+  "words": "56d1bad2e3252dc8",
+  "ticks": 256,
+  "by": "sound"
  },
  "end2": {
-  "stamp": "436f2d6e0ee693df",
-  "ticks": 527
+  "stamp": "41533f53fe1e295a",
+  "words": "7dd48313b940a2e1",
+  "ticks": 164,
+  "by": "sound"
  },
  "end3": {
-  "stamp": "69840ee93d6ddd7a",
-  "ticks": 603
+  "stamp": "d69c5baa01166225",
+  "words": "32c7331283eff287",
+  "ticks": 205,
+  "by": "sound"
  },
  "end4": {
-  "stamp": "8e067667c8bc952c",
-  "ticks": 206
+  "stamp": "f364880fcd237793",
+  "words": "51cf9cccb0a95c3f",
+  "ticks": 191,
+  "by": "sound"
  },
  "end5": {
-  "stamp": "912f51d8fd1c5835",
-  "ticks": 214
+  "stamp": "1475a33b846459be",
+  "words": "60b8154912e18346",
+  "ticks": 187,
+  "by": "sound"
  },
  "true1": {
-  "stamp": "6106464c86668cc2",
-  "ticks": 533
+  "stamp": "032efd19c7314de3",
+  "words": "dbe50fa9150e020a",
+  "ticks": 264,
+  "by": "sound"
  },
  "true2": {
-  "stamp": "15b0a7baed5c778d",
-  "ticks": 561
+  "stamp": "50910766b39af03f",
+  "words": "62aad77647d78e26",
+  "ticks": 447,
+  "by": "sound"
  },
  "true3": {
-  "stamp": "6d58cc6283576a2c",
-  "ticks": 456
+  "stamp": "a4d9d96fabbc1848",
+  "words": "a590ac9cf57cccd1",
+  "ticks": 292,
+  "by": "sound"
  },
  "true4": {
-  "stamp": "6c7a40643d870aed",
-  "ticks": 642
+  "stamp": "12cd27ab93d9d203",
+  "words": "075e8449bcc68bba",
+  "ticks": 276,
+  "by": "sound"
  },
  "true5": {
-  "stamp": "58f2926dcd52b001",
-  "ticks": 610
+  "stamp": "033eb0652735ed63",
+  "words": "4ed87ac9956210dd",
+  "ticks": 218,
+  "by": "sound"
  },
  "true6": {
-  "stamp": "d623b3d4499e77fa",
-  "ticks": 173
+  "stamp": "c1cd51d3991ca13c",
+  "words": "283a58d359f69a4a",
+  "ticks": 216,
+  "by": "sound"
  },
  "wake1": {
-  "stamp": "8eb598caf6942684",
-  "ticks": 594
+  "stamp": "97fa91aadac01528",
+  "words": "46860d28b2d0df51",
+  "ticks": 341,
+  "by": "sound"
  },
  "wake2": {
-  "stamp": "1a143a89fffe8ed0",
-  "ticks": 717
+  "stamp": "318de885036bf23b",
+  "words": "9d441d48e86a85fd",
+  "ticks": 346,
+  "by": "sound"
+ },
+ "wake_home": {
+  "stamp": "54f8ec7eff0393e7",
+  "words": "d2e79d06d1509526",
+  "ticks": 385,
+  "by": "sound"
  },
  "wake3": {
-  "stamp": "2d55d7d48caf499a",
-  "ticks": 591
+  "stamp": "afd5d3595bdc5244",
+  "words": "3abe73c8be596470",
+  "ticks": 296,
+  "by": "sound"
  },
  "specs1": {
-  "stamp": "d7b01617314b865c",
-  "ticks": 755
+  "stamp": "fd0b80fff0cc3874",
+  "words": "58212d21d7d67144",
+  "ticks": 418,
+  "by": "sound"
  },
  "specs10": {
-  "stamp": "e26b3111633fabf0",
-  "ticks": 627
+  "stamp": "56f5d5397a0dc1fd",
+  "words": "0c4adb73e0fc97e2",
+  "ticks": 362,
+  "by": "sound"
  },
  "specs2": {
-  "stamp": "8ad6dfcda86ba97c",
-  "ticks": 595
+  "stamp": "67fb5569e85b4008",
+  "words": "eff17a69477237ad",
+  "ticks": 301,
+  "by": "sound"
  },
  "specs3": {
-  "stamp": "5d26d00fd7a1aacc",
-  "ticks": 723
+  "stamp": "f5d108bf53d0c1d8",
+  "words": "10a7e2e1249cb6b6",
+  "ticks": 381,
+  "by": "sound"
  },
  "specs4": {
-  "stamp": "9b46df530f548e40",
-  "ticks": 599
+  "stamp": "92bb60de3d1647e0",
+  "words": "a11159b9763cfd69",
+  "ticks": 292,
+  "by": "sound"
  },
  "specs5": {
-  "stamp": "186994da203a7a97",
-  "ticks": 568
+  "stamp": "d25dcda757d9533f",
+  "words": "0f8bfbe2876682d5",
+  "ticks": 368,
+  "by": "sound"
  },
  "specs6": {
-  "stamp": "8e9c2349b97047fb",
-  "ticks": 727
+  "stamp": "6af5d0ba47bf7604",
+  "words": "5cb50548d8686a6d",
+  "ticks": 425,
+  "by": "sound"
  },
  "specs7": {
-  "stamp": "6d584f454c6ff721",
-  "ticks": 795
+  "stamp": "90264c321e62dbcd",
+  "words": "0e31151a935bfeee",
+  "ticks": 450,
+  "by": "sound"
  },
  "specs8": {
-  "stamp": "8be676e9f6d61a32",
-  "ticks": 701
+  "stamp": "10672d81644b4cf9",
+  "words": "610e87ad7f42638d",
+  "ticks": 378,
+  "by": "sound"
  },
  "specs9": {
-  "stamp": "ef6e9547e6e79923",
-  "ticks": 511
+  "stamp": "42174644eaa89d1d",
+  "words": "fdb346e2f6688ba5",
+  "ticks": 276,
+  "by": "sound"
  },
  "specs12": {
-  "stamp": "d41fb91ce7d41bf0",
-  "ticks": 414
+  "stamp": "8a13e192167c61e2",
+  "words": "3628cc1933b8f4ac",
+  "ticks": 240,
+  "by": "sound"
  },
  "trunk1": {
-  "stamp": "8ca62ab29e928d7a",
-  "ticks": 646
+  "stamp": "d37b5b39c27c7578",
+  "words": "e909aaaf5088894d",
+  "ticks": 383,
+  "by": "sound"
  },
  "trunk2": {
-  "stamp": "30fcaa749300e9a1",
-  "ticks": 845
+  "stamp": "7da82cd8a7d92469",
+  "words": "98be24c56f3a9c33",
+  "ticks": 427,
+  "by": "sound"
  },
  "specs11": {
-  "stamp": "a0b8cf68e475d9ba",
-  "ticks": 572
+  "stamp": "70f11836e3309f68",
+  "words": "ec1ef274045fab4d",
+  "ticks": 351,
+  "by": "sound"
  },
  "quilt1": {
-  "stamp": "17ed582239307418",
-  "ticks": 569
+  "stamp": "175e533f41d44411",
+  "words": "5aa5c2f268c76ab6",
+  "ticks": 367,
+  "by": "sound"
  },
  "iron_free": {
-  "stamp": "9375b4c0db939a87",
-  "ticks": 401
+  "stamp": "d3a5d5859f8f60b5",
+  "words": "760cec069b4aa5b7",
+  "ticks": 309,
+  "by": "sound"
  },
  "penny_free": {
-  "stamp": "64d39b48288d2050",
-  "ticks": 406
+  "stamp": "768f4b45d5fbdbfb",
+  "words": "f5d6c105f0acea00",
+  "ticks": 282,
+  "by": "sound"
  },
  "lather_free": {
-  "stamp": "4a46ee498a6fbcbd",
-  "ticks": 405
+  "stamp": "1a937350764b9f4b",
+  "words": "e163a915d069d737",
+  "ticks": 274,
+  "by": "sound"
  },
  "lather1": {
-  "stamp": "154835c72e02f180",
-  "ticks": 539
+  "stamp": "a81aff23f68fda75",
+  "words": "618f8e55bb669a2a",
+  "ticks": 264,
+  "by": "sound"
  },
  "lather2": {
-  "stamp": "cf45a06f40db043f",
-  "ticks": 430
+  "stamp": "8f635dae8454f4c2",
+  "words": "ef1209af485c0080",
+  "ticks": 359,
+  "by": "sound"
  },
  "dolly_free": {
-  "stamp": "5d7c674073b9211e",
-  "ticks": 239
+  "stamp": "27fb2f1501b4bd83",
+  "words": "274f3e7c0981050c",
+  "ticks": 187,
+  "by": "sound"
  },
  "dolly1": {
-  "stamp": "d07016bacce61c8e",
-  "ticks": 460
+  "stamp": "3ad21197e5bf28ca",
+  "words": "b4f12afb2f681503",
+  "ticks": 259,
+  "by": "sound"
  },
  "dolly2": {
-  "stamp": "535170b471903b9b",
-  "ticks": 428
+  "stamp": "5ba31ca123020f5d",
+  "words": "cb694e8e1542ffb1",
+  "ticks": 290,
+  "by": "sound"
  },
  "crumb_free": {
-  "stamp": "a8d7b611dec953a4",
-  "ticks": 279
+  "stamp": "cdf2ccd6e34c489c",
+  "words": "fb791ca83d4c2e3e",
+  "ticks": 218,
+  "by": "sound"
  },
  "crumb1": {
-  "stamp": "084e743fb3d92486",
-  "ticks": 360
+  "stamp": "f4951b34c1eb32e9",
+  "words": "9d8eaa08e52f14a3",
+  "ticks": 272,
+  "by": "sound"
  },
  "crumb2": {
-  "stamp": "fd0ea8f5c170f028",
-  "ticks": 510
+  "stamp": "10503cfa44940197",
+  "words": "d1d9cb8205466db7",
+  "ticks": 315,
+  "by": "sound"
  },
  "cosy_free": {
-  "stamp": "0898f6e3c56b08ca",
-  "ticks": 449
+  "stamp": "14cf405b4156a68e",
+  "words": "77bfc436d69ccb2b",
+  "ticks": 248,
+  "by": "sound"
  },
  "cosy1": {
-  "stamp": "acb033940760a694",
-  "ticks": 444
+  "stamp": "8d684d36c566a740",
+  "words": "ee201fbb4d23e596",
+  "ticks": 289,
+  "by": "sound"
  },
  "cosy2": {
-  "stamp": "0bec94c6b5dacea0",
-  "ticks": 479
+  "stamp": "a07fb86db0931580",
+  "words": "628f3fa250a245cd",
+  "ticks": 340,
+  "by": "sound"
  },
  "tuppence_free": {
-  "stamp": "257751c371a0b79f",
-  "ticks": 444
+  "stamp": "03bc667b1db5e5b8",
+  "words": "1bf5e0007a6744e1",
+  "ticks": 262,
+  "by": "sound"
  },
  "tuppence1": {
-  "stamp": "9a2d472964edf2bd",
-  "ticks": 485
+  "stamp": "105c47da3963ca7a",
+  "words": "d6621d386218da4e",
+  "ticks": 288,
+  "by": "sound"
  },
  "tuppence2": {
-  "stamp": "0debdbcbca027b77",
-  "ticks": 473
+  "stamp": "81acfc927ef731a9",
+  "words": "dc7ee11a56ec200c",
+  "ticks": 264,
+  "by": "sound"
  },
  "colette_free": {
-  "stamp": "f03eb3b2bc9d466d",
-  "ticks": 295
+  "stamp": "dbae99c42035d62b",
+  "words": "999cdffb37afc534",
+  "ticks": 219,
+  "by": "sound"
  },
  "colette1": {
-  "stamp": "37e2f7dde245eee4",
-  "ticks": 475
+  "stamp": "96279a41e8340b72",
+  "words": "f9a55d1d9cd8d3b1",
+  "ticks": 317,
+  "by": "sound"
  },
  "colette2": {
-  "stamp": "21ae419275e35246",
-  "ticks": 569
+  "stamp": "b40c6f9fde32799e",
+  "words": "c6cd0d5474820002",
+  "ticks": 342,
+  "by": "sound"
  },
  "wick_free": {
-  "stamp": "e7bd396e0406ca28",
-  "ticks": 474
+  "stamp": "80dc3ed4f84fdc89",
+  "words": "ccbf064c2995f838",
+  "ticks": 266,
+  "by": "sound"
  },
  "wick1": {
-  "stamp": "c472d6125b4a9485",
-  "ticks": 503
+  "stamp": "6106f59d118efa66",
+  "words": "9b03217db0adbc38",
+  "ticks": 300,
+  "by": "sound"
  },
  "wick2": {
-  "stamp": "15cffcd7baaae3a8",
-  "ticks": 433
+  "stamp": "ab4a48d3f5ce5847",
+  "words": "6516ac7b9fdb9f97",
+  "ticks": 250,
+  "by": "sound"
  },
  "flurry_free": {
-  "stamp": "fc02475a3ca2b2d3",
-  "ticks": 394
+  "stamp": "07752cc4298f0978",
+  "words": "f919fd1c773eb864",
+  "ticks": 269,
+  "by": "sound"
  },
  "flurry1": {
-  "stamp": "7c5c3378362d1d37",
-  "ticks": 382
+  "stamp": "2f0167ef960b2fc5",
+  "words": "2139ec266d5c3570",
+  "ticks": 268,
+  "by": "sound"
  },
  "flurry2": {
-  "stamp": "c7e55fab7684361e",
-  "ticks": 483
+  "stamp": "4e3a097269205411",
+  "words": "d8a20af12522f438",
+  "ticks": 349,
+  "by": "sound"
  },
  "salt_free": {
-  "stamp": "63b87bab47faed26",
-  "ticks": 285
+  "stamp": "3f1644b57c40be8e",
+  "words": "ed57c47d74cd7ce6",
+  "ticks": 236,
+  "by": "sound"
  },
  "salt1": {
-  "stamp": "05857006e2712352",
-  "ticks": 318
+  "stamp": "33c0747c17a459ec",
+  "words": "7d02286038c7dd8e",
+  "ticks": 291,
+  "by": "sound"
  },
  "salt2": {
-  "stamp": "658c2c5c7975f9b1",
-  "ticks": 451
+  "stamp": "34c5edcb6d246187",
+  "words": "9d83ff5f6a45f7f7",
+  "ticks": 325,
+  "by": "sound"
  },
  "cork_free": {
-  "stamp": "2bf8236c5c117b49",
-  "ticks": 290
+  "stamp": "554171afe2461b02",
+  "words": "ea752a7e1b1cedd4",
+  "ticks": 236,
+  "by": "sound"
  },
  "cork1": {
-  "stamp": "ac028934d3166ad1",
-  "ticks": 344
+  "stamp": "f43ed191478b545b",
+  "words": "539064bb55b07a74",
+  "ticks": 270,
+  "by": "sound"
  },
  "cork2": {
-  "stamp": "d75468bdf2c0c2f8",
-  "ticks": 360
+  "stamp": "2f6d6c4567358fd4",
+  "words": "1e59c6b499909169",
+  "ticks": 323,
+  "by": "sound"
  },
  "bulb_free": {
-  "stamp": "a4c998cc7601c1c5",
-  "ticks": 257
+  "stamp": "ff34bf4bf5478210",
+  "words": "350fd624213b8b96",
+  "ticks": 219,
+  "by": "sound"
  },
  "bulb1": {
-  "stamp": "bdfa5e1777d71b94",
-  "ticks": 265
+  "stamp": "53adc923941457e1",
+  "words": "5c77d4f2f0aaf425",
+  "ticks": 266,
+  "by": "sound"
  },
  "bulb2": {
-  "stamp": "8fa143ff56729ffd",
-  "ticks": 605
+  "stamp": "725c5b9adf7b0fba",
+  "words": "4d37c9e39025a8ac",
+  "ticks": 328,
+  "by": "sound"
  },
  "nod_free": {
-  "stamp": "9f5e664bc90a5da5",
-  "ticks": 489
+  "stamp": "8434086c4a2ef2f8",
+  "words": "ebd4d29aa354bbbb",
+  "ticks": 238,
+  "by": "sound"
  },
  "nod1": {
-  "stamp": "31920922ef58fc36",
-  "ticks": 415
+  "stamp": "91fd749608e8d549",
+  "words": "a8e1cd73d79b4c3d",
+  "ticks": 290,
+  "by": "sound"
  },
  "nod2": {
-  "stamp": "ae0db7e41f833dfc",
-  "ticks": 640
+  "stamp": "632770f6e23a2301",
+  "words": "ddb6b9c71d331f13",
+  "ticks": 383,
+  "by": "sound"
  },
  "iron1": {
-  "stamp": "9c785a2e73b0d24d",
-  "ticks": 579
+  "stamp": "6662231ddf5fc3f9",
+  "words": "d1f925232f175bb0",
+  "ticks": 447,
+  "by": "sound"
  },
  "iron2": {
-  "stamp": "9e75dd263d85fce4",
-  "ticks": 349
+  "stamp": "5ba3465c3d47cc50",
+  "words": "3ea489fe2ee5596c",
+  "ticks": 212,
+  "by": "sound"
  },
  "iron3": {
-  "stamp": "c1b6148b9c8b1946",
-  "ticks": 597
+  "stamp": "f4c162aecaf69b7a",
+  "words": "d332adb2b01e2b40",
+  "ticks": 424,
+  "by": "sound"
  },
  "penny1": {
-  "stamp": "1cb420c8dd606500",
-  "ticks": 478
+  "stamp": "b5e76a78cf61f026",
+  "words": "9b15e184e5c362f0",
+  "ticks": 281,
+  "by": "sound"
  },
  "penny2": {
-  "stamp": "b3a5dccdb61b4d3d",
-  "ticks": 426
+  "stamp": "76676026bc1e0f62",
+  "words": "d22e6b7fbc72e6ab",
+  "ticks": 329,
+  "by": "sound"
  },
  "penny3": {
-  "stamp": "f7a1439b3a78491b",
-  "ticks": 429
+  "stamp": "dc475792eed88549",
+  "words": "be8b244217c0745a",
+  "ticks": 290,
+  "by": "sound"
  },
  "penny4": {
-  "stamp": "73955e930589e793",
-  "ticks": 425
+  "stamp": "9c0b97c230c608d1",
+  "words": "fe19939b68af5cee",
+  "ticks": 206,
+  "by": "sound"
  },
  "penny5": {
-  "stamp": "ca25f66e31797dac",
-  "ticks": 289
+  "stamp": "35953e607bc47179",
+  "words": "bfe6d94ed8843ece",
+  "ticks": 233,
+  "by": "sound"
  },
  "baron_intro": {
-  "stamp": "a5c339d3eeb38830",
-  "words": "7c1ac4111d5f5471",
-  "by": "eleven",
-  "ticks": 662
+  "stamp": "74a18b15698c1331",
+  "words": "860fc868c42b058c",
+  "ticks": 79,
+  "by": "sound"
  },
  "baron_phase2": {
-  "stamp": "a1d4d1ef02594aab",
-  "ticks": 192
+  "stamp": "3cf15acf9e5a285d",
+  "words": "51237797814f01a2",
+  "ticks": 191,
+  "by": "sound"
  },
  "baron_win": {
-  "stamp": "72e716ce815a4f7a",
-  "ticks": 195
+  "stamp": "7dad48a0e18b4ede",
+  "words": "c170a98569a97a0f",
+  "ticks": 146,
+  "by": "sound"
  },
  "baron_end": {
-  "stamp": "2901b1c91cec19cc",
-  "ticks": 207
+  "stamp": "3846e438c3f1a744",
+  "words": "8a3552a168baf482",
+  "ticks": 182,
+  "by": "sound"
  },
  "mangle_intro": {
-  "stamp": "647e5912e91d3088",
-  "ticks": 555
+  "stamp": "7d151a8e0dad13ef",
+  "words": "1c18b5a70c595f5a",
+  "ticks": 392,
+  "by": "sound"
  },
  "mangle_phase2": {
-  "stamp": "67b1b9e5e51b3aba",
-  "ticks": 174
+  "stamp": "a3ffabecd7195930",
+  "words": "0d0278d644b224a6",
+  "ticks": 149,
+  "by": "sound"
  },
  "mangle_win": {
-  "stamp": "913630e9336dc49d",
-  "ticks": 177
+  "stamp": "64447018fb768a82",
+  "words": "db072e7539d7c69d",
+  "ticks": 181,
+  "by": "sound"
  },
  "mangle_end": {
-  "stamp": "9cb73e288de49ba7",
-  "ticks": 131
+  "stamp": "6a867bc900d90358",
+  "words": "83f3067c4a82baa5",
+  "ticks": 199,
+  "by": "sound"
  },
  "kettle_intro": {
-  "stamp": "f0887d4bff98198e",
-  "ticks": 517
+  "stamp": "c46155e44b7c06dd",
+  "words": "17087b6874cd0c0f",
+  "ticks": 372,
+  "by": "sound"
  },
  "kettle_phase2": {
-  "stamp": "4c96cfb35aa9b7f2",
-  "ticks": 181
+  "stamp": "c9fe74523460c003",
+  "words": "20a7bb8a5077ba39",
+  "ticks": 198,
+  "by": "sound"
  },
  "kettle_win": {
-  "stamp": "fb849e9ca6879d1b",
-  "ticks": 153
+  "stamp": "790b1e5bdcde9985",
+  "words": "6d60273ef9b54f9e",
+  "ticks": 132,
+  "by": "sound"
  },
  "kettle_end": {
-  "stamp": "932ae24e88e5b487",
-  "ticks": 206
+  "stamp": "74e67688e5c94490",
+  "words": "e15d4aa8c293527a",
+  "ticks": 211,
+  "by": "sound"
  },
  "jack_intro": {
-  "stamp": "5cc2e2250b1208a8",
-  "ticks": 392
+  "stamp": "25a031e2b5da79d8",
+  "words": "90f88adbdf293cd2",
+  "ticks": 348,
+  "by": "sound"
  },
  "jack_phase2": {
-  "stamp": "7d1a584b89007f5b",
-  "ticks": 129
+  "stamp": "c80fb45a708c6a9f",
+  "words": "d0fa34fc1a41786e",
+  "ticks": 181,
+  "by": "sound"
  },
  "jack_win": {
-  "stamp": "df8a9cde0d4aa05d",
-  "ticks": 184
+  "stamp": "3a23934d0b15a952",
+  "words": "216093ed7c6279f7",
+  "ticks": 154,
+  "by": "sound"
  },
  "jack_end": {
-  "stamp": "39ca1982541b9009",
-  "ticks": 203
+  "stamp": "627bfae1fca7a01f",
+  "words": "2311b017a8dd19de",
+  "ticks": 231,
+  "by": "sound"
  },
  "stitcher_intro": {
-  "stamp": "694719c85131fea8",
-  "ticks": 598
+  "stamp": "7914d174a5eefda8",
+  "words": "65e0a6e55a165100",
+  "ticks": 232,
+  "by": "sound"
  },
  "stitcher_phase2": {
-  "stamp": "b91bbebaed517890",
-  "ticks": 421
+  "stamp": "e1fede846cc695a2",
+  "words": "80ee33f0669dbc0a",
+  "ticks": 199,
+  "by": "sound"
  },
  "stitcher_phase3": {
-  "stamp": "d67cf3fc8fdb98c7",
-  "ticks": 317
+  "stamp": "f6e1e8684cca29f7",
+  "words": "82997f464ef553fe",
+  "ticks": 210,
+  "by": "sound"
  },
  "stitcher_win": {
-  "stamp": "8617d450c3f2217c",
-  "ticks": 276
+  "stamp": "7320ea86780511b7",
+  "words": "3c89effe558deee6",
+  "ticks": 127,
+  "by": "sound"
  },
  "stitcher_end": {
-  "stamp": "c460ecde6d5ea7cc",
-  "ticks": 180
+  "stamp": "b91dcc1d36284eb2",
+  "words": "c2d9e99410432612",
+  "ticks": 123,
+  "by": "sound"
  },
  "mothking_intro": {
-  "stamp": "9e1216e3745db225",
-  "ticks": 739
+  "stamp": "56e47e25cb673fd9",
+  "words": "2b42a91318045946",
+  "ticks": 511,
+  "by": "sound"
  },
  "mothking_phase2": {
-  "stamp": "cc441b45ad25589c",
-  "ticks": 290
+  "stamp": "91add68ef991bccb",
+  "words": "6624f70c82c8ba63",
+  "ticks": 238,
+  "by": "sound"
  },
  "mothking_phase3": {
-  "stamp": "9e7930131dfdae9e",
-  "ticks": 237
+  "stamp": "73cd0b0f9d7faffb",
+  "words": "d4f545963d7c0dc7",
+  "ticks": 201,
+  "by": "sound"
  },
  "mothking_win": {
-  "stamp": "365b45d78d55634e",
-  "ticks": 322
+  "stamp": "c4766d2687de02cf",
+  "words": "a493844ba7e5c28e",
+  "ticks": 234,
+  "by": "sound"
  },
  "mothking_end": {
-  "stamp": "4de1dbeea5f31408",
-  "ticks": 288
+  "stamp": "c44cb94397850cc7",
+  "words": "63b40751013478ba",
+  "ticks": 272,
+  "by": "sound"
  },
  "biglint_intro": {
-  "stamp": "b7c74f57b52685df",
-  "ticks": 75
+  "stamp": "36bcb8f89b46fae8",
+  "words": "bc860adcd2d817ec",
+  "ticks": 47,
+  "by": "sound"
  },
  "snapper_intro": {
-  "stamp": "30e63afe05f5e554",
-  "ticks": 247
+  "stamp": "c33f7bebd2897419",
+  "words": "79132f0e2c89e408",
+  "ticks": 363,
+  "by": "sound"
  },
  "marshal_intro": {
-  "stamp": "33f70aa600643280",
-  "ticks": 552
+  "stamp": "e4b0466f4d1c2eaa",
+  "words": "eb49bba69127dac9",
+  "ticks": 385,
+  "by": "sound"
  },
  "crackjaw_intro": {
-  "stamp": "e3941fbd76010e7e",
-  "ticks": 404
+  "stamp": "d9a8ec5c2de14165",
+  "words": "d85bb5779e09252d",
+  "ticks": 367,
+  "by": "sound"
  },
  "tusk_intro": {
-  "stamp": "96b4d193db7eb254",
-  "ticks": 626
+  "stamp": "a6dfa7f435be6b5d",
+  "words": "c817a7125253ccc6",
+  "ticks": 256,
+  "by": "sound"
  },
  "tusk_phase2": {
-  "stamp": "56f32ff880fdc1de",
-  "ticks": 246
+  "stamp": "1ac099cd58525496",
+  "words": "84452a058b34dc87",
+  "ticks": 154,
+  "by": "sound"
  },
  "tusk_win": {
-  "stamp": "0f81d2b4218d65a0",
-  "ticks": 231
+  "stamp": "6d54c211f76ab477",
+  "words": "736a6bf96efa7e35",
+  "ticks": 187,
+  "by": "sound"
  },
  "tusk_end": {
-  "stamp": "fe0cd3dea7eefee1",
-  "ticks": 355
+  "stamp": "700b7d51f1417da6",
+  "words": "f70e62f670182ed8",
+  "ticks": 245,
+  "by": "sound"
  },
  "cayenne_intro": {
-  "stamp": "df11bdbfe7d8e4e4",
-  "ticks": 601
+  "stamp": "d4134d6f61adaef4",
+  "words": "7f896c257f2e5635",
+  "ticks": 357,
+  "by": "sound"
  },
  "cayenne_phase2": {
-  "stamp": "4ad0bb0298a4d2f2",
-  "ticks": 206
+  "stamp": "b753b0ffd1bc07bc",
+  "words": "c6be54582887591f",
+  "ticks": 147,
+  "by": "sound"
  },
  "cayenne_win": {
-  "stamp": "49cd0c85125b5fea",
-  "ticks": 240
+  "stamp": "a92431014dafaad0",
+  "words": "5a17185ad4058788",
+  "ticks": 172,
+  "by": "sound"
  },
  "cayenne_end": {
-  "stamp": "a109fd0307b10cb7",
-  "ticks": 331
+  "stamp": "e456714e4b68a9f5",
+  "words": "6403ccd32451f733",
+  "ticks": 248,
+  "by": "sound"
  },
  "octavo_intro": {
-  "stamp": "304fad9e66b89b79",
-  "ticks": 552
+  "stamp": "33c85bf07cc40688",
+  "words": "1b44c59e31472fee",
+  "ticks": 246,
+  "by": "sound"
  },
  "octavo_phase2": {
-  "stamp": "205f64dc79195983",
-  "ticks": 187
+  "stamp": "1faea87879779863",
+  "words": "23b190b8929a1551",
+  "ticks": 191,
+  "by": "sound"
  },
  "octavo_win": {
-  "stamp": "745a3f2adf149cd8",
-  "ticks": 198
+  "stamp": "014c513faea56940",
+  "words": "bf161c4fbc4b6b63",
+  "ticks": 182,
+  "by": "sound"
  },
  "octavo_end": {
-  "stamp": "17ebc577729021e0",
-  "ticks": 317
+  "stamp": "9baf6fd98dbdc823",
+  "words": "291d2046df87004f",
+  "ticks": 199,
+  "by": "sound"
  },
  "flora_intro": {
-  "stamp": "2f811f3609521757",
-  "ticks": 486
+  "stamp": "2f349ce854bfa919",
+  "words": "21ee1e58aaaa7ea9",
+  "ticks": 237,
+  "by": "sound"
  },
  "flora_phase2": {
-  "stamp": "2a5ed0d939d9d59e",
-  "ticks": 186
+  "stamp": "93bd9176db0d6a9c",
+  "words": "1c2424b718cd7d7f",
+  "ticks": 144,
+  "by": "sound"
  },
  "flora_win": {
-  "stamp": "2e105595ee38209b",
-  "ticks": 177
+  "stamp": "3eb565aec9c71277",
+  "words": "4dba2dae784d87f6",
+  "ticks": 168,
+  "by": "sound"
  },
  "flora_end": {
-  "stamp": "c49183ab8fc4e6a7",
-  "ticks": 378
+  "stamp": "468410d8fcb9f72e",
+  "words": "19a8827b7dbccd0f",
+  "ticks": 241,
+  "by": "sound"
  },
  "lune_intro": {
-  "stamp": "a6acf1073fce4771",
-  "ticks": 877
+  "stamp": "6c5ae33ae4e8d5a3",
+  "words": "0c74aacfffc7642e",
+  "ticks": 308,
+  "by": "sound"
  },
  "lune_phase2": {
-  "stamp": "e2430949e1f91e4e",
-  "ticks": 347
+  "stamp": "707a91de94e879f0",
+  "words": "80b7c1f21a4ae44e",
+  "ticks": 227,
+  "by": "sound"
  },
  "lune_phase3": {
-  "stamp": "91eb1feff9925426",
-  "ticks": 351
+  "stamp": "51b6badb7783f473",
+  "words": "0f537451450d3bb7",
+  "ticks": 165,
+  "by": "sound"
  },
  "lune_win": {
-  "stamp": "ac594af398e8b6c0",
-  "ticks": 350
+  "stamp": "40e4511f865a4447",
+  "words": "d682032cb3dc90d3",
+  "ticks": 186,
+  "by": "sound"
  },
  "lune_end": {
-  "stamp": "9c13e6ae12e2d462",
-  "ticks": 233
+  "stamp": "b552cdbdfd866bdf",
+  "words": "6404e48ee91c6389",
+  "ticks": 207,
+  "by": "sound"
  },
  "slump_intro": {
-  "stamp": "d767c723cdd282b4",
-  "ticks": 528
+  "stamp": "98683a6b3fec7629",
+  "words": "dbfb19ace325b9af",
+  "ticks": 450,
+  "by": "sound"
  },
  "humps_intro": {
-  "stamp": "56a2c15f60b9644c",
-  "ticks": 304
+  "stamp": "84e768a25f3a35ed",
+  "words": "3a437a607a2b9440",
+  "ticks": 312,
+  "by": "sound"
  },
  "pinch_intro": {
-  "stamp": "c872117338336b69",
-  "ticks": 219
+  "stamp": "f2aaa642565cc4f2",
+  "words": "8c5deff99d759966",
+  "ticks": 319,
+  "by": "sound"
  },
  "stag_intro": {
-  "stamp": "2e7f93fc44bc77ab",
-  "ticks": 431
+  "stamp": "a7b2bcdcb82b9ee4",
+  "words": "c3b1cca5fd039d5c",
+  "ticks": 395,
+  "by": "sound"
  },
  "comet_intro": {
-  "stamp": "67fce8840619407a",
-  "ticks": 349
+  "stamp": "6e48edd488b80ccf",
+  "words": "f02a9bccf156276b",
+  "ticks": 236,
+  "by": "sound"
  },
  "cuckoo_intro": {
-  "stamp": "01a3121c8e2782eb",
-  "ticks": 444
+  "stamp": "4643a62fbd9ce3ab",
+  "words": "809a61a0c9a59472",
+  "ticks": 221,
+  "by": "sound"
  },
  "cuckoo_phase2": {
-  "stamp": "1e82515eb3c0e73d",
-  "ticks": 131
+  "stamp": "a72edb778589cd20",
+  "words": "da37e9354d2456f6",
+  "ticks": 141,
+  "by": "sound"
  },
  "cuckoo_end": {
-  "stamp": "6057a826edc1902a",
-  "ticks": 218
+  "stamp": "cd8a842f82abad66",
+  "words": "2f5e1e3b7cd0ece0",
+  "ticks": 199,
+  "by": "sound"
  },
  "eight_intro": {
-  "stamp": "18ba58da5af9d0e0",
-  "ticks": 384
+  "stamp": "53fe8a1610cad71f",
+  "words": "5da704e109f8b969",
+  "ticks": 358,
+  "by": "sound"
  },
  "eight_phase2": {
-  "stamp": "c14b4122b8bf4ed8",
-  "ticks": 221
+  "stamp": "c6d047586005ccbd",
+  "words": "04311413e91c0e96",
+  "ticks": 220,
+  "by": "sound"
  },
  "eight_end": {
-  "stamp": "cab39f2d3fcb1875",
-  "ticks": 233
+  "stamp": "0a9cc99e333df001",
+  "words": "556f8bd422f01228",
+  "ticks": 165,
+  "by": "sound"
  },
  "oddsock_intro": {
-  "stamp": "df2fe465e2a89563",
-  "ticks": 536
+  "stamp": "14132925db70c50b",
+  "words": "84f28892b06af325",
+  "ticks": 605,
+  "by": "sound"
  },
  "oddsock_phase2": {
-  "stamp": "34dc54eaa2207550",
-  "ticks": 160
+  "stamp": "1c5f76032b7deb28",
+  "words": "f4b633f0c63026d3",
+  "ticks": 237,
+  "by": "sound"
  },
  "oddsock_end": {
-  "stamp": "1b20589383bed35f",
-  "ticks": 492
+  "stamp": "5ad48df5d8a41de8",
+  "words": "f3d5817824fae566",
+  "ticks": 580,
+  "by": "sound"
  },
  "wobble_intro": {
-  "stamp": "ecad3e61ea59c4e6",
-  "ticks": 471
+  "stamp": "249f4d6901a5d773",
+  "words": "260675bf37ca1fd5",
+  "ticks": 263,
+  "by": "sound"
  },
  "wobble_phase2": {
-  "stamp": "0a319e74c1fc60f1",
-  "ticks": 190
+  "stamp": "d68b98d69a75620b",
+  "words": "a4459d0d22f75e10",
+  "ticks": 155,
+  "by": "sound"
  },
  "wobble_end": {
-  "stamp": "7463b4d256666adc",
-  "ticks": 228
+  "stamp": "7113bc2faf1de964",
+  "words": "42180d52a2f0c8e0",
+  "ticks": 192,
+  "by": "sound"
  },
  "underbed_intro": {
-  "stamp": "2984f39ac8446227",
-  "ticks": 673
+  "stamp": "8dad5ef71900b127",
+  "words": "41ee1ed3a54d45aa",
+  "ticks": 323,
+  "by": "sound"
  },
  "underbed_phase2": {
-  "stamp": "0372a3ffc0984035",
-  "ticks": 137
+  "stamp": "393bde993ec9854d",
+  "words": "f94fdc328604e6eb",
+  "ticks": 83,
+  "by": "sound"
  },
  "underbed_phase3": {
-  "stamp": "d5f5c4310f2ba0b1",
-  "ticks": 274
+  "stamp": "14ef0190a807e12b",
+  "words": "6da73d3bda35b376",
+  "ticks": 155,
+  "by": "sound"
  },
  "underbed_end": {
-  "stamp": "fa8f0a53eab6677c",
-  "ticks": 339
+  "stamp": "3602ae78e8caba36",
+  "words": "1ab8dfddeef957e7",
+  "ticks": 147,
+  "by": "sound"
  },
  "fortune_intro": {
-  "stamp": "3793a850fa06540a",
-  "ticks": 590
+  "stamp": "ef915653e59e0a03",
+  "words": "31b99131352e1cb6",
+  "ticks": 305,
+  "by": "sound"
  },
  "fortune_phase2": {
-  "stamp": "deaf879fe502c2a3",
-  "ticks": 221
+  "stamp": "c242b8ec74e0b930",
+  "words": "5c7039fdf3aa2155",
+  "ticks": 217,
+  "by": "sound"
  },
  "fortune_end": {
-  "stamp": "ec9bed8f7f10de13",
-  "ticks": 380
+  "stamp": "ec2b2bb6166c3006",
+  "words": "e14b73d86ce4e00f",
+  "ticks": 239,
+  "by": "sound"
  },
  "goose_intro": {
-  "stamp": "75907c1ac8a0f7bf",
-  "ticks": 68
+  "stamp": "41f50630c851f4c1",
+  "words": "858df1eedeee4d7e",
+  "ticks": 64,
+  "by": "sound"
  },
  "goose_phase2": {
-  "stamp": "82256da2af3d284d",
-  "ticks": 156
+  "stamp": "abfbe721a38be0ed",
+  "words": "b0e5748a566768bd",
+  "ticks": 118,
+  "by": "sound"
  },
  "goose_end": {
-  "stamp": "34ae955c519edc2d",
-  "ticks": 69
+  "stamp": "54e0c00486203748",
+  "words": "cd212404f83bef36",
+  "ticks": 87,
+  "by": "sound"
  },
  "brolly_intro": {
-  "stamp": "53706a7429670328",
-  "ticks": 503
+  "stamp": "9f6aaaad28cba8d9",
+  "words": "eae56800c923e505",
+  "ticks": 506,
+  "by": "sound"
  },
  "brolly_phase2": {
-  "stamp": "df1da9c7758ab6ee",
-  "ticks": 175
+  "stamp": "4a7b1edff0569bd1",
+  "words": "5b7b465302e95111",
+  "ticks": 149,
+  "by": "sound"
  },
  "brolly_end": {
-  "stamp": "c4fe706261fabaf7",
-  "ticks": 449
+  "stamp": "f2cbc1157c513b66",
+  "words": "e85a367eca90f00f",
+  "ticks": 361,
+  "by": "sound"
  },
  "tape_intro": {
-  "stamp": "45c3519f60f7c5ca",
-  "ticks": 417
+  "stamp": "69ad7a48957540af",
+  "words": "cbdd42cd5c5c2d1d",
+  "ticks": 329,
+  "by": "sound"
  },
  "tape_end": {
-  "stamp": "c16041a7bb054c07",
-  "ticks": 250
+  "stamp": "4e9d7f6bbf881272",
+  "words": "258acac9d65b33a7",
+  "ticks": 259,
+  "by": "sound"
  },
  "soak_intro": {
-  "stamp": "dd6e7b5ecb259f1b",
-  "ticks": 602
+  "stamp": "b62f807b016f2243",
+  "words": "3a82f1178ee7603a",
+  "ticks": 407,
+  "by": "sound"
  },
  "soak_end": {
-  "stamp": "10293e8d388a59e6",
-  "ticks": 366
+  "stamp": "eb398e283189afac",
+  "words": "1e80f095caac939d",
+  "ticks": 288,
+  "by": "sound"
  },
  "cheese_intro": {
-  "stamp": "ae20e83f51ae73e5",
-  "ticks": 388
+  "stamp": "b278737cc4918cae",
+  "words": "83a70bfa34aa5c45",
+  "ticks": 331,
+  "by": "sound"
  },
  "cheese_end": {
-  "stamp": "4c2ee80a66d33693",
-  "ticks": 170
+  "stamp": "4e55c9bf828b97a8",
+  "words": "e85faaea126ecfb4",
+  "ticks": 163,
+  "by": "sound"
  },
  "dapple_intro": {
-  "stamp": "a24fb04f0ea60bfd",
-  "ticks": 385
+  "stamp": "2011a73dbdd44f40",
+  "words": "e887d8973b172120",
+  "ticks": 441,
+  "by": "sound"
  },
  "dapple_phase2": {
-  "stamp": "f8a46c5ad0a73f65",
-  "ticks": 179
+  "stamp": "c87a8fd6c39a6c9b",
+  "words": "ecf10409b34702a6",
+  "ticks": 160,
+  "by": "sound"
  },
  "dapple_end": {
-  "stamp": "486537ece28a8cd4",
-  "ticks": 295
+  "stamp": "f220b9c863979c6b",
+  "words": "dd34a816a55c4e8c",
+  "ticks": 196,
+  "by": "sound"
  },
  "bunny_intro": {
-  "stamp": "c1dea422c341e956",
-  "ticks": 270
+  "stamp": "5f95434d278a40cb",
+  "words": "c8d0addebd5614ba",
+  "ticks": 280,
+  "by": "sound"
  },
  "bunny_phase2": {
-  "stamp": "647eed27266df246",
-  "ticks": 48
+  "stamp": "26fa439ae551107b",
+  "words": "942312cd60d2d14f",
+  "ticks": 93,
+  "by": "sound"
  },
  "bunny_end": {
-  "stamp": "17f2b21ea67c7629",
-  "ticks": 263
+  "stamp": "6b65a1aff89e0fb1",
+  "words": "546dccbf30e351ad",
+  "ticks": 217,
+  "by": "sound"
  },
  "enough_warns": {
-  "stamp": "33dcd0b87dc1ea20",
-  "ticks": 287
+  "stamp": "03819a5eb4f5159a",
+  "words": "b0bdd20d7fefc70c",
+  "ticks": 260,
+  "by": "sound"
  },
  "enough_storms": {
-  "stamp": "bdd0cda125bf6677",
-  "ticks": 338
+  "stamp": "85e94e429e851f27",
+  "words": "5a9b7e0d358d21b1",
+  "ticks": 284,
+  "by": "sound"
  },
  "enough_intro": {
-  "stamp": "50713895cf0007d5",
-  "ticks": 376
+  "stamp": "03fb74f3bdc11d72",
+  "words": "7d4761541dd6c598",
+  "ticks": 379,
+  "by": "sound"
  },
  "enough_phase2": {
-  "stamp": "ee0fc281704de2ee",
-  "ticks": 122
+  "stamp": "e6329427a87ebdcb",
+  "words": "7d9f81a42461b73a",
+  "ticks": 200,
+  "by": "sound"
  },
  "enough_end": {
-  "stamp": "d14bc88ae46ea226",
-  "ticks": 185
+  "stamp": "44c83543e982bfcb",
+  "words": "b12ecf0ca57f3b1e",
+  "ticks": 144,
+  "by": "sound"
  },
  "sock_found": {
-  "stamp": "ba11bb82f53ee691",
-  "ticks": 445
+  "stamp": "45c4576a0db93efb",
+  "words": "7966632adc9be65e",
+  "ticks": 488,
+  "by": "sound"
  },
  "pair1": {
-  "stamp": "0ce51887fa328fb1",
-  "ticks": 126
+  "stamp": "d1dc4c85a4fe251c",
+  "words": "c89aa419c68fb7f5",
+  "ticks": 193,
+  "by": "sound"
  },
  "pair2": {
-  "stamp": "69d5c200ba61cf14",
-  "ticks": 174
+  "stamp": "5d6832d4429fef92",
+  "words": "25793a4dc45ef413",
+  "ticks": 190,
+  "by": "sound"
  },
  "telescope": {
-  "stamp": "17429c27ac07c8eb",
-  "ticks": 373
+  "stamp": "fa9877f53bd1d144",
+  "words": "c170e32764d24d9a",
+  "ticks": 230,
+  "by": "sound"
  },
  "mat": {
-  "stamp": "8244087fa6a79bc1",
-  "ticks": 478
+  "stamp": "441e6ff45aaf4403",
+  "words": "3c6153cbd3affde5",
+  "ticks": 178,
+  "by": "sound"
  },
  "sampler": {
-  "stamp": "8e2febcd3939b499",
-  "ticks": 347
+  "stamp": "931f221ae7c2bc2e",
+  "words": "729632fc47f4388c",
+  "ticks": 241,
+  "by": "sound"
  },
  "measure_intro": {
-  "stamp": "ed6db6ada353f2b6",
-  "ticks": 486
+  "stamp": "cdc07c77b426aed1",
+  "words": "6111ed0eedb20e00",
+  "ticks": 297,
+  "by": "sound"
  },
  "crust_intro": {
-  "stamp": "c2834be1b1e53462",
-  "ticks": 443
+  "stamp": "fa0a7d839cddafbd",
+  "words": "570ec2586683d32e",
+  "ticks": 326,
+  "by": "sound"
  },
  "roly_intro": {
-  "stamp": "4d52509c63849b0a",
-  "ticks": 366
+  "stamp": "7ffcee05a7a0f165",
+  "words": "d0090ab1a9f42447",
+  "ticks": 343,
+  "by": "sound"
  },
  "unpicker_intro": {
-  "stamp": "735d68f0452fdedb",
-  "ticks": 587
+  "stamp": "d7399f4d3b215107",
+  "words": "bb3586a83983b048",
+  "ticks": 359,
+  "by": "sound"
  },
  "metronome_intro": {
-  "stamp": "9492b21b10c8871f",
-  "ticks": 418
+  "stamp": "045fc7bffbdabb5e",
+  "words": "0168ecee7ddd859d",
+  "ticks": 299,
+  "by": "sound"
  },
  "cactus_intro": {
-  "stamp": "d6c9b04a5f23d8fe",
-  "ticks": 298
+  "stamp": "361a47750e97b58a",
+  "words": "5714342183e23981",
+  "ticks": 331,
+  "by": "sound"
  },
  "prima_intro": {
-  "stamp": "55482c0ef0b5697a",
-  "ticks": 556
+  "stamp": "6b646067c1b947ff",
+  "words": "394c41f90e887993",
+  "ticks": 475,
+  "by": "sound"
  },
  "prima_phase2": {
-  "stamp": "85285cfd4c01b6ec",
-  "ticks": 192
+  "stamp": "374120d445cf2598",
+  "words": "2b9840e630abfa49",
+  "ticks": 172,
+  "by": "sound"
  },
  "prima_win": {
-  "stamp": "328b432f70a8ed5b",
-  "ticks": 183
+  "stamp": "6c144d3a010b6796",
+  "words": "b2b23e27e9bf5412",
+  "ticks": 187,
+  "by": "sound"
  },
  "prima_end": {
-  "stamp": "0697fca454be3d7a",
-  "ticks": 400
+  "stamp": "5d23f9e88d2b2790",
+  "words": "d845aa784de15dfc",
+  "ticks": 321,
+  "by": "sound"
  },
  "vane_intro": {
-  "stamp": "51d05d666433269c",
-  "ticks": 381
+  "stamp": "b1dd015f1149fce8",
+  "words": "74002dc4d48d0068",
+  "ticks": 487,
+  "by": "sound"
  },
  "vane_phase2": {
-  "stamp": "5a30f5155aa4dd49",
-  "ticks": 220
+  "stamp": "7ba5b3dbce021903",
+  "words": "f2f2c835baf86312",
+  "ticks": 242,
+  "by": "sound"
  },
  "vane_win": {
-  "stamp": "488f2a47c8afc399",
-  "ticks": 233
+  "stamp": "f519ce7775b3eead",
+  "words": "64b51c1f3cd77845",
+  "ticks": 202,
+  "by": "sound"
  },
  "vane_end": {
-  "stamp": "cd68ee602d3976b4",
-  "ticks": 334
+  "stamp": "bbae0140be5925b3",
+  "words": "282ad7a7bb11426e",
+  "ticks": 282,
+  "by": "sound"
  },
  "poster": {
-  "stamp": "dd2744c0ac8f00d3",
-  "ticks": 650
+  "stamp": "9f58ff9003ddb277",
+  "words": "50921c76deb1db22",
+  "ticks": 250,
+  "by": "sound"
  },
  "panto_intro": {
-  "stamp": "353a32664f0a83e7",
-  "ticks": 399
+  "stamp": "e228aed96b5e5dd5",
+  "words": "97d14a057e3dd840",
+  "ticks": 371,
+  "by": "sound"
  },
  "panto_phase2": {
-  "stamp": "ff9b971ef1fd14b7",
-  "ticks": 241
+  "stamp": "41fa3f369cbac270",
+  "words": "b244d08f34cfe06c",
+  "ticks": 310,
+  "by": "sound"
  },
  "panto_win": {
-  "stamp": "1ad7ccb2ce394fda",
-  "ticks": 352
+  "stamp": "65669e65397cda30",
+  "words": "d76ae7237e422905",
+  "ticks": 439,
+  "by": "sound"
  },
  "panto_end": {
-  "stamp": "54520af9eae3c882",
-  "ticks": 346
+  "stamp": "c9844edf77fb7f46",
+  "words": "ff592955edabf0e9",
+  "ticks": 365,
+  "by": "sound"
  },
  "undertow_intro": {
-  "stamp": "822ca46d5dd5f306",
-  "ticks": 367
+  "stamp": "69253411bcbabfeb",
+  "words": "d11fd5e3dc9d3757",
+  "ticks": 338,
+  "by": "sound"
  },
  "undertow_phase2": {
-  "stamp": "07056fbf109a7dd3",
-  "ticks": 190
+  "stamp": "5e6c5831e9b5217e",
+  "words": "e37852c1647e376f",
+  "ticks": 226,
+  "by": "sound"
  },
  "undertow_phase3": {
-  "stamp": "189f09aa962047b9",
-  "ticks": 222
+  "stamp": "8cce63db4a5d5d4a",
+  "words": "ecf06a56ba36b6c9",
+  "ticks": 251,
+  "by": "sound"
  },
  "undertow_win": {
-  "stamp": "dd6b61467fd6001e",
-  "ticks": 247
+  "stamp": "f52254195b1f224f",
+  "words": "7ef67cb27ef2f5a9",
+  "ticks": 233,
+  "by": "sound"
  },
  "undertow_end": {
-  "stamp": "e9bced953c498c11",
-  "ticks": 454
+  "stamp": "f3b2513dbafc14f4",
+  "words": "1c4a35f14d5a871b",
+  "ticks": 441,
+  "by": "sound"
  },
  "rumble_intro": {
-  "stamp": "69dbf71783917ef4",
-  "ticks": 292
+  "stamp": "15f197c2c7de852a",
+  "words": "7dc4d573db9c3cab",
+  "ticks": 321,
+  "by": "sound"
  },
  "rumble_phase2": {
-  "stamp": "baa1594e4e691460",
-  "ticks": 229
+  "stamp": "783501a29ffb3860",
+  "words": "246dbf6eefa70af1",
+  "ticks": 228,
+  "by": "sound"
  },
  "rumble_phase3": {
-  "stamp": "f6a2650f7836dc91",
-  "ticks": 239
+  "stamp": "96bb6072c9de01c9",
+  "words": "b2dd8bc5e16416b1",
+  "ticks": 256,
+  "by": "sound"
  },
  "rumble_win": {
-  "stamp": "36f732f4a511859a",
-  "ticks": 258
+  "stamp": "74b0df2723303a6d",
+  "words": "30fb6ed534b0b05b",
+  "ticks": 233,
+  "by": "sound"
  },
  "rumble_end": {
-  "stamp": "7cdd6763a03d4f1d",
-  "ticks": 341
+  "stamp": "95dce98cf7221613",
+  "words": "091fe6987ba4e8e9",
+  "ticks": 233,
+  "by": "sound"
  },
  "go1": {
-  "stamp": "ff3d34fb2fe446f5",
-  "ticks": 84
+  "stamp": "94c00758081dfdd6",
+  "words": "3b0e8c3d67b441bd",
+  "ticks": 64,
+  "by": "sound"
  },
  "go2": {
-  "stamp": "110e0d7b0452b64f",
-  "ticks": 127
+  "stamp": "be85ef773c9bc650",
+  "words": "71d4b7684f6493d5",
+  "ticks": 137,
+  "by": "sound"
  },
  "go3": {
-  "stamp": "6c1a2b14f36dea47",
-  "ticks": 111
+  "stamp": "3c9fbaaa66fc3738",
+  "words": "6dcd00da278f58d2",
+  "ticks": 113,
+  "by": "sound"
  },
  "win1": {
-  "stamp": "527f168c76834e12",
-  "ticks": 83
+  "stamp": "dd66e75958764876",
+  "words": "4caf96754d1bb90d",
+  "ticks": 80,
+  "by": "sound"
  },
  "lose1": {
-  "stamp": "021b513ff8f9024d",
-  "ticks": 94
+  "stamp": "edf726e108128a9c",
+  "words": "28c215abaecbd6b4",
+  "ticks": 82,
+  "by": "sound"
  }
 }

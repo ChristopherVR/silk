@@ -352,7 +352,8 @@ test('the practice dummy never dies, and plumps itself back up', () => {
 });
 
 test('prediction agrees with the server through every new move', () => {
-  const room = new Room('TEST', 1, { ...newCampaign(), flags: ['seen:intro'] }, 1);
+  // A cleared tray keeps enemy hits out of this comparison of unopposed moves.
+  const room = new Room('TEST', 1, { ...newCampaign(), flags: ['seen:intro', 'snag:fluff'] }, 1);
   let pid = 0;
   const link = room.join((m) => m.t === 'welcome' && (pid = m.pids[0]!), [cleanProfile({ hero: 'zip' })]);
   room.world.enemies = [];

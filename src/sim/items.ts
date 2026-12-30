@@ -275,10 +275,10 @@ export interface HeroDef {
   mod: Partial<Mods>;
 }
 export const HEROES: Record<HeroId, HeroDef> = {
-  bobbin: { name: 'Bobbin', blurb: 'Never tires. Special: hurls a needle through everything.', hp: 115, stamina: 105, speed: 285, start: 'darning', special: 'Long Stitch', mod: { regen: 1.15 } },
-  thimble: { name: 'Thimble', blurb: 'Hard to dent. Special: a clap that floors a crowd.', hp: 130, stamina: 90, speed: 258, start: 'mallet', special: 'Thunderclap', mod: { armor: 0.08 } },
-  zip: { name: 'Zip', blurb: 'Hard to catch. Special: tears a line straight across the room.', hp: 100, stamina: 110, speed: 305, start: 'snips', special: 'Unzip', mod: { iframes: 3 } },
-  patch: { name: 'Patch', blurb: 'Mends friends. Special: lays a healing quilt square.', hp: 110, stamina: 100, speed: 272, start: 'crochet', special: 'Comfort Square', mod: { revive: 1.5, heal: 8 } },
+  bobbin: { name: 'Bobbin', blurb: 'Stamina refills fast. Long Stitch pierces a row of foes.', hp: 115, stamina: 105, speed: 285, start: 'darning', special: 'Long Stitch', mod: { regen: 1.15 } },
+  thimble: { name: 'Thimble', blurb: 'Hard to dent. Thunderclap staggers nearby foes.', hp: 130, stamina: 90, speed: 258, start: 'mallet', special: 'Thunderclap', mod: { armor: 0.08 } },
+  zip: { name: 'Zip', blurb: 'Hard to catch. Unzip cuts through a line of foes.', hp: 100, stamina: 110, speed: 305, start: 'snips', special: 'Unzip', mod: { iframes: 3 } },
+  patch: { name: 'Patch', blurb: 'Revives friends faster. Comfort Square heals you and your friends.', hp: 110, stamina: 100, speed: 272, start: 'crochet', special: 'Comfort Square', mod: { revive: 1.5, heal: 8 } },
 };
 export const HERO_IDS = Object.keys(HEROES) as HeroId[];
 

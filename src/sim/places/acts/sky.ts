@@ -6,7 +6,7 @@ export class SkyAct extends Act {
   wide = 2900;
   override needs = 'boss:undertow';
   star = { id: 'rumble' as const, x: 1350, r: 840 };
-  override lamps = [{ id: 'gallery', x: 230, y: 0, name: 'Up in the Gods' }];
+  override lamps = [{ id: 'skybox', x: 230, y: 0, name: 'Up in the Gods' }];
   ledges = [
     boards(0, 2280),
     shelf(860, 160, 230, { look: 'cloud', sway: { x: 90, every: 420 } }), shelf(1840, 160, 230, { look: 'cloud', sway: { x: 90, every: 420, at: 210 } }),

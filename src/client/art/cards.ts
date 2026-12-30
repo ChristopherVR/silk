@@ -4,6 +4,8 @@ import { drawBoss } from './boss.ts';
 import { drawHero } from './hero.ts';
 import { INK, blob, blobPath, gouache, hose, line, pen, pieEye, round, star, type Ctx, type Pt, shoe } from './ink.ts';
 import { drawProp } from './props.ts';
+import { CALL_PICTURES, backdrop, detail, hasBackdrop, hasFlutter, picture, type Plate } from './paint.ts';
+import { bezel, needle, oval, sheen, spindle, wheel as flywheel } from './brass.ts';
 
 /**
  * Storybook plates, 1600 x 900, painted as sheets of glass one behind another. The stage slides
@@ -25,6 +27,8 @@ export interface Beat {
 export interface Sheet {
   /** 1 moves with the picture, less is further away, more is nearer. */
   depth: number;
+  /** Local rectangle for a small moving part. A full painting uses BLEED. */
+  bounds?: typeof BLEED;
   /** Drawings to cycle. 1 is a held painting. */
   frames?: number;
   /** Light rather than paint. */
@@ -152,34 +156,80 @@ function spool(c: Ctx, color: string, i: number): void {
     c.stroke();
   }
 }
+function sleeve(c: Ctx, a: Pt, b: Pt, bend: number, width: number, far = false): void {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const q = bend / Math.hypot(dx, dy);
+  const elbow: Pt = [a[0] + dx / 2 - dy * q, a[1] + dy / 2 + dx * q];
+  for (const [off, w, color] of [[0, width + 6, '#1b151e'], [0, width, '#092936'], [4, width - 10, far ? '#123d46' : '#0f4c51'], [9, width - 24, far ? '#1e5352' : '#196362'], [13, 2.4, far ? '#497663' : '#98ae83']] as const) {
+    line(c, [[a[0], a[1] - off], [elbow[0], elbow[1] - off], [b[0], b[1] - off]], w, color);
+  }
+}
+
+function oak(c: Ctx, x: number, y: number, w: number): void {
+  c.save();
+  c.beginPath();
+  c.roundRect(x, y, w, 46, 10);
+  c.fillStyle = sheen(c, x, y, 0, 46, ['#f2b467', '#934827', '#bf7641', '#73331d', '#572516', '#884524']);
+  c.fill();
+  c.strokeStyle = INK;
+  c.lineWidth = 6;
+  c.stroke();
+  c.clip();
+  const rand = pen(873);
+  for (let i = 0; i < 95; i++) {
+    const a = x + w * rand(), b = y + 5 + rand() * 35;
+    line(c, [[a, b], [a + 50, b + 6 * rand() - 3], [a + 70 + rand() * 100, b]], 1.7, rand() > 0.66 ? '#ffdf763c' : '#2d0c153d');
+  }
+  for (const a of [x + 24, x + w - 24]) oval(c, a, y + 21, 7, 8, sheen(c, a - 7, y + 13, 14, 16), 2);
+  c.restore();
+}
+
 /** The Seamstress: seen from behind, or in silhouette, until the very end. */
 function seamstress(c: Ctx, front: boolean, r: () => number): void {
-  gouache(c, () => blobPath(c, [[-120, 250], [-104, 60], [-60, -30], [60, -30], [104, 60], [126, 250], [0, 268]]), '#5b7f86', { line: 9, dx: -14, dy: -10 });
-  hose(c, [-80, 30], [-140, 150], -20, 30, '#5b7f86');
-  hose(c, [80, 30], [140, 140], 20, 30, '#5b7f86');
-  blob(c, round(0, -96, 72, 76, r, 0.01), '#f0cfa8', { line: 9 });
-  gouache(c, () => blobPath(c, [[-80, -92], [-84, -160], [0, -196], [84, -160], [80, -92], [40, -140], [-40, -140]]), '#e6e2de', { line: 8 });
-  if (!front) {
-    // Grey hair, combed down to a bun with a pin through it.
-    blob(c, round(0, -110, 72, 74, r, 0.01), '#c4bcc2', { line: 8, dx: -9, dy: -9 });
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 9) * Math.PI * 2 + 0.3;
-      line(c, [[Math.cos(a) * 60, -108 + Math.sin(a) * 62], [Math.cos(a + 0.35) * 46, -110 + Math.sin(a + 0.35) * 46], [Math.cos(a + 0.6) * 30, -112 + Math.sin(a + 0.6) * 28]], 4, 'rgba(70,56,66,.4)');
-    }
-    blob(c, round(0, -134, 40, 27, r, 0.01), '#b3aab2', { line: 6, dx: -6, dy: -6 });
-    for (const q of [20, 10]) line(c, [[-q * 1.4, -128], [0, -134 - q * 0.9], [q * 1.4, -126]], 4, 'rgba(70,56,66,.6)');
+  const jacket = () => blobPath(c, [[-120, 250], [-104, 60], [-90, 9], [0, -30], [90, 9], [104, 60], [126, 250], [0, 268]]);
+  gouache(c, jacket, '#135759', { line: 6, dx: -14, dy: -10 });
+  c.save();
+  jacket();
+  c.clip();
+  c.fillStyle = sheen(c, -123, 0, 246, 9, ['#d7b069', '#315d54', '#13464b', '#12525a', '#0a3038', '#585a39']);
+  c.fillRect(-126, -32, 256, 308);
+  for (let x = -90; x < 100; x += 30) line(c, [[x * 0.72, 40], [x * 0.73, 156], [x, 277]], 3, '#021e304e');
+  for (const [offset, width, fill] of [[0, 18, '#3e241d'], [-7, 3, '#ffdb94'], [6, 2, '#dbac5a']] as const) {
+    line(c, [[-115, 117 + offset], [0, 135 + offset], [115, 117 + offset]], width, fill);
   }
-  else {
-    for (const x of [-27, 33]) {
-      blob(c, round(x, -98, 27, 27, r, 0.01), '#e6f3f2', { line: 8, shade: 0 });
-      line(c, [[x - 13, -96], [x, -106], [x + 13, -96]], 6);
-    }
-    line(c, [[-6, -98], [6, -98]], 7);
-    line(c, [[-22, -56], [4, -40], [30, -58]], 6);
-    for (const x of [-46, 52]) blob(c, round(x, -66, 13, 9, r), '#e88f7f', { line: 0, shade: 0 });
+  c.restore();
+  for (const s of [-1, 1]) {
+    const y = s < 0 ? 150 : 119;
+    sleeve(c, [s * 82, 31], [s * 145, y], s * 20, 44);
+    oval(c, s * 145, y + 3, 22, 12, '#e2bd83', 3);
+    oval(c, s * 151, y + 16, 16, 17, '#ad5942', 3);
   }
-  gouache(c, () => blobPath(c, [[-110, -160], [0, -182], [110, -160], [70, -150], [58, -224], [0, -244], [-58, -224], [-70, -150]]), '#7a3d52', { line: 9 });
-  star(c, 46, -176, 18, '#f2c230');
+  if (front) for (const y of [66, 94, 125, 162, 198]) oval(c, 0, y, 8, 8, sheen(c, -8, y - 8, 16, 16), 2);
+  if (!detail(c, front ? 'returning' : 'depart', -136, -259, 272, 304)) {
+    blob(c, round(0, -96, 72, 76, r, 0.01), '#f0cfa8', { line: 9 });
+    gouache(c, () => blobPath(c, [[-80, -92], [-84, -160], [0, -196], [84, -160], [80, -92], [40, -140], [-40, -140]]), '#e6e2de', { line: 8 });
+    if (!front) {
+      // Grey hair, combed down to a bun with a pin through it.
+      blob(c, round(0, -110, 72, 74, r, 0.01), '#c4bcc2', { line: 8, dx: -9, dy: -9 });
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * Math.PI * 2 + 0.3;
+        line(c, [[Math.cos(a) * 60, -108 + Math.sin(a) * 62], [Math.cos(a + 0.35) * 46, -110 + Math.sin(a + 0.35) * 46], [Math.cos(a + 0.6) * 30, -112 + Math.sin(a + 0.6) * 28]], 4, 'rgba(70,56,66,.4)');
+      }
+      blob(c, round(0, -134, 40, 27, r, 0.01), '#b3aab2', { line: 6, dx: -6, dy: -6 });
+      for (const q of [20, 10]) line(c, [[-q * 1.4, -128], [0, -134 - q * 0.9], [q * 1.4, -126]], 4, 'rgba(70,56,66,.6)');
+    }
+    else {
+      for (const x of [-27, 33]) {
+        blob(c, round(x, -98, 27, 27, r, 0.01), '#e6f3f2', { line: 8, shade: 0 });
+        line(c, [[x - 13, -96], [x, -106], [x + 13, -96]], 6);
+      }
+      line(c, [[-6, -98], [6, -98]], 7);
+      line(c, [[-22, -56], [4, -40], [30, -58]], 6);
+      for (const x of [-46, 52]) blob(c, round(x, -66, 13, 9, r), '#e88f7f', { line: 0, shade: 0 });
+    }
+    gouache(c, () => blobPath(c, [[-110, -160], [0, -182], [110, -160], [70, -150], [58, -224], [0, -244], [-58, -224], [-70, -150]]), '#7a3d52', { line: 9 });
+    star(c, 46, -176, 18, '#f2c230');
+  }
 }
 
 // ---- light and lens
@@ -312,44 +362,35 @@ function armchair(c: Ctx, dark = false): void {
 function oldMachine(c: Ctx, o: { eye: 'open' | 'shut' | 'wide'; mouth: 'smile' | 'flat' | 'oh'; look?: Pt; spin?: number; body?: string; /** How far down the needle is. */ stab?: number }, r: () => number): void {
   const body = o.body ?? '#2c2936';
   const wheel = o.spin ?? 0;
-  for (const [w, col] of [[26, INK], [14, '#b99a4e']] as const) {
-    c.beginPath();
-    c.ellipse(-190, -120, 42, 62, 0, 0, Math.PI * 2);
-    c.lineWidth = w;
-    c.strokeStyle = col;
-    c.stroke();
+  flywheel(c, -190, -120, 42, 62, wheel);
+  if (!detail(c, 'enamel', -207, -239, 430, 246)) {
+    gouache(c, () => {
+      c.beginPath();
+      c.moveTo(-200, 0);
+      c.lineTo(-200, -34);
+      c.quadraticCurveTo(-164, -42, -164, -90);
+      c.quadraticCurveTo(-176, -214, -80, -218);
+      c.lineTo(120, -222);
+      c.quadraticCurveTo(200, -218, 200, -140);
+      c.lineTo(196, -86);
+      c.quadraticCurveTo(160, -70, 134, -90);
+      c.lineTo(130, -118);
+      c.quadraticCurveTo(124, -138, 86, -138);
+      c.lineTo(10, -138);
+      c.quadraticCurveTo(-36, -134, -30, -86);
+      c.quadraticCurveTo(-26, -40, 10, -34);
+      c.lineTo(214, -34);
+      c.lineTo(214, 0);
+      c.closePath();
+    }, body, { line: 10, shade: 0.4, dx: -10, dy: -12 });
+    for (const [a, b, d] of [[[-126, -186], [-150, -120], [-112, -50]], [[-104, -40], [-60, -64], [-54, -110]], [[-170, -16], [0, -24], [190, -16]]] as const) line(c, [a, b, d], 5, '#d9b252');
+    star(c, -96, -150, 13, '#d9b252');
   }
-  for (let k = 0; k < 5; k++) line(c, [[-190, -120], [-190 + Math.cos(wheel + k * 1.257) * 40, -120 + Math.sin(wheel + k * 1.257) * 60]], 7);
-  gouache(c, () => {
-    c.beginPath();
-    c.moveTo(-200, 0);
-    c.lineTo(-200, -34);
-    c.quadraticCurveTo(-164, -42, -164, -90);
-    c.quadraticCurveTo(-176, -214, -80, -218);
-    c.lineTo(120, -222);
-    c.quadraticCurveTo(200, -218, 200, -140);
-    c.lineTo(196, -86);
-    c.quadraticCurveTo(160, -70, 134, -90);
-    c.lineTo(130, -118);
-    c.quadraticCurveTo(124, -138, 86, -138);
-    c.lineTo(10, -138);
-    c.quadraticCurveTo(-36, -134, -30, -86);
-    c.quadraticCurveTo(-26, -40, 10, -34);
-    c.lineTo(214, -34);
-    c.lineTo(214, 0);
-    c.closePath();
-  }, body, { line: 10, shade: 0.4, dx: -10, dy: -12 });
-  for (const [a, b, d] of [[[-126, -186], [-150, -120], [-112, -50]], [[-104, -40], [-60, -64], [-54, -110]], [[-170, -16], [0, -24], [190, -16]]] as const) line(c, [a, b, d], 5, '#d9b252');
-  star(c, -96, -150, 13, '#d9b252');
-  // Spool, needle bar and a face like a plate.
-  gouache(c, rect(c, -22, -276, 52, 54, 8), '#d8432f', { line: 7 });
-  for (const y of [-280, -226]) line(c, [[-30, y], [38, y]], 13);
-  for (const y of [-280, -226]) line(c, [[-30, y], [38, y]], 6, '#d79c57');
-  line(c, [[4, -276], [90, -300], [164, -226]], 4, '#d8432f');
-  gouache(c, rect(c, 146, -92, 32, 26, 4), '#aab4ba', { line: 6 });
-  const stab = o.stab ?? 0;
-  line(c, [[162, -64], [162, -38 + stab]], 7, '#eef3f0');
-  blob(c, round(108, -172, 82, 46, r, 0.006), '#efe3c6', { line: 8, dx: -8, dy: -6 });
+  spindle(c, 4, -247, 1, false, wheel);
+  line(c, [[4, -272], [90, -300], [164, -226]], 5.5, '#6e1119');
+  line(c, [[4, -273], [90, -301], [164, -227]], 2.4, '#ff5630');
+  needle(c, 166, -51, o.stab ?? 0);
+  bezel(c, 108, -172, 80, 44);
   for (const x of [80, 134]) {
     if (o.eye === 'shut') line(c, [[x - 15, -180], [x, -170], [x + 15, -180]], 7);
     else pieEye(c, x, -182, o.eye === 'wide' ? 17 : 13, o.eye === 'wide' ? 24 : 18, 'open', o.look ?? [0.2, 0.2]);
@@ -360,7 +401,7 @@ function oldMachine(c: Ctx, o: { eye: 'open' | 'shut' | 'wide'; mouth: 'smile' |
   for (const x of [52, 164]) blob(c, round(x, -158, 11, 7, r), '#e88f7f', { line: 0, shade: 0 });
 }
 function bench(c: Ctx, y: number): void {
-  gouache(c, rect(c, 380, y, 1000, 46, 12), '#8a5a34', { line: 11 });
+  oak(c, 380, y, 1000);
   for (const x of [440, 1270]) gouache(c, rect(c, x, y + 44, 44, 500), '#7a4d2c', { line: 9 });
   for (const [x, w] of [[520, 180], [860, 240], [1130, 120]] as const) line(c, [[x, y + 20], [x + w / 2, y + 25], [x + w, y + 19]], 4, 'rgba(60,30,20,.45)');
 }
@@ -400,9 +441,9 @@ function sewing(c: Ctx, i: number, r: () => number): void {
   c.restore();
   line(c, [[1000, 822 + rock * 100], [1138 + Math.cos(turn) * 34, 690 + Math.sin(turn) * 34]], 9);
   // Her far arm goes round behind the needle.
-  hose(c, [640, 402], [912 + push, top - 26], 38, 30, '#4d6f76');
+  sleeve(c, [640, 402], [912 + push, top - 26], 38, 35, true);
   // The bench, and the machine turned to face its needle toward her.
-  gouache(c, rect(c, 720, top, 660, 44, 12), '#8a5a34', { line: 11 });
+  oak(c, 720, top, 660);
   for (const [x, w] of [[1010, 180], [1230, 100]] as const) line(c, [[x, top + 20], [x + w / 2, top + 25], [x + w, top + 19]], 4, 'rgba(60,30,20,.45)');
   c.save();
   c.translate(1040, top + 4);
@@ -426,36 +467,50 @@ function sewing(c: Ctx, i: number, r: () => number): void {
   c.restore();
   hose(c, [768, 672], [866, 786 + rock * -16], -14, 28, '#c9879c');
   gouache(c, () => blobPath(c, [[480, 600], [540, 548], [640, 560], [764, 604], [812, 660], [796, 744], [704, 742], [600, 700], [500, 700], [468, 650]]), '#4d6f76', { line: 9, dx: -10, dy: -10 });
-  gouache(c, () => blobPath(c, [[484, 640], [492, 500], [540, 384], [620, 350], [676, 396], [668, 500], [650, 640], [560, 668]]), '#5b7f86', { line: 9, dx: -12, dy: -8 });
-  line(c, [[508, 588], [580, 612], [652, 590]], 13, '#e6d9c0');
+  const dress = () => blobPath(c, [[484, 640], [492, 500], [540, 384], [620, 350], [676, 396], [668, 500], [650, 640], [560, 668]]);
+  gouache(c, dress, '#10404b', { line: 7, dx: -12, dy: -8 });
+  c.save();
+  dress();
+  c.clip();
+  c.fillStyle = sheen(c, 480, 496, 186, 46, ['#fbcb7d', '#2e776b', '#115a57', '#0f393f', '#205851', '#0a3034']);
+  c.fillRect(474, 340, 220, 340);
+  for (let j = 0; j < 8; j++) line(c, [[548 + j * 17, 397], [508 + j * 22, 484], [486 + j * 24, 640]], 2.8, '#00163130');
+  c.restore();
+  for (const [offset, width, fill] of [[0, 18, '#4a2618'], [-7, 3, '#f8c267'], [6, 2, '#c7833a']] as const) {
+    line(c, [[499, 588 + offset], [580, 612 + offset], [655, 590 + offset]], width, fill);
+  }
   gouache(c, () => blobPath(c, [[566, 392], [590, 330], [640, 320], [664, 392], [620, 412]]), '#f0cfa8', { line: 8 });
   gouache(c, () => blobPath(c, [[540, 384], [600, 366], [680, 392], [668, 420], [600, 400], [548, 416]]), '#e6d9c0', { line: 7 });
-  // Head bent over her work, so there is only hair, an ear, and the rim of the old spectacles.
-  c.save();
-  c.translate(656 + push * 0.2, 286);
-  c.rotate(0.2);
-  gouache(c, () => blobPath(c, [[-10, 72], [44, 76], [76, 38], [88, 10], [74, -34], [0, -70], [-60, -10]]), '#f0cfa8', { line: 9 });
-  for (const [w, col] of [[14, INK], [6, '#d9b252']] as const) {
-    line(c, [[18, 4], [66, 6]], w, col);
-    c.beginPath();
-    c.ellipse(74, 10, 9, 22, 0, 0, Math.PI * 2);
-    c.lineWidth = w * 0.8;
-    c.strokeStyle = col;
-    c.stroke();
+  if (!detail(c, 'profile', 519 + push * 0.2, 134, 267, 296)) {
+    // Head bent over her work, so there is only hair, an ear, and the rim of the old spectacles.
+    c.save();
+    c.translate(656 + push * 0.2, 286);
+    c.rotate(0.2);
+    gouache(c, () => blobPath(c, [[-10, 72], [44, 76], [76, 38], [88, 10], [74, -34], [0, -70], [-60, -10]]), '#f0cfa8', { line: 9 });
+    for (const [w, col] of [[14, INK], [6, '#d9b252']] as const) {
+      line(c, [[18, 4], [66, 6]], w, col);
+      c.beginPath();
+      c.ellipse(74, 10, 9, 22, 0, 0, Math.PI * 2);
+      c.lineWidth = w * 0.8;
+      c.strokeStyle = col;
+      c.stroke();
+    }
+    blob(c, round(56, 42, 12, 8, r), '#e88f7f', { line: 0, shade: 0 });
+    gouache(c, () => blobPath(c, [[-66, 44], [-82, -20], [-40, -76], [30, -72], [62, -30], [30, -8], [16, 30], [-10, 66]]), '#c4bcc2', { line: 8, dx: -8, dy: -8 });
+    for (const q of [0, 1, 2, 3]) line(c, [[34 - q * 12, -26 + q * 6], [-6 - q * 8, 4 + q * 8], [-44 - q * 4, 14 + q * 6]], 4, 'rgba(70,56,66,.4)');
+    blob(c, round(12, 14, 13, 17, r, 0.01), '#f0cfa8', { line: 6 });
+    blob(c, round(-76, 22, 36, 34, r, 0.01), '#b3aab2', { line: 7, dx: -6, dy: -6 });
+    line(c, [[-96, 10], [-78, 20], [-62, 38]], 4, 'rgba(70,56,66,.6)');
+    line(c, [[-116, 2], [-40, 40]], 5, '#d9b252');
+    gouache(c, () => blobPath(c, [[-96, -42], [0, -70], [104, -52], [66, -38], [56, -116], [0, -138], [-58, -112], [-64, -34]]), '#7a3d52', { line: 9 });
+    star(c, 20, -70, 17, '#f2c230');
+    c.restore();
   }
-  blob(c, round(56, 42, 12, 8, r), '#e88f7f', { line: 0, shade: 0 });
-  gouache(c, () => blobPath(c, [[-66, 44], [-82, -20], [-40, -76], [30, -72], [62, -30], [30, -8], [16, 30], [-10, 66]]), '#c4bcc2', { line: 8, dx: -8, dy: -8 });
-  for (const q of [0, 1, 2, 3]) line(c, [[34 - q * 12, -26 + q * 6], [-6 - q * 8, 4 + q * 8], [-44 - q * 4, 14 + q * 6]], 4, 'rgba(70,56,66,.4)');
-  blob(c, round(12, 14, 13, 17, r, 0.01), '#f0cfa8', { line: 6 });
-  blob(c, round(-76, 22, 36, 34, r, 0.01), '#b3aab2', { line: 7, dx: -6, dy: -6 });
-  line(c, [[-96, 10], [-78, 20], [-62, 38]], 4, 'rgba(70,56,66,.6)');
-  line(c, [[-116, 2], [-40, 40]], 5, '#d9b252');
-  gouache(c, () => blobPath(c, [[-96, -42], [0, -70], [104, -52], [66, -38], [56, -116], [0, -138], [-58, -112], [-64, -34]]), '#7a3d52', { line: 9 });
-  star(c, 20, -70, 17, '#f2c230');
-  c.restore();
   // The near arm last: it is nearest.
-  hose(c, [576, 420], [806 + push, top - 26], 66, 36, '#5b7f86');
-  blob(c, round(778 + push, top - 32, 13, 21, r, 0.02), '#e6d9c0', { line: 7, shade: 0 });
+  sleeve(c, [572, 426], [790 + push, top - 27], 66, 46);
+  for (let j = -2; j <= 2; j++) oval(c, 776 + push - j, top - 29 + j * 10, 11, 9, '#e7c798', 1.7);
+  oval(c, 788 + push, top - 28, 12, 23, '#f0dca4', 3.6);
+  oval(c, 785 + push, top - 29, 5, 6, '#fda935', 2);
   blob(c, round(818 + push, top - 20, 29, 15, r, 0.02), '#f0cfa8', { line: 7, shade: 0.08 });
   for (const q of [0, 1, 2]) line(c, [[826 + push, top - 26 + q * 6], [842 + push, top - 25 + q * 6]], 4);
 }
@@ -492,58 +547,270 @@ const coat = (c: Ctx) => {
   for (const y of [-60, 0, 60]) blob(c, round(-14, y, 9, 9, pen(2)), '#f2c230', { line: 4 });
 };
 const winterView = (c: Ctx) => {
+  if (backdrop(c, 'road')) return;
   sky(c, '#1a2140', '#6576a8');
   pines(c, 470, '#2b355c', 26, 9);
   wide(c, [[600, 470], [1300, 450]], '#c9d3ec', { line: 0, dx: 0, dy: -10 });
 };
 const springView = (c: Ctx) => {
+  if (backdrop(c, 'homecoming')) return;
   sky(c, '#9ed0d8', '#fff0c0');
   wide(c, [[500, 470], [1000, 400], [1500, 450]], '#8fae62', { line: 6, dx: 0, dy: -12 });
   line(c, [[900, 560], [1040, 470], [1240, 420]], 24, '#e0c48c');
 };
 const STITCH = '#d8432f';
-/** Sew along a line, live: the first `k` of its stitches. */
-function sew(g: Graphics, a: Pt, b: Pt, n: number, k: number, width: number, color: string): void {
-  const [dx, dy] = [(b[0] - a[0]) / n, (b[1] - a[1]) / n];
-  for (let i = 0; i < Math.floor(k * n); i++) {
-    const [x, y] = [a[0] + dx * (i + 0.5), a[1] + dy * (i + 0.5)];
-    const [vx, vy] = [(dx - dy) * 0.42, (dy + dx) * 0.42];
-    for (const [w, col] of [[width * 2.1, INK], [width, color]] as const) g.moveTo(x - vx, y - vy).lineTo(x + vx, y + vy).stroke({ width: w, color: col, cap: 'round' });
+/** Match each light to an object in the finished plate. Positions are in the 1600 x 900 aperture. */
+const scenes: Partial<Record<CardArt, Plate>> = {
+  duet: 'stitchwork', leaving: 'farewell', letter: 'postscript', waiting: 'midnight', shroud: 'locksmith',
+  machine: 'command', oath: 'oath', lamp: 'waking', warning: 'warning', velvet: 'velvet', home: 'spring',
+  king: 'regret', door: 'locksmith', needle: 'stitch', dawn: 'daylight', cloth: 'coverlet', chair: 'coverlet',
+  silver: 'pardon', quiet: 'silence', key: 'threshold', curtain: 'encore',
+};
+const after: Partial<Record<NonNullable<Card['boss']>, Plate>> = {
+  baron: 'undone', mangle: 'rinsed', kettle: 'cooled', jack: 'jackbox',
+};
+const reveals: Record<string, Plate> = {
+  ...CALL_PICTURES,
+  red3: 'hearth', blue3: 'rinse', gold3: 'steam', green3: 'toybox', silver3: 'scrap', true2: 'pardon',
+};
+
+/** A fleeting reflection on brass or polished glass. */
+const glint = (x: number, y: number, time: number, size = 18): Sheet => ({
+  depth: 1, add: true, live(g, b) {
+    const t = (b.t - time) / 23;
+    if (Math.abs(t) >= 1) return;
+    const light = 0.5 + 0.5 * Math.cos(Math.PI * t);
+    const r = size * light;
+    const u = r * 0.16;
+    g.poly([x, y - r, x + u, y - u, x + r, y, x + u, y + u, x, y + r, x - u, y + u, x - r, y, x - u, y - u])
+      .fill({ color: 0xfff4c4, alpha: 0.94 * light });
+  },
+});
+const lightAt = (x: number, y: number, radius: number, intensity: number, color = '255,162,49'): Sheet => ({
+  depth: 1, add: true, draw: c => glow(c, x, y, radius, color, intensity), alpha: b => flicker(b.t) * (0.65 + 0.35 * Math.sin(b.t / 28)),
+});
+
+// The table stays still. The moth drops onto a loose corner, tugs once and
+// carries it away at "vanished". All six drawings register on its front feet.
+const wing = [0, 1, 2, 3, 4, 5, 2, 1];
+const fly = (t: number): Pt => {
+  const arrive = 1 - ease((t + 93) / 147);
+  const lift = ease((t - 125) / 112);
+  const effort = Math.sin(clamp((t - 93) / 32) * Math.PI);
+  const x = 1217 + 527 * arrive + 638 * lift + 8 * effort;
+  const y = 634 - 135 * arrive - 313 * lift - 10 * effort
+    + Math.sin(t * .17) * (arrive + lift) * 11 - Math.sin(arrive * Math.PI * 2) * 43 + Math.sin(lift * Math.PI * 2) * 23;
+  return [x, y];
+};
+const theft: Sheet[] = [
+  {
+    depth: 1, bounds: { l: -98, t: -46, r: 98, b: 46 },
+    draw(c) {
+      c.scale(1, .45);
+      glow(c, 0, 0, 94, '25,4,13', .67);
+    },
+    shift(b) {
+      const t = b.since(1), [x, y] = fly(t);
+      const height = Math.max(0, 634 - y);
+      return [x + 22 + height * .29, y + 7 + height * .9];
+    },
+    alpha: b => ease((b.since(1) + 66) / 112) * (1 - ease((b.since(1) - 118) / 78)),
+  },
+  {
+    depth: 1, bounds: { l: -202, t: -15, r: 22, b: 94 },
+    shift: b => fly(Math.max(54, b.since(1))),
+    draw(c) {
+      c.shadowColor = '#3c1408a1';
+      c.shadowBlur = 5;
+      c.shadowOffsetY = 5;
+      const fold = c.createLinearGradient(0, 0, 30, 75);
+      fold.addColorStop(0, '#facc84');
+      fold.addColorStop(.38, '#ffecbe');
+      fold.addColorStop(.43, '#ffc275');
+      fold.addColorStop(1, '#b57041');
+      c.fillStyle = fold;
+      c.beginPath();
+      c.moveTo(4, -3);
+      c.bezierCurveTo(-53, 12, -103, 38, -180, 52);
+      for (const [x, y] of [[-162, 57], [-156, 63], [-150, 60], [-125, 69], [-114, 66], [-90, 75], [-82, 70], [-69, 73]] as const) c.lineTo(x, y);
+      c.quadraticCurveTo(-19, 65, 4, -3);
+      c.fill();
+      c.shadowColor = 'transparent';
+      c.strokeStyle = '#fff2c1';
+      c.lineWidth = 2;
+      c.stroke();
+    },
+  },
+  {
+    depth: 1, frames: 6, bounds: { l: -75, t: -144, r: 133, b: 78 },
+    shift: b => fly(b.since(1)),
+    pose(b) {
+      const t = b.since(1);
+      return t >= 54 && t < 96 ? 0 : wing[Math.floor(b.t / 2) % wing.length]!;
+    },
+    draw(c, i) {
+      detail(c, 'flutter_' + i, -66, i < 3 ? -136 : -124, 190, 190);
+    },
+  },
+];
+
+function closeUp(card: Card, still: boolean): Sheet[] | null {
+  let print = card.art === 'freed' && card.boss ? after[card.boss]
+    : reveals[card.lines[0] ?? ''] ?? scenes[card.art];
+  if (print === 'postscript' && !still && hasBackdrop('notepaper') && hasFlutter()) print = 'notepaper';
+  if (!print || !hasBackdrop(print)) return null;
+  const base: Sheet = { depth: 1, draw: c => picture(c, print, 800, 450, 1620) };
+  const lights: Sheet[] = [];
+  switch (print) {
+    case 'keyhole':
+      lights.push(lightAt(52, 744, 308, .38), glint(646, 306, 97, 16), glint(1135, 398, 284, 15));
+      break;
+    case 'goldpath':
+      lights.push(lightAt(424, 131, 290, .38), lightAt(1220, 124, 290, .38),
+        glint(705, 718, 37, 20), glint(847, 646, 60, 19), glint(773, 577, 78, 17), glint(842, 501, 97, 15), glint(583, 241, 258));
+      break;
+    case 'dearie':
+      lights.push(lightAt(1077, 528, 274, .4), lightAt(118, 262, 190, .21), glint(488, 373, 133), glint(1102, 335, 318));
+      break;
+    case 'stitchwork':
+      lights.push(glint(871, 696, 91, 22), glint(622, 281, 158, 14));
+      break;
+    case 'farewell':
+      lights.push(lightAt(155, 392, 180, .31), glint(574, 106, 144, 16));
+      break;
+    case 'postscript':
+    case 'notepaper':
+      lights.push(lightAt(104, 95, 470, .24), glint(764, 93, 86, 17));
+      if (print === 'notepaper') lights.push(...theft);
+      break;
+    case 'midnight':
+      lights.push(lightAt(853, 573, 245, .31), {
+        depth: 1, add: true, draw: c => glow(c, 916, 683, 145, '255,151,62', .66),
+        alpha: b => card.lines[0] === 'intro8' ? ease((b.since(0) + 15) / 72) * flicker(b.t) : .1,
+      });
+      break;
+    case 'locksmith':
+      lights.push(lightAt(842, 431, 270, .32), glint(829, 83, 94));
+      break;
+    case 'command':
+      lights.push(lightAt(357, 675, 189, .42), glint(709, 185, 116));
+      break;
+    case 'oath':
+      lights.push(glint(976, 324, 37, 19), lightAt(1460, 126, 190, .3));
+      break;
+    case 'waking':
+      lights.push(lightAt(812, 501, 465, .58), {
+        depth: 1, draw: c => pool(c, 810, 493, 40, 890, '6,5,19', .96),
+        alpha: b => .92 - .62 * ease((b.since(0) + 6) / 83) - .3 * ease(b.since(1) / 42),
+      }, {
+        depth: 1, add: true, draw: c => glow(c, 810, 504, 1060, '255,218,115', .8),
+        alpha: b => ease((b.since(1) - 32) / 80),
+      });
+      break;
+    case 'warning':
+      lights.push(glint(535, 117, 80));
+      break;
+    case 'velvet':
+      lights.push(glint(195, 118, 19, 44), glint(799, 191, 154, 25));
+      break;
+    case 'undone':
+      lights.push(glint(781, 418, 176, 12));
+      break;
+    case 'rinsed':
+      lights.push(glint(403, 180, 100), glint(705, 514, 248, 12));
+      break;
+    case 'cooled':
+      lights.push(lightAt(137, 240, 383, .3), glint(825, 490, 109, 13));
+      break;
+    case 'jackbox':
+      lights.push(glint(1103, 411, 200), glint(801, 784, 50));
+      break;
+    case 'regret':
+      lights.push(lightAt(1484, 420, 299, .46), glint(781, 454, 117, 14));
+      break;
+    case 'hearth':
+      lights.push(lightAt(1360, 80, 530, .3), glint(898, 636, 86, 19), glint(1352, 587, 240));
+      break;
+    case 'rinse':
+      lights.push(glint(871, 280, 73, 28), glint(292, 538, 147), glint(1245, 469, 238));
+      break;
+    case 'steam':
+      lights.push(lightAt(120, 105, 318, .38), glint(763, 385, 91, 23));
+      break;
+    case 'toybox':
+      lights.push(glint(685, 427, 128, 24), glint(1049, 232, 363, 27));
+      break;
+    case 'scrap':
+      lights.push(lightAt(1443, 129, 361, .32), glint(807, 382, 78), glint(1226, 603, 263, 26));
+      break;
+    case 'pardon':
+      lights.push(lightAt(119, 114, 384, .18), glint(674, 501, 122), glint(1023, 507, 158));
+      break;
+    case 'silence':
+      lights.push(glint(1058, 384, 166, 13), lightAt(887, 553, 250, .17));
+      break;
+    case 'threshold':
+      lights.push(glint(720, 320, 92), {
+        depth: 1, add: true, draw: c => glow(c, 766, 619, 344, '255,215,105', .58),
+        alpha: b => ease((b.p - .72) / .13),
+      });
+      break;
+    case 'stitch':
+      lights.push(glint(789, 551, 75), glint(774, 737, 158, 26));
+      break;
+    case 'encore':
+      lights.push({ depth: 1, draw: c => {
+        c.textAlign = 'center';
+        c.font = '44px Ranchers, sans-serif';
+        c.fillStyle = '#311019';
+        c.fillText('The knots are tighter next time', 802, 683);
+        c.fillStyle = '#ffe8b3';
+        c.fillText('The knots are tighter next time', 800, 680);
+      }, alpha: b => ease((b.t - 108) / 60) });
+      break;
+    case 'spring':
+      lights.push(glint(761, 101, 119, 20), glint(899, 295, 436, 15));
+      break;
   }
-}
-function needleAt(g: Graphics, x: number, y: number, angle: number, size: number): void {
-  const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
-  const at = (d: number, s: number): Pt => [x + ux * d * size - uy * s * size, y + uy * d * size + ux * s * size];
-  for (const [col, w] of [[INK, 5], ['#eef3f0', 0]] as const) {
-    const pts = [at(0, 0), at(40, 5 + w), at(150 + w, 7 + w), at(158 + w, 0), at(150 + w, -7 - w), at(40, -5 - w)];
-    g.poly(pts.flatMap((q) => [q[0], q[1]])).fill(col);
-  }
-  g.moveTo(...at(128, 0)).lineTo(...at(144, 0)).stroke({ width: 5 * size, color: INK, cap: 'round' });
+  return [base, ...lights, shade('7,4,14', .46, 800, 430, 528, 1080)];
 }
 
-// SILK, as one needle would sew it.
-const LETTERS: Pt[][] = [
-  // Top hook, spine and bottom hook, as three quarters of a ring either way up.
-  [
-    ...Array.from({ length: 15 }, (_, k): Pt => { const a = -0.45 - (k / 14) * 3.9; return [480 + Math.cos(a) * 86, 370 + Math.sin(a) * 80]; }),
-    ...Array.from({ length: 15 }, (_, k): Pt => { const a = -1.2 + (k / 14) * 3.9; return [480 + Math.cos(a) * 86, 530 + Math.sin(a) * 80]; }),
-  ],
-  [[690, 290], [690, 610]],
-  [[820, 290], [820, 610], [990, 610]],
-  [[1090, 290], [1090, 610]],
-  [[1250, 290], [1096, 462], [1262, 610]],
+const signature: Sheet[] = [
+  { depth: .85, draw(c) {
+    sky(c, '#092131', '#103d3d');
+    glow(c, 800, 428, 780, '100,175,141', .23);
+    for (let j = -1; j < 19; j++) for (let i = -1; i < 22; i++) {
+      const x = i * 84 + (j % 2) * 42;
+      const y = j * 56;
+      c.strokeStyle = 'rgba(224,181,116,.085)';
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.moveTo(x - 42, y);
+      c.lineTo(x, y + 56);
+      c.lineTo(x + 42, y);
+      c.stroke();
+      c.fillStyle = 'rgba(245,207,127,.25)';
+      c.beginPath();
+      c.arc(x, y + 1, 1.8, 0, 2 * Math.PI);
+      c.fill();
+    }
+    pool(c, 800, 425, 340, 1000, '2,3,12', .97);
+  } },
+  { depth: 1, draw(c) {
+    c.save();
+    c.shadowBlur = 25;
+    c.shadowColor = '#100617cf';
+    c.shadowOffsetY = 19;
+    if (!picture(c, 'wordmark', 800, 444, 1130)) {
+      c.font = '258px Limelight, serif';
+      c.textAlign = 'center';
+      c.fillStyle = '#ffd475';
+      c.fillText('SILK', 800, 515);
+    }
+    c.restore();
+  }, alpha: b => ease((b.t + 1) / 24) },
+  glint(532, 222, 39, 29), glint(981, 391, 73, 26), glint(759, 581, 103, 18),
 ];
-const THREAD = LETTERS.map((pts) => {
-  const out: Pt[] = [];
-  let left = 0;
-  for (let i = 1; i < pts.length; i++) {
-    const [a, b] = [pts[i - 1]!, pts[i]!];
-    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    for (; left < d; left += 5) out.push([a[0] + ((b[0] - a[0]) * left) / d, a[1] + ((b[1] - a[1]) * left) / d]);
-    left -= d;
-  }
-  return out;
-});
 
 // ---- the plates
 
@@ -577,19 +844,25 @@ const fence: Sheet = { depth: 1.7, draw: (c) => soft(c, 7, (q) => {
 const PLATES: Record<CardArt, Sheet[]> = {
   lane: [
     ...night,
-    { depth: 0.9, frames: 2, draw: (c, _i, r) => { snowfield(c); house(c, 'night', r); } },
+    { depth: 0.9, draw: (c, _i, r) => { if (!backdrop(c, 'lane')) { snowfield(c); house(c, 'night', r); } } },
     { depth: 0.9, live: (g, b) => {
+      const brick = hasBackdrop('lane');
       for (let k = 0; k < 6; k++) {
         const a = ((b.t / 210 + k / 6) % 1 + 1) % 1;
-        g.circle(966 + Math.sin(b.t / 50 + k) * 10 + a * 90, 130 - a * 250, 16 + a * 44).fill({ color: 0xd6dcf2, alpha: 0.5 * (1 - a) });
+        g.circle((brick ? 996 : 966) + Math.sin(b.t / 50 + k) * 10 + a * 90, (brick ? 29 : 130) - a * 250, 16 + a * 44).fill({ color: 0xd6dcf2, alpha: 0.5 * (1 - a) });
       }
     } },
-    { depth: 0.9, add: true, draw: (c) => { for (const x of [695, 955]) glow(c, x, 570, 260, '255,196,96', 0.55); glow(c, 812, 800, 300, '255,196,96', 0.25); }, alpha: (b) => flicker(b.t) },
+    { depth: 0.9, add: true, draw: (c) => {
+      const lit = hasBackdrop('lane');
+      for (const x of lit ? [600, 1010] : [695, 955]) glow(c, x, lit ? 487 : 570, 214, '255,182,64', 0.38);
+      glow(c, 812, 714, 300, '255,196,96', 0.18);
+    }, alpha: (b) => flicker(b.t) },
     fence,
     shade('8,6,24', 0.75, 800, 540, 340, 1150),
   ],
   duet: [
     { depth: 0.6, draw: (c) => {
+      if (backdrop(c, 'atelier')) return;
       wall(c, '#c99f6e', '#bd915f', '#a4553f', '#8a5a3a', '#5f3a24');
       at(c, 300, 300, 1.05, () => kite(c));
       at(c, 1420, 300, 1, () => coat(c));
@@ -612,9 +885,11 @@ const PLATES: Record<CardArt, Sheet[]> = {
     { depth: 0.5, draw: (c) => { c.save(); c.beginPath(); c.rect(520, 60, 560, 780); c.clip(); winterView(c); c.restore(); } },
     { depth: 0.75, frames: 4, shift: (b) => [Math.sin(b.t / 9) * 3 * (1 - b.p), -28 * b.p], draw: (c, _i, r) => at(c, 800, 560, 1.12, () => {
       seamstress(c, false, r);
-      gouache(c, rect(c, 118, 130, 130, 96, 14), '#7a4d2c', { line: 9 });
-      line(c, [[150, 130], [183, 98], [216, 130]], 9);
-      line(c, [[118, 172], [248, 172]], 6, '#d9b252');
+      if (!detail(c, 'valise', 106, 106, 150, 125)) {
+        gouache(c, rect(c, 118, 130, 130, 96, 14), '#7a4d2c', { line: 9 });
+        line(c, [[150, 130], [183, 98], [216, 130]], 9);
+        line(c, [[118, 172], [248, 172]], 6, '#d9b252');
+      }
     }) },
     { depth: 1, draw: (c) => {
       // The wall with a hole in it where the door was.
@@ -623,12 +898,23 @@ const PLATES: Record<CardArt, Sheet[]> = {
       c.rect(BLEED.l, BLEED.t, 2120, 1200);
       c.rect(1080, 60, -560, 760);
       c.clip('evenodd');
-      wallpaper(c, '#4d4054', '#453950', '#6b5566');
+      if (!backdrop(c, 'atelier', '#10153084')) wallpaper(c, '#4d4054', '#453950', '#6b5566');
       c.restore();
       c.save();
       floorboards(c, 820, '#4a3530', '#2c1d1e');
       c.restore();
       for (const [w, col] of [[52, INK], [34, '#5b4038']] as const) line(c, [[520, 830], [520, 60], [1080, 60], [1080, 830]].map((q) => q as unknown as Pt), w, col);
+      for (const x of [520, 1080]) {
+        const wood = sheen(c, x - 18, 0, 36, 0, ['#2e1c27', '#99502d', '#7c3d26', '#542d26', '#bf7841', '#2a1320']);
+        c.fillStyle = wood;
+        c.fillRect(x - 18, 64, 36, 761);
+        for (const y of [162, 694]) {
+          c.fillStyle = sheen(c, x - 17, y, 35, 12);
+          c.fillRect(x - 17, y, 34, 36);
+          oval(c, x, y + 17, 5, 5, '#f9c264', 2);
+        }
+      }
+      if (hasBackdrop('atelier')) return;
       line(c, [[1240, 300], [1330, 300]], 16, '#7a4d2c');
       for (const x of [1250, 1320]) blob(c, round(x, 316, 10, 10, pen(2)), '#d9b252', { line: 5 });
       at(c, 1400, 830, 0.9, () => { gouache(c, () => blobPath(c, [[-60, 0], [-70, -160], [70, -160], [60, 0]]), '#5b7f86', { line: 9 }); hose(c, [10, -150], [40, -300], 14, 12, '#d8432f'); line(c, [[40, -300], [90, -330], [96, -290]], 14, '#d9b252'); });
@@ -647,7 +933,7 @@ const PLATES: Record<CardArt, Sheet[]> = {
     shade('10,6,22', 0.72, 800, 480, 380, 1150),
   ],
   letter: [
-    { depth: 0.5, draw: (c) => { sky(c, '#241c30', '#4a3038'); soft(c, 12, (q) => { armchairAt(q, 260, 720); clockAt(q, 1420, 250); }); } },
+    { depth: 0.5, draw: (c) => { sky(c, '#241c30', '#4a3038'); soft(c, 12, (q) => { backdrop(q, 'atelier', '#2713279a'); armchairAt(q, 260, 720); clockAt(q, 1420, 250); }); } },
     { depth: 0.9, draw: (c) => { wide(c, [[0, 640], [800, 596], [1600, 640]], '#7a4d2c', { line: 11, dx: 0, dy: -18 }); for (const [x, w, y] of [[300, 460, 740], [900, 520, 790], [500, 380, 860]] as const) line(c, [[x, y], [x + w / 2, y - 8], [x + w, y + 3]], 6, 'rgba(50,24,14,.5)'); } },
     { depth: 1, draw: (c, _i, _r, card) => {
       const eaten = card.lines.includes('silver3');
@@ -673,6 +959,7 @@ const PLATES: Record<CardArt, Sheet[]> = {
   ],
   waiting: [
     { depth: 0.6, draw: (c) => {
+      if (backdrop(c, 'atelier', '#0b1531a0')) return clock(c, 470, 250);
       wall(c, '#4a4560', '#433e59', '#5f5876', '#3d3044', '#2a2032');
       windowPane(c, 880, 110, 380, 380, '#5b5470', winterView);
       curtains(c, 880, 110, 380, 380, '#5c3348');
@@ -685,54 +972,26 @@ const PLATES: Record<CardArt, Sheet[]> = {
       // The hands run through a whole winter while nobody comes.
       for (const [w, q, n] of [[8, 26, b.t / 170], [5, 40, b.t / 14]] as const) g.moveTo(470, 210).lineTo(470 + Math.sin(n) * q, 210 - Math.cos(n) * q).stroke({ color: INK, width: w, cap: 'round' });
     } },
-    { depth: 0.8, add: true, draw: (c) => { shaft(c, [[900, 130], [1240, 130], [1180, 900], [420, 900]], '150,180,255', 0.55); glow(c, 1070, 300, 420, '150,180,255', 0.35); } },
+    { depth: 0.8, add: true, draw: (c) => { shaft(c, [[1110, 190], [1350, 260], [880, 900], [180, 900]], '150,180,255', 0.32); glow(c, 1220, 254, 420, '150,180,255', 0.25); } },
     { depth: 1, draw: (c) => bench(c, 650) },
     { depth: 1.02, frames: 3, pose: (b) => (b.since(0) < -8 ? 0 : b.t % 190 < 7 ? 2 : 1), draw: (c, i, r) => at(c, 960, 654, 1.12, () => oldMachine(c, { eye: i === 0 ? 'shut' : i === 1 ? 'wide' : 'shut', mouth: i ? 'flat' : 'oh', look: [0.7, -0.3], body: '#232030' }, r)) },
     { depth: 1.5, draw: (c) => soft(c, 8, (q) => armchairAt(q, 150, 1060, 1.5)) },
     shade('8,6,24', 0.85, 960, 430, 300, 1000),
   ],
   shroud: [
-    ...night,
-    { depth: 0.9, frames: 2, draw: (c, _i, r) => { snowfield(c); house(c, 'dark', r); } },
-    { depth: 0.9, live: (g, b) => {
-      const total = b.p * 1.12;
-      const seams: [Pt, Pt, number, number][] = [];
-      for (const [x, y, w, h] of [[640, 520, 110, 110], [900, 510, 110, 110], [764, 616, 96, 146]] as const) for (let k = 0; k < 4; k++) seams.push([[x - 16, y + 12 + (k * h) / 4], [x + w + 16, y + 20 + (k * h) / 4], 6, 5]);
-      seams.push([[500, 448], [800, 420], 10, 8], [[800, 420], [1112, 448], 10, 8], [[560, 740], [560, 460], 9, 7], [[1036, 730], [1050, 460], 9, 7], [[660, 250], [900, 210], 9, 8]);
-      const each = 0.92 / seams.length;
-      let tip: [Pt, number] | null = null;
-      seams.forEach(([a, z, n, w], k) => {
-        const q = clamp((total - k * each) / each);
-        if (q <= 0) return;
-        sew(g, a, z, n, q, w, STITCH);
-        if (q < 1) tip = [[a[0] + (z[0] - a[0]) * q, a[1] + (z[1] - a[1]) * q], Math.atan2(z[1] - a[1], z[0] - a[0])];
-      });
-      if (tip) {
-        const [[x, y], angle] = tip as [Pt, number];
-        needleAt(g, x + Math.cos(angle) * 18, y + 6 + Math.abs(Math.sin(b.t / 3)) * -26, angle + Math.PI + 0.5, 1.1);
-      }
-    } },
-    { depth: 0.9, add: true, draw: (c) => { glow(c, 812, 560, 460, '255,60,40', 0.4); }, alpha: (b) => ease(b.p * 1.2 - 0.3) * flicker(b.t * 2) },
+    { depth: 1, draw(c, _i, r) { if (!backdrop(c, 'lane', '#0e092881')) { snowfield(c); house(c, 'dark', r); } } },
     fence,
-    shade('8,4,20', 0.88, 800, 540, 300, 1080),
   ],
+  oath: [{ depth: 1, draw: (c, i) => { sky(c, '#381120', '#804430'); at(c, 800, 752, 2.5, () => drawBoss(c, 'baron', 'sleep', i, 1, false)); } }],
+  warning: [{ depth: 1, draw: (c, i) => { sky(c, '#381120', '#804430'); at(c, 800, 704, 3, () => drawProp(c, 'penny', i)); } }],
+  velvet: [{ depth: 1, draw: (c, i) => { sky(c, '#381120', '#804430'); at(c, 800, 752, 3, () => drawBoss(c, 'baron', 'wake', i, 1, false)); } }],
   machine: [
-    { depth: 0.3, draw: (c) => { sky(c, '#0c0812', '#4a1420'); glow(c, 800, 560, 900, '255,84,40', 0.4); } },
-    { depth: 0.6, live: (g, b) => {
-      for (let k = 0; k < 9; k++) {
-        const pull = Math.sin(b.t / 6 + k * 2) * 10;
-        g.moveTo(-280, -60 + k * 130).quadraticCurveTo(800, 60 + k * 90 + pull, 1880, -120 + k * 140).stroke({ color: k % 2 ? 0x8f2a24 : STITCH, width: 4 + (k % 3) * 2, alpha: 0.75 });
-      }
-    } },
+    { depth: 0.3, draw: (c) => { sky(c, '#0c0812', '#4a1420'); backdrop(c, 'atelier', '#210515ca'); glow(c, 800, 560, 900, '255,84,40', 0.4); } },
     { depth: 1, frames: 4, draw: (c, i) => at(c, 800, 860, 2.25, () => drawBoss(c, 'stitcher', 'cast_a', i % 4, 1, false)) },
-    { depth: 1, add: true, draw: (c) => glow(c, 800, 980, 900, '255,96,40', 0.55), alpha: (b) => flicker(b.t * 1.7) },
-    // It fills the lens before the lights go up.
-    { depth: 1, draw: (c) => { c.fillStyle = '#0a060c'; c.fillRect(BLEED.l, BLEED.t, 2120, 1200); }, alpha: (b) => (b.t < 9 && b.t > 5 ? 0.1 : 1 - ease((b.t - 14) / 60)) },
-    { depth: 1.8, draw: (c) => soft(c, 9, (q) => { for (const [x, y, z] of [[-200, 120, 1060], [60, -160, 1060], [1560, -160, 1060], [1800, 200, 1060]] as const) line(q, [[x, y], [x + 40, z]], 26, '#0a0509'); }) },
-    shade('6,2,8', 0.85, 800, 430, 360, 1050),
   ],
   lamp: [
     { depth: 0.4, draw: (c) => {
+      if (backdrop(c, 'lamplight')) return;
       // The back of the drawer: rough boards, cards of buttons, and the crack it was never quite shut to.
       sky(c, '#2a1a14', '#6a4028');
       for (let y = 90; y < 780; y += 138) {
@@ -751,6 +1010,7 @@ const PLATES: Record<CardArt, Sheet[]> = {
       });
     } },
     { depth: 0.8, draw: (c) => {
+      if (hasBackdrop('lamplight')) return;
       soft(c, 3, (q) => {
         for (const [x, col, h] of [[110, '#d8432f', 300], [330, '#3f7fc4', 230], [1290, '#4f9a4a', 260], [1480, '#e8b03a', 330]] as const) {
           gouache(q, rect(q, x, 720 - h, 150, h, 18), col, { line: 10, shade: 0.35 });
@@ -758,7 +1018,17 @@ const PLATES: Record<CardArt, Sheet[]> = {
         }
       });
     } },
-    { depth: 1, draw: (c) => { wide(c, [[0, 730], [800, 690], [1600, 730]], '#a9604f', { line: 10, dx: 0, dy: -14 }); for (let k = -2; k < 17; k++) line(c, [[80 + k * 112, 780 + (Math.abs(k) % 2) * 20], [130 + k * 112, 780 + (Math.abs(k) % 2) * 20]], 7, '#fff3cf'); } },
+    { depth: 1, draw: (c) => {
+      if (!hasBackdrop('lamplight')) wide(c, [[0, 730], [800, 690], [1600, 730]], '#a9604f', { line: 10, dx: 0, dy: -14 });
+      soft(c, 9, (q) => {
+        q.fillStyle = 'rgba(14,5,13,.66)';
+        for (const x of [300, 620, 960, 1250, 1420]) {
+          q.beginPath();
+          q.ellipse(x, 748, x === 960 ? 217 : 110, x === 960 ? 45 : 26, 0, 0, 7);
+          q.fill();
+        }
+      });
+    } },
     { depth: 1, frames: 4, draw: (c, i) => { at(c, 960, 760, 3.1, () => drawProp(c, 'lamp', i)); for (const [x, h, s] of [[300, 'thimble', 1], [1250, 'patch', 3], [1420, 'zip', 2]] as const) at(c, x, 748, 1.9, () => drawHero(c, h, s, 'down', i, false, 'mallet')); } },
     // The last line belongs to whoever sits up.
     { depth: 1.05, frames: 6, pose: (b) => { const s = b.since(1); return s < 24 ? Math.floor(b.t / 14) % 2 : s < 30 ? 2 : s < 36 ? 3 : 4 + (Math.floor(b.t / 12) % 2); }, draw: (c, i) => at(c, 620, 760, 2.7, () => (i < 2 ? drawHero(c, 'bobbin', 0, 'down', i, false, 'darning') : i < 4 ? drawHero(c, 'bobbin', 0, 'hurt', i - 2, false, 'darning') : drawHero(c, 'bobbin', 0, 'idle', (i - 4) * 3, false, 'darning'))) },
@@ -766,52 +1036,7 @@ const PLATES: Record<CardArt, Sheet[]> = {
     { depth: 1, add: true, draw: (c) => { glow(c, 960, 520, 700, '255,206,110', 0.6); shaft(c, [[900, 480], [1020, 480], [1340, 900], [520, 900]], '255,220,140', 0.4); }, alpha: (b) => ease((b.since(0) + 6) / 26) * flicker(b.t) },
     { depth: 1.7, draw: (c) => soft(c, 11, (q) => clutter(q, 1040, '#120a10')) },
   ],
-  title: [
-    { depth: 0.6, draw: (c) => { sky(c, '#160d16', '#4b1f2c'); glow(c, 800, 450, 900, '216,67,47', 0.28); } },
-    { depth: 0.9, draw: (c) => {
-      // Black velvet on a hoop.
-      blob(c, round(800, 450, 640, 380, pen(3), 0.004, 26), '#a8703f', { line: 14 });
-      blob(c, round(800, 450, 596, 340, pen(3), 0.004, 26), '#241a2a', { line: 12, shade: 0.35, dx: -20, dy: -22 });
-      gouache(c, rect(c, 752, 34, 96, 62, 12), '#d9b252', { line: 10 });
-      c.globalAlpha = 0.08;
-      for (let y = 130; y < 780; y += 9) line(c, [[250, y], [1350, y]], 2, '#fff');
-      c.globalAlpha = 1;
-    } },
-    { depth: 1, live: (g, b) => {
-      const k = clamp((b.t - 12) / 150);
-      const all = THREAD.reduce((s, l) => s + l.length, 0);
-      let left = Math.floor(ease(k) * all);
-      let tip: Pt | null = null;
-      for (const pts of THREAD) {
-        const n = Math.min(pts.length, left);
-        left -= n;
-        if (n < 2) continue;
-        for (const [w, col, dy] of [[60, INK, 8], [46, 0x8f2a24, 3], [38, STITCH, 0]] as const) {
-          g.moveTo(pts[0]![0], pts[0]![1] + dy);
-          for (let i = 1; i < n; i++) g.lineTo(pts[i]![0], pts[i]![1] + dy);
-          g.stroke({ width: w, color: col, cap: 'round', join: 'round' });
-        }
-        // The lay of the thread.
-        for (let i = 2; i < n; i += 3) {
-          const [p, q] = [pts[i - 1]!, pts[i]!];
-          const d = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
-          const [nx, ny] = [-(q[1] - p[1]) / d, (q[0] - p[0]) / d];
-          g.moveTo(q[0] - nx * 15 - 4, q[1] - ny * 15 - 4).lineTo(q[0] + nx * 15 + 4, q[1] + ny * 15 + 4).stroke({ width: 3, color: i % 2 ? 0xff9a7a : 0xa83026, alpha: 0.75, cap: 'round' });
-        }
-        if (!left) tip ??= pts[n - 1]!;
-      }
-      if (tip && k < 1) needleAt(g, tip[0], tip[1] - 14 - Math.abs(Math.sin(b.t / 3)) * 26, -1.05, 1.7);
-    } },
-    { depth: 1, draw: (c) => {
-      c.textAlign = 'center';
-      c.font = '40px Limelight, serif';
-      c.fillStyle = '#f4e7c5';
-      c.fillText('a house, unpicked', 800, 712);
-      for (const s of [-1, 1]) { line(c, [[800 + s * 200, 700], [800 + s * 330, 700]], 4, '#d9b252'); star(c, 800 + s * 350, 700, 10, '#d9b252'); }
-    }, alpha: (b) => ease((b.t - 175) / 40) },
-    { depth: 1, add: true, draw: (c) => glow(c, 800, 450, 760, '255,226,150', 0.5), alpha: (b) => (b.t < 160 ? 0 : 0.35 + 0.65 * Math.exp(-(b.t - 160) / 26)) },
-    shade('6,2,8', 0.8, 800, 450, 480, 1100),
-  ],
+  title: signature,
   freed: [
     { depth: 0.4, draw: (c, _i, _r, card) => { sky(c, '#0e0b14', '#2f2430'); soft(c, 14, (q) => { for (let k = 0; k < 8; k++) line(q, [[-100 + k * 260, -160], [-60 + k * 250, 1060]], 60, 'rgba(0,0,0,.25)'); }); glow(c, 800, 200, 700, rgbOf(card.tint), 0.22); } },
     { depth: 0.9, draw: (c) => { wide(c, [[0, 790], [800, 760], [1600, 790]], '#3a2a34', { line: 0, dx: 0, dy: -16 }); soft(c, 14, (q) => { q.fillStyle = 'rgba(6,2,8,.7)'; q.beginPath(); q.ellipse(800, 812, 330, 40, 0, 0, 7); q.fill(); }); } },
@@ -917,15 +1142,6 @@ const PLATES: Record<CardArt, Sheet[]> = {
     { depth: 0.15, draw: (c, _i, r) => { sky(c, '#e8875a', '#ffe9b0'); glow(c, 1160, 480, 1000, '255,250,220', 0.9); blob(c, round(1160, 470, 120, 120, r, 0.006), '#fff6d2', { line: 0, shade: 0 }); for (const [x, y, w] of [[200, 180, 230], [620, 90, 170], [1480, 210, 240]] as const) blob(c, round(x, y, w, 34, r, 0.05), '#fbd9a8', { line: 0, shade: 0.06 }); } },
     { depth: 0.4, draw: (c) => soft(c, 3, (q) => { pines(q, 690, '#a8845a', 30, 3); wide(q, [[100, 660], [700, 610], [1300, 650]], '#c4b06a', { line: 0, dx: 0, dy: -20 }); }) },
     { depth: 0.9, frames: 2, draw: (c, _i, r) => { wide(c, [[-80, 740], [300, 672], [800, 736], [1300, 662], [1700, 740]], '#8fae62', { line: 10, dx: 0, dy: -22 }); line(c, [[240, 1100], [560, 830], [812, 772]], 78, '#e0c48c'); const q = pen(8); for (let k = 0; k < 60; k++) { const x = q() * 2000 - 200; if (Math.abs(x - 800) > 280) star(c, x, 760 + q() * 260, 9, ['#fff', '#f2c230', '#e88fa6'][k % 3]!, 5); } house(c, 'day', r); } },
-    // Loosed stitches, drifting off like birds.
-    { depth: 1.1, live: (g, b) => {
-      for (let k = 0; k < 26; k++) {
-        const a = Math.max(0, b.t - 40 - k * 9) / 260;
-        const [x, y] = [540 + ((k * 83) % 520) + a * (120 + (k % 5) * 70), 640 - ((k * 57) % 330) - a * a * 360 - a * 60];
-        const f = 9 + Math.sin(b.t / 5 + k) * 10 * Math.min(1, a * 5);
-        for (const [w, col] of [[14, INK], [7, STITCH]] as const) g.moveTo(x - 24, y - f).lineTo(x, y + 6).lineTo(x + 24, y - f).stroke({ width: w, color: col, cap: 'round', join: 'round' });
-      }
-    } },
     { depth: 1, add: true, draw: (c) => { shaft(c, [[1100, 440], [1220, 440], [600, 1040], [-200, 1040]], '255,240,190', 0.5); glow(c, 1160, 470, 800, '255,230,170', 0.2); } },
   ],
   cloth: [
@@ -1025,7 +1241,7 @@ const PLATES: Record<CardArt, Sheet[]> = {
         c.font = '210px Limelight, serif';
         c.fillText('The End', 800 + d, 480 + d);
         c.font = '50px Ranchers, sans-serif';
-        c.fillText('for now: the knots are tighter next time', 800 + d / 3, 620 + d / 3);
+        c.fillText('The knots are tighter next time', 800 + d / 3, 620 + d / 3);
       }
     }, alpha: (b) => ease((b.t - 20) / 50) },
     { depth: 1.4, draw: (c) => { c.fillStyle = '#5a1418'; c.fillRect(BLEED.l, BLEED.t, 2120, 190); for (let x = -300; x < 1900; x += 100) line(c, [[x - 50, 40], [x, 120], [x + 50, 40]], 34, '#d9b252'); } },
@@ -1044,7 +1260,14 @@ function rgbOf(hex = STITCH): string {
   return `${n >> 16},${(n >> 8) & 255},${n & 255}`;
 }
 
-export const sheetsOf = (card: Card): Sheet[] => PLATES[card.art];
+export function sheetsOf(card: Card, still = false): Sheet[] {
+  const painted = closeUp(card, still);
+  if (painted) return painted;
+  const all = PLATES[card.art];
+  if (card.art === 'lane' && hasBackdrop('lane')) return all.slice(night.length);
+  if (card.art === 'lamp' && hasBackdrop('lamplight')) return all.filter((s) => s.depth !== 0.8);
+  return all;
+}
 /** Paint one sheet. `i` is the drawing number, so held shots still breathe. */
 export function drawSheet(c: Ctx, s: Sheet, card: Card, i: number): void {
   s.draw?.(c, i, pen(i + 9), card);
@@ -1053,7 +1276,7 @@ export function drawSheet(c: Ctx, s: Sheet, card: Card, i: number): void {
 /** A whole plate on one canvas, as it stands at the end of its shot, for contact sheets. */
 export function drawPlate(c: Ctx, card: Card): void {
   const end: Beat = { t: 400, p: 1, since: () => 400 };
-  for (const s of PLATES[card.art]) {
+  for (const s of sheetsOf(card)) {
     if (!s.draw) continue;
     c.save();
     const [x, y] = s.shift?.(end) ?? [0, 0];
@@ -1061,11 +1284,12 @@ export function drawPlate(c: Ctx, card: Card): void {
     c.globalAlpha = clamp(s.alpha?.(end) ?? 1);
     if (s.add) c.globalCompositeOperation = 'lighter';
     const sheet = document.createElement('canvas');
-    [sheet.width, sheet.height] = [BLEED.r - BLEED.l, BLEED.b - BLEED.t];
+    const box = s.bounds ?? BLEED;
+    [sheet.width, sheet.height] = [box.r - box.l, box.b - box.t];
     const q = sheet.getContext('2d')!;
-    q.translate(-BLEED.l, -BLEED.t);
+    q.translate(-box.l, -box.t);
     drawSheet(q, s, card, s.pose?.(end) ?? 0);
-    c.drawImage(sheet, BLEED.l, BLEED.t);
+    c.drawImage(sheet, box.l, box.t);
     c.restore();
   }
 }

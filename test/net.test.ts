@@ -105,6 +105,8 @@ test('you only hear about what is near you', () => {
   room.world.zone = 'box';
   const w = room.world;
   const me = w.players.find((p) => p.id === pid)!;
+  // Measure from inside the box, before the first tick confines anyone to its floor.
+  Object.assign(me, { x: 0, y: 0 });
   const bug = (id: number, x: number) => ({ ...structuredClone(party(['bobbin']).w.enemies[0]!), id, x, y: me.y });
   w.enemies = [bug(9001, me.x + 1500), bug(9002, me.x + 9000)];
   room.tick();

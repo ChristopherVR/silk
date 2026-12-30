@@ -16,6 +16,8 @@ export interface Ride {
   speed: number;
   /** Ticks it waits at each stop. */
   wait: number;
+  /** Distance to the left of the chord at mid-crossing. Opposing ferries pass in separate lanes. */
+  arc?: number;
   /** After the last stop comes the first again. */
   loop?: true;
   /** A head start, in ticks: how several trains share a track. */
@@ -60,7 +62,7 @@ export const TRAP_WARN = 58;
 export interface Zip { x: number; y: number; tx: number; ty: number }
 export const ZIP_R = 44;
 /** How far past the post it puts you down. */
-const ZIP_LAND = 130;
+export const ZIP_LAND = 130;
 
 interface Leg { from: [number, number]; to: [number, number]; ticks: number; wait: number }
 const timetables = new WeakMap<Ride, { legs: Leg[]; cycle: number }>();
@@ -87,7 +89,9 @@ export function rideAt(r: Ride, tick: number): { x: number; y: number } {
       // Casts off and docks gently. Without a stop there is nothing to be gentle about.
       const q = t / l.ticks;
       const k = l.wait ? q * q * (3 - 2 * q) : q;
-      return { x: l.from[0] + (l.to[0] - l.from[0]) * k, y: l.from[1] + (l.to[1] - l.from[1]) * k };
+      const dx = l.to[0] - l.from[0], dy = l.to[1] - l.from[1];
+      const bow = r.arc ? r.arc * 4 * k * (1 - k) / Math.max(1, Math.hypot(dx, dy)) : 0;
+      return { x: l.from[0] + dx * k - dy * bow, y: l.from[1] + dy * k + dx * bow };
     }
     t -= l.ticks;
   }

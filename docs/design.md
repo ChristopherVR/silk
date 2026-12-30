@@ -11,13 +11,19 @@
 
 ## Story
 
-The Seamstress leaves a letter and does not come back. Her Machine, waiting, starts to sew the house shut so that nobody can leave again. Four threads hold its door closed, each kept by something that has gone wrong in the quiet. Beating the Machine frees the house. Beating it after finding the torn-off end of the letter, which the Moth King ate, lets you show it the words "Home by spring", and she comes home.
+The Seamstress leaves for town to have her eyes seen to. A moth takes the last line of her letter. Afraid she is gone for good, her Machine sews the workroom door shut with four threads so nobody else can leave. Pulling the last stitch frees the house and leaves her chair empty. If the party first recovers the scrap of paper the Moth King kept, they can show the Machine her promise to be home by spring. It stops sewing when it hears her key in the door.
 
-Everyone who keeps a thread is still doing the last thing she asked of them. The Baron was told to hold it a moment; nobody told Mangle the washing was done; the Chef has kept the tea hot all winter; Jack is waiting for somebody to shout "again". Each says so once, when beaten. The Moth King did not eat the ending, he kept it.
+Each keeper is stuck on a promise. The Machine told the Baron to hold the red thread for a moment. Nobody told Mangle the washing was done. The Chef has kept the tea hot all winter. Jack is waiting for somebody to shout “again”. Each says so once, when beaten.
 
-The prologue, three shots for each thread, and both endings are filmed storybook plates: painted sheets of glass at different depths with a camera moving past them, in widescreen, with sounds on cue. The Machine speaks for itself in the prologue, before and after. Auntie Specs says something new at each step.
+The opening starts at the sewing needle. Pull back to reveal the Seamstress and her Machine, let her fix the last stitch, then drop a lens in the tea. A moth takes the last line of her note. The Machine mistakes a trip into town for a permanent goodbye. The red spool crosses the cut into the Baron's court, where Penny has just spotted something terribly wrong with his moustache.
 
-Every new story opens with the prologue, and it can be skipped. Leave halfway and it plays from the top next time. It ends on a lamp at the back of the Haberdashery Drawer, and play begins beside that lamp: no hub first. Big Lint has the drawer's only way out stuffed shut, and Auntie Specs shouts directions through a keyhole until you find her in the Sewing Box. A new telling, after an ending, begins at home among friends.
+The game stages the eleven films on miniature sets. A perspective camera can move past foreground props, follow a hand or bring the speaker into focus. The performers have joints, eye lines, blinking lids and mouths timed to the recordings. The torn paper, door lock, tea and thread are objects in the scene. Reduced motion holds the camera during each move. On WebGL 1, the isometric camera stages the same story and dialogue.
+
+The prologue introduces Baron Pincushion and Penny before the heroes wake beside the Drawer Pull lamp. Auntie Specs speaks as play begins, even after a skip. Her three calls explain the four threads, identify the keeper of the red one and send the party to free Penny and meet her in the Sewing Box. Gold stitches stay fixed in the cloth as the party walks. The map can pin a detour and return to the story.
+
+The first approach to the Baron stops the game for a warning from Penny and a reply from the Baron. His first attack winds up after the scene. The party votes to skip with roll or interact. Leaving an unfinished film gives it another chance on the next visit. A new telling after an ending begins at home among friends.
+
+**Films** on the title screen keeps the prologue, Auntie’s call and the Baron’s introduction available to new and returning players. Auntie’s replay cuts from the Sewing Box to the Baron and back as she points out the gold stitches. The scrapbook keeps the thread films open across tellings. Each ending has its own place in the collection. Replays run outside the game world and leave the save and any pending room invitation alone.
 
 ## Everybody she knew
 
@@ -25,7 +31,7 @@ At the start the heroes and Auntie Specs are the only ones free. The Machine sew
 
 | Friend | Kept by | Home | What they do |
 | --- | --- | --- | --- |
-| Old Flatiron | Big Lint | the Middle Patch | sharpens weapons |
+| Old Flatiron | Baron Pincushion | the Middle Patch | sharpens weapons |
 | Penny Purse | Baron Pincushion | the Middle Patch | keeps a stall |
 | Mother Lather, a bar of soap | Snapper | Washday Green | one more oil |
 | Dolly Peg | Madame Mangle | Washday Green | cheaper rolls |
@@ -53,7 +59,11 @@ The open country between the levels: the quilt she never finished, hung in the s
 
 ## The look of play
 
-The camera sits low and turned an eighth, so every room is a diamond with a back wall and a drop in front: a toy theatre seen from the good seats. Walls belong to the place (quilted satin, drawer wood, washing on a fence, pantry shelves), and bosses dress their own arena. Rooms are dim and lit by what is in them: lamps, doors, candles, fire, shots and hits. The lamp you light is the brightest thing in the room. A boss's entrance and each change of phase dims the house, puts a spot on them and brings the bars in; players can still move throughout. Danger is never hidden: walls shorten in front of floor, tall things thin when you step behind them, and ambient light stays above half.
+The low camera turns each room an eighth of a turn. The result is a toy theatre seen from the good seats, with a wall at the back and a drop at the front. Tall things fade when someone walks behind them. The [paintings](paint.md) supply scenery, costume pieces and floor inlays. On WebGL 2, the four heroes, six story bosses, Auntie Specs, Penny and Old Flatiron use the same models in close-ups and on the playing field. An orthographic camera draws each combat pose into a reusable texture. The floor shadows, attack warnings and hit flashes follow the combat clock.
+
+The films use a longer lens to flatten perspective. Foreground props move across the background as the camera tracks the actors. Ink outlines and stepped shading keep their poses clear against painted cloth. Slight shifts of the frame, warm highlights and optional grain give the picture the look of an old print. The actors pose 24 times a second while the game continues at 60 ticks per second.
+
+Window light falls from the upper left. A lit lamp, candle or open door sends shadows away from it. Opposing lights shorten the shadow between them. A separate soft contact shadow under a foot fades on a jump. Both ground light and shadows stop at the edge of the floor, including moving rafts and folding petals. The theatre uses the nearest board below a performer. A boss entrance and each change of phase dim the house and bring in the bars while players keep moving.
 
 ## The house
 
@@ -63,7 +73,7 @@ The Sewing Box has a practice dummy that cannot be beaten, and Kit has a Moves p
 | --- | --- | --- | --- |
 | The Sewing Box | hub: Specs, the trunk, the Machine's door | | |
 | The Patchwork | the islands: every other door, and everybody's home | | |
-| Haberdashery Drawer | Baron Pincushion, red thread | Big Lint | the story starts here; Big Lint opens the way out |
+| Haberdashery Drawer | Baron Pincushion, red thread | Big Lint | start here, beat the Baron and free Penny and Old Flatiron |
 | Washing Line | Madame Mangle, blue | Snapper | after the Baron |
 | Pantry | Chef Kettleblack, gold | Mousetrap Marshal | after the Baron |
 | Attic | Jolly Jack, green | Sergeant Crackjaw | blue and gold |
@@ -96,12 +106,14 @@ The tricks are in `terrain.ts` and go by the tick alone, so they are predicted l
 
 A zone is grey until its boss is beaten, then gets its colour back.
 
-### Big, open, and keeping things from you
+### Finding a way through the house
 
 - **Size.** A zone is about 10,000 units from end to end. The straight road to its boss is 35 seconds or more of walking with nobody in the way; seeing the whole place takes many times that.
-- **Open ground first.** Most of the floor is fields, sheets and shelves with room to go round a fight. Paths only join them. Landmarks, the same scenery at two or three times the size, are there to steer by.
-- **One worn trail** on the floor runs from the first lamp to the boss. Whoever follows it finishes the game. Everything else worth having is off it.
-- **Two or three lamps**, the last one near the boss, and levers that open a short way back from each.
+- **Rooms and crossings.** Bunch the props around the edges of a fight. Leave room to roll. Connect the spaces with narrow strips, ribbons, ferries, turntables and timed crossings. Mark places to stop with rugs and lamps.
+- **A guiding thread** leads from the first lamp to the keeper, the captive friends and the way out. On the Patchwork, either the blue or the gold thread can come next. The map lets a party choose. Local players share a route. Another screen can pick its own.
+- **Embroidered patches** mark complete sets of snags on the map, the doorways and a page of the scrapbook. Friends can finish a set together across visits in the same telling. The eight patches earn the Golden Shears. They stay sewn on when the Machine starts again.
+- **Snags.** Each of the eight keeper areas has short optional encounters. Fight off two waves, cut the bows anchoring a live seam or sprint along a string of buttons. Moving belts and turntables have a time to beat from each end. Only the bonus depends on the clock. Each success gives everyone buttons and heals standing players for up to one fifth of their health. A finished snag stays undone through rests, wipes and saves until the next telling.
+- **Lamps and shortcuts.** Spend buttons at a lamp and see the result before committing. The last lamp is near the keeper. Levers and some sets of bows open shorter routes. The map can lead back to dropped buttons or to the friends who sharpen weapons and sell supplies.
 - **Nobody meets a mini-boss by accident.** Each is far off the trail, behind a false wall marked by one loose thread or a seam that a puzzle undoes. Nothing on screen says it is there: only a riddle in the scrapbook, and that names the zone once you have been.
 - **Run** by keeping hold of roll. It is free on the road and costs stamina in a fight.
 
@@ -166,6 +178,8 @@ Each is a class in `sim/enemies/bosses/strays`, and they are drawn in `art/stray
 ## The Steamer Trunk
 
 The roguelike half of the game. Once the Baron is beaten, the trunk in the Sewing Box comes unstrapped. It is full of souvenirs from the Seamstress's travels, and each one is a place. A **voyage** visits three of the five, laid out afresh every time.
+
+The thread follows the mini-boss, keeper and captive in each new layout. A lamp offers a single refill when the party needs it. The map shows the two onward doors with the same painted landmarks players see on the ground. On the last stop it leads to the prize exit. Players can always turn back at the entrance.
 
 | Place | Boss | Mini-boss | New regular | Weather |
 | --- | --- | --- | --- | --- |
@@ -256,7 +270,11 @@ A host can still cheat in their own game, and be generous to guests with it. Tha
 
 ## Sound
 
-Every line is voiced, and directed sentence by sentence, by free voices or by ElevenLabs (`tools/audio/README.md`); packs can bring recordings of their own. Lines are written to be said aloud: contractions, short breaths, one joke or one truth each. Each zone and big boss has its own piece: hot club for the Baron, electro-swing for Mangle, a jump-blues for the mini-bosses. The Silk theme, a leap up and a slow walk home, belongs to the story; it turns up in minor in the Machine's music, and plainly at the end. Boss music speeds up a touch with each phase.
+The [recording session](../tools/audio/README.md) pairs a newsreel announcer with original synthetic character voices. The Baron can go from a full bellow to a mortified whisper in a single line. The performances set the timing of the cuts and mouth movements. Speech fades the music, room tone and effects back.
+
+Four short pieces follow the opening and the Baron's entrance beat by beat. Listen for the clarinet answering Penny, then the brass as the title comes up. The music continues across camera cuts. Pausing solo play stops those cues, the voices and the picture together. A player joining a shared game hears the same passage as everyone else.
+
+The Baron gets hot club swing, Mangle gets electro-swing and the smaller bosses get jump blues. The Silk theme leaps up and takes a slow walk home. It turns up in minor in the Machine’s music and returns in full at the end. Boss music speeds up a touch with each phase.
 
 The music follows the fight. Each place and boss is recorded as two layers of the same tune: the band, and the rest of the band. The second fades in when something wakes up, and cools a few seconds after the last of it is gone; a boss brings more of it in with each phase. Losing runs the gramophone down. A menu puts the band in the next room.
 
@@ -264,8 +282,8 @@ Effects are foley, as a studio drummer would have made them, with several takes 
 
 ## On a phone
 
-- **Thumbs**: the left one is a stick wherever it lands; the right one has buttons. Swings turn to the nearest foe, because there is no spare thumb to aim with.
-- Boss health moves to the top, away from the buttons. Drawings are made smaller, because phones have less memory.
+- The stick appears under the thumb in the lower left. Controls can swap the two sides or adjust button size and opacity. Swings turn to the nearest foe.
+- Boss health moves to the top. The camera leaves space for the party, captions and controls and makes room for a leap during windup. Short upright screens place speech under the boss meter. Taller ones keep it above the buttons. Long lines appear in phrases, so the camera can stay steady as the words change.
 - **As plain files**: `pnpm artifact` builds the game with no server behind it, for hosts that only serve files. It is couch play only, with MP3 sound, because not every phone plays Opus. It has to run with browser storage blocked and with `eval` forbidden.
 
 ## Left for later

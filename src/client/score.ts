@@ -1,5 +1,5 @@
 import { BOSSES } from '../sim/enemies/bosses/index.ts';
-import { type Card, type CardArt, sceneAt } from '../sim/story.ts';
+import { type Card, type CardArt, SCENES, cardTicks, sceneAt } from '../sim/story.ts';
 import type { BossKind } from '../sim/types.ts';
 import { placeAt } from '../sim/voyage.ts';
 import { ZONES } from '../sim/zone.ts';
@@ -22,9 +22,8 @@ const MINI: Partial<Record<string, string>> = {
  * `here` is wherever the players are. A shot can say otherwise with `music` or `air` of its own.
  */
 export const PLATES: Record<CardArt, { music: string; air: string }> = {
-  // The house that hummed, from outside in the snow; then why it did.
-  lane: { music: 'story', air: 'lane' },
-  duet: { music: 'story', air: 'workroom' },
+  lane: { music: 'tailor', air: 'lane' },
+  duet: { music: 'tailor', air: 'workroom' },
   // She goes, and the band goes with her. One small box is left playing.
   leaving: { music: 'letter', air: 'doorway' },
   letter: { music: 'letter', air: 'hearth' },
@@ -32,8 +31,11 @@ export const PLATES: Record<CardArt, { music: string; air: string }> = {
   waiting: { music: '', air: 'house' },
   shroud: { music: 'dread', air: 'sewing' },
   machine: { music: 'dread', air: 'machine' },
+  oath: { music: 'pomposo', air: 'drawer' },
+  warning: { music: 'drawer', air: 'drawer' },
+  velvet: { music: 'fencing', air: 'drawer' },
   lamp: { music: 'hope', air: 'drawer' },
-  title: { music: 'hope', air: 'title' },
+  title: { music: 'upandat', air: 'title' },
   freed: { music: 'letter', air: 'here' },
   spool: { music: 'hope', air: 'here' },
   king: { music: 'letter', air: 'here' },
@@ -71,10 +73,30 @@ export function shot(card: Card, zone: string): { track: string; air: string } {
 /** What the sound desk should be doing right now. */
 export interface Desk {
   track: string;
+  /** Position in a through-composed passage. Other records loop freely. */
+  position?: number;
   speed: number;
   /** 0..1: how much of the hot layer is up. */
   heat: number;
   air: string;
+}
+
+/** Dialogue and band follow the same cut list. Stepping into the second
+ * shot of a cue must not repeat the musical introduction. */
+const timed = new Set(['tailor', 'pomposo', 'upandat', 'fencing']);
+export function filmScore({ id, t }: { id: string; t: number }, zone: string): Desk {
+  const frame = sceneAt(id, t);
+  const desk: Desk = { ...shot(frame.card, zone), speed: 1, heat: 0 };
+  if (timed.has(desk.track)) {
+    let ticks = frame.t;
+    for (let i = frame.index - 1; i >= 0; i--) {
+      const earlier = SCENES[id]!.cards[i]!;
+      if (shot(earlier, zone).track !== desk.track) break;
+      ticks += cardTicks(earlier);
+    }
+    desk.position = ticks / 60;
+  }
+  return desk;
 }
 
 /** Follows the game and decides which record suits the moment. Knows nothing about playing one. */
@@ -87,7 +109,7 @@ export class Score {
     if (view.scene) {
       this.heat = 0;
       this.calm = 99;
-      return { ...shot(sceneAt(view.scene.id, view.scene.t).card, view.zone), speed: 1, heat: 0 };
+      return filmScore(view.scene, view.zone);
     }
     if (view.wipe) return { track: '', speed: 1, heat: 0, air: sounds(view.zone) };
     if (view.fight === 'active') return this.boss(view);

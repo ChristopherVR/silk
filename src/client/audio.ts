@@ -1,5 +1,7 @@
 import { px } from './iso.ts';
+import { WAKE_LINES } from '../sim/story.ts';
 import { FX } from './fx.gen.ts';
+import { assetUrl } from './files.ts';
 import { HOT, ROOMS } from './score.ts';
 import { onSettings, settings } from './settings.ts';
 
@@ -58,12 +60,15 @@ function levels(): void {
   if (!ctx) return;
   const at = ctx.currentTime;
   const on = muted ? 0 : 1;
-  const talk = !!speaking;
-  master.gain.setTargetAtTime(on * settings.effects * 0.95, at, 0.03);
-  voices.gain.setTargetAtTime(on * settings.voice * 1.1, at, 0.03);
+  const talk = !!speaking && !held && settings.voice > 0;
+  // A fast party can meet the first patrol during Auntie's directions.
+  // Keep the timing of hits audible without masking the destination.
+  const effects = talk ? (directions ? .36 : .72) : .95;
+  master.gain.setTargetAtTime(on * settings.effects * effects, at, talk ? .035 : .23);
+  voices.gain.setTargetAtTime(held ? 0 : on * settings.voice * 1.1, at, 0.008);
   // The band plays softer while someone is talking, and comes back slower than it went.
   music.gain.setTargetAtTime(on * settings.music * (talk ? 0.3 : 0.75), at, talk ? 0.12 : 0.5);
-  air.gain.setTargetAtTime(on * settings.effects * (talk ? 0.35 : 0.6), at, 0.4);
+  air.gain.setTargetAtTime(on * settings.effects * (talk ? 0.127 : 0.55), at, talk ? 0.1 : 0.55);
   door.frequency.setTargetAtTime(muffled ? 650 : OPEN, at, 0.12);
 }
 onSettings(levels);
@@ -94,7 +99,7 @@ async function bytes(path: string): Promise<ArrayBuffer> {
   const own = packed.get(path.startsWith('voice/') ? spoken.get(path.slice(6)) ?? '' : path.slice(6));
   // Unpacked by hand, because a page may not be allowed to fetch a data: address.
   if (own) return Uint8Array.from(atob(own.slice(own.indexOf(',') + 1)), (ch) => ch.charCodeAt(0)).buffer;
-  const r = await fetch(`${import.meta.env.BASE_URL}audio/${path}.${KIND}`);
+  const r = await fetch(assetUrl(`audio/${path}.${KIND}`));
   if (!r.ok) throw new Error(path);
   return r.arrayBuffer();
 }
@@ -127,18 +132,48 @@ function clearShelf(): void {
 }
 
 let speaking: AudioBufferSourceNode | null = null;
+let directions = false;
 let turn = 0;
+let held = false;
+
+/** Stop the playhead along with the solo film. Keep the pause menu audible. */
+export function holdVoice(on: boolean): void {
+  if (held === on) return;
+  held = on;
+  if (speaking) speaking.playbackRate.value = on ? 0 : 1;
+  if (playing?.start !== undefined && ctx) {
+    for (const instrument of playing.src) instrument.playbackRate.value = on ? 0 : 1;
+    if (!on) playing.start = ctx.currentTime - (position ?? 0);
+  }
+  levels();
+}
+
+/** A short look ahead lets the very first consonant land on the right frame. */
+export function prepareVoices(lines: string[]): void {
+  if (ctx) for (const id of lines) void load(`voice/${id}`);
+}
+
 /** `started` hears how long it will take, in seconds. */
-export function voice(id: string, started?: (seconds: number) => void): void {
+export function voice(id: string, started?: (seconds: number) => void, offset = 0): void {
   hush();
   if (!ctx) return;
   const mine = ++turn;
   void load(`voice/${id}`).then((buffer) => {
     if (!buffer || mine !== turn) return;
-    speaking = new AudioBufferSourceNode(ctx!, { buffer });
-    speaking.connect(voices);
-    speaking.start();
-    started?.(buffer.duration);
+    const take = new AudioBufferSourceNode(ctx!, { buffer, playbackRate: held ? 0 : 1 });
+    speaking = take;
+    directions = WAKE_LINES.includes(id) || id === 'wake3';
+    take.connect(voices);
+    take.onended = () => {
+      take.disconnect();
+      if (speaking === take) {
+        speaking = null;
+        levels();
+      }
+    };
+    const start = Math.min(buffer.duration, Math.max(0, offset));
+    take.start(0, start);
+    started?.(buffer.duration - start);
     levels();
   });
 }
@@ -153,11 +188,14 @@ export function hush(): void {
 
 interface Record_ {
   id: string;
+  /** Audio clock at the first beat of a timed cue. */
+  start: number | undefined;
   src: AudioBufferSourceNode[];
   gain: GainNode;
   hot: GainNode;
 }
 let wanted = '';
+let position: number | undefined;
 let rate = 1;
 let heat = 0;
 /** The band waits for a sting to finish. */
@@ -167,8 +205,11 @@ let playing: Record_ | null = null;
 let asks = 0;
 
 /** Which record is on. `speed` nudges the turntable: a boss in its last phase plays a little sharp. */
-export function setTrack(id: string, speed = 1): void {
-  if (id !== wanted) {
+export function setTrack(id: string, speed = 1, seconds?: number): void {
+  const drift = ctx && !held && playing?.start !== undefined && seconds !== undefined
+    ? ctx.currentTime - playing.start - seconds : 0;
+  position = seconds;
+  if (id !== wanted || Math.abs(drift) > .23) {
     wanted = id;
     rate = speed;
     if (ctx) playTrack();
@@ -197,7 +238,7 @@ function lift(fall: number): void {
   playing = null;
 }
 function playTrack(): void {
-  lift(0.3);
+  lift(playing?.start !== undefined || position !== undefined ? .055 : .3);
   // Including any that were still on their way when something else was asked for.
   clearShelf();
   const id = wanted;
@@ -207,18 +248,22 @@ function playTrack(): void {
     if (mine !== asks || !buffers[0]) return;
     const gain = new GainNode(ctx!, { gain: 0 });
     const hot = new GainNode(ctx!, { gain: heat });
-    const at = Math.max(ctx!.currentTime + 0.03, restUntil);
-    gain.gain.setTargetAtTime(1, at, 0.2);
+    // Read the current picture position *after* decoding. A late file or a
+    // jump to the next line should never play the cue from the beginning.
+    const seek = position;
+    const at = seek === undefined ? Math.max(ctx!.currentTime + .03, restUntil) : ctx!.currentTime;
+    gain.gain.setTargetAtTime(1, at, seek === undefined ? .2 : .022);
     gain.connect(music);
     hot.connect(gain);
     const src = buffers.flatMap((buffer, i) => {
       if (!buffer) return [];
-      const s = new AudioBufferSourceNode(ctx!, { buffer, loop: true, playbackRate: rate });
+      const s = new AudioBufferSourceNode(ctx!, { buffer, loop: seek === undefined, playbackRate: seek !== undefined && held ? 0 : rate });
       s.connect(i ? hot : gain);
-      s.start(at);
+      if (seek === undefined) s.start(at);
+      else s.start(at, Math.min(buffer.duration, seek));
       return [s];
     });
-    playing = { id, src, gain, hot };
+    playing = { id, src, gain, hot, start: seek === undefined ? undefined : at - seek };
   });
 }
 
@@ -346,10 +391,14 @@ export function fx(id: Fx, o: { at?: Spot | undefined; gain?: number; rate?: num
   });
 }
 
-/** Sounds a cutscene asks for by name. Anything unknown is silent. */
+/** These are close sounds beside a voice, recorded for a much louder fight. */
+const stageLevels: Partial<Record<Fx, number>> = {
+  treadle: .32, match: .4, needle: .59, spark: .62, wind: .55, door: .65, page: .76, snap: .56,
+  boing: .43, clock: .57, whoosh: .33, snare: .45, slam: .38, bonk: .48, pins: .45, hop: .57, step_soft: .6, step_wood: .56,
+};
 export function cue(name: string): void {
   const id = name === 'bell' ? 'toll' : name === 'paper' ? 'page' : name;
-  if (has(id)) fx(id);
+  if (has(id)) fx(id, { gain: stageLevels[id] ?? .9 });
 }
 
 /** For the screenshot script: what is on, and is it really running. */

@@ -3,7 +3,7 @@ import type { FxKind } from './art/props.ts';
 import { TAU, clamp } from '../sim/math.ts';
 import { Echo, Whack, puzzleFlag, type Puzzle } from '../sim/puzzles.ts';
 import { blinkLeft, rideAt } from '../sim/terrain.ts';
-import { curioAt, type Zone } from '../sim/zone.ts';
+import { SPRING_R, curioAt, type Zone } from '../sim/zone.ts';
 import { cel, dropCels } from './art/cels.ts';
 import { LIVELY } from './art/found.ts';
 import { drawDisc } from './art/ground.ts';
@@ -13,6 +13,9 @@ import { drawProp } from './art/props.ts';
 import { ONTO_FLOOR, SQUASH, isFront, px, py } from './iso.ts';
 import type { View } from './session.ts';
 import { settings } from './settings.ts';
+import { drawSnags } from './snags.ts';
+import type { Shadows } from './shadows.ts';
+import { POST, SAG } from './ribbon.ts';
 
 const INK = 0x1d1410;
 const CREAM = 0xfff3d2;
@@ -22,6 +25,7 @@ const DRAWN_FLAT = 0.72;
 
 /** The parts of the renderer that a fixture may draw with. */
 export interface Easel {
+  readonly shadows: Pick<Shadows, 'raft'>;
   readonly floor: Graphics;
   readonly air: Graphics;
   readonly clock: number;
@@ -41,7 +45,7 @@ export class Fixtures {
   /** Boats, trucks and the floors that come and go: under everyone's feet, over everything else. */
   readonly rafts = new Container();
   /** Springs that have just gone off, by roughly where they are. */
-  private readonly sprung = new Map<string, number>();
+  private readonly sprung: { x: number; y: number; tick: number }[] = [];
   private readonly on: Easel;
 
   constructor(on: Easel) {
@@ -50,13 +54,13 @@ export class Fixtures {
 
   /** A spring has gone off here. */
   sprang(x: number, y: number): void {
-    this.sprung.set(`${Math.round(x / 90)}:${Math.round(y / 90)}`, this.on.clock);
+    this.sprung.push({ x, y, tick: this.on.clock });
   }
 
   /** Put everything away. The rafts' pictures are about to be let go of, so the rafts go too. */
   clear(): void {
     for (const old of [...this.discs.removeChildren(), ...this.rafts.removeChildren()]) old.destroy({ children: true });
-    this.sprung.clear();
+    this.sprung.length = 0;
   }
 
   /** Somewhere new: put the old place's things away and hang this one's. */
@@ -89,6 +93,7 @@ export class Fixtures {
     this.drawSprings(z);
     this.drawRibbons(z);
     this.drawCurios(z, view);
+    drawSnags(this.on, z, view);
     z.puzzles?.forEach((p, i) => this.drawPuzzle(p, view.puzzles[i] ?? [], view.flags.includes(puzzleFlag(p))));
   }
 
@@ -100,6 +105,7 @@ export class Fixtures {
     });
     let n = 0;
     const raft = (look: string, x: number, y: number, r: number, alpha = 1, bob = 0): void => {
+      on.shadows.raft(x, y, r, bob);
       const s = (this.rafts.children[n++] as Sprite | undefined) ?? this.rafts.addChild(new Sprite());
       const c = cel(`prop:${look}`, { l: -125, t: -100, r: 125, b: 100 }, 1.4 * Math.min(2, r / 97), (g) => drawProp(g, look, 0));
       s.texture = c.texture;
@@ -135,9 +141,31 @@ export class Fixtures {
         sprite.scale.y *= 1.25;
         return;
       }
-      if (!q.loop) for (let k = 0; k < 3; k++) {
-        const out = (now * 0.5 + k * 16) % 48;
-        on.ring(at.x + 7, at.y + 7, q.r + 10 + out).stroke({ color: 0xffffff, width: 5, alpha: 0.4 * (1 - out / 48) });
+      if (!q.loop) {
+        const was = rideAt(q, now - 3);
+        const dx = at.x - was.x, dy = at.y - was.y;
+        const d = Math.hypot(dx, dy), speed = Math.min(1, d / 23);
+        for (let k = 0; k < 2; k++) {
+          const out = (now * 0.42 + k * 29) % 58;
+          on.ring(at.x, at.y, q.r + 6 + out).stroke({ color: 0xffffff, width: 4, alpha: (0.42 - speed * 0.32) * (1 - out / 58) });
+        }
+        // Foam streams down the sides towards the stern, then breaks into bubbles.
+        if (d > 1) for (const side of [-1, 1]) {
+          const wake = (back: number, out: number) => {
+            const x = at.x - (dx * back + side * dy * out) / d;
+            const y = at.y + (side * dx * out - dy * back) / d;
+            return [px(x, y), py(x, y)] as const;
+          };
+          for (const [w, color] of [[13, 0x87dae2], [5, 0xffffff]] as const) {
+            on.floor.moveTo(...wake(-66, q.r - 11)).quadraticCurveTo(...wake(52, q.r + 9), ...wake(174, q.r + 68))
+              .stroke({ width: w, color, alpha: 0.66 * speed, cap: 'round' });
+          }
+          for (let j = 0; j < 6; j++) {
+            const phase = (now * 0.022 + j * 0.167) % 1;
+            const [x, y] = wake(72 + phase * 275, q.r + 15 + 76 * phase + Math.sin(i + j * 9) * 24);
+            on.floor.circle(x, y, 3 + (j * 7) % 9).stroke({ width: 3, color: 0xffffff, alpha: 0.77 * (1 - phase) * speed });
+          }
+        }
       }
       raft(q.look === 'soap' ? 'soapraft' : q.look, at.x, at.y, q.r, 1, q.loop ? 0 : Math.sin(now * 0.05 + i) * 4);
     });
@@ -167,10 +195,12 @@ export class Fixtures {
   private drawSprings(z: Zone): void {
     const { on } = this;
     const tick = on.clock;
+    while (this.sprung.length && tick - this.sprung[0]!.tick >= 30) this.sprung.shift();
     z.springs?.forEach((s, i) => {
       if (!on.sees(s, Math.hypot(s.tx - s.x, s.ty - s.y))) return;
-      const down = [...this.sprung].some(([k, t]) => tick - t < 20 && k.split(':').every((v, a) => Math.abs(Number(v) * 90 - (a ? s.y : s.x)) < 130));
-      on.prop(`spring${i}`, 'boinger', down ? 1 : 0, s.x + 4, s.y + 4, 0).sprite.zIndex = s.x + s.y - 60;
+      const hit = this.sprung.findLast(p => Math.hypot(p.x - s.x, p.y - s.y) < SPRING_R + 1);
+      const beat = hit ? Math.floor((tick - hit.tick) / 3) + 1 : 0;
+      on.prop(`spring${i}`, 'boinger', beat, s.x + 4, s.y + 4, 38).sprite.zIndex = s.x + s.y - 60;
       // A dotted line through the air to where it will put you down.
       const [x0, y0, dx, dy] = [px(s.x, s.y), py(s.x, s.y), px(s.tx - s.x, s.ty - s.y), py(s.tx - s.x, s.ty - s.y)];
       for (let k = 1; k < 12; k++) {
@@ -186,12 +216,21 @@ export class Fixtures {
     z.zips?.forEach((l, i) => {
       if (!on.sees({ x: (l.x + l.tx) / 2, y: (l.y + l.ty) / 2 }, Math.hypot(l.tx - l.x, l.ty - l.y) / 2)) return;
       for (const [k, x, y] of [[0, l.x, l.y], [1, l.tx, l.ty]] as const) {
-        on.prop(`zip${i}.${k}`, 'bollard', 0, x - 16, y - 16, 30);
+        const { sprite } = on.prop(`zip${i}.${k}`, 'bollard', 0, x, y, 42);
+        sprite.scale.set(sprite.scale.x * 1.25, sprite.scale.y * 1.51);
+        sprite.zIndex -= 24;
         on.ring(x, y, 44).stroke({ color: CREAM, width: 5, alpha: 0.4 + Math.sin(on.clock * 0.08) * 0.2 });
       }
-      const top = (x: number, y: number) => [px(x, y), py(x - 16, y - 16) - 158] as const;
+      const top = (x: number, y: number) => [px(x, y), py(x, y) - POST] as const;
       const [[ax, ay], [bx, by]] = [top(l.x, l.y), top(l.tx, l.ty)];
-      for (const [w, color] of [[13, INK], [7, 0xd8432f]] as const) on.air.moveTo(ax, ay).quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + 60, bx, by).stroke({ color, width: w });
+      for (const [w, color, offset] of [[14, INK, 0], [9, 0xa31b28, 0], [5, 0xeb4027, -1], [1.8, 0xffba76, -3]] as const) {
+        on.air.moveTo(ax, ay + offset).quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + 2 * SAG + offset, bx, by + offset).stroke({ color, width: w, cap: 'round' });
+      }
+      for (const [x, y] of [[ax, ay], [bx, by]] as const) {
+        on.air.circle(x, y, 11).fill(0xd89532).stroke({ color: INK, width: 3 });
+        on.air.circle(x, y, 6).fill(0x853d23).stroke({ color: 0xffdc7a, width: 2 });
+        on.air.circle(x - 2, y - 3, 2.5).fill(CREAM);
+      }
     });
   }
 

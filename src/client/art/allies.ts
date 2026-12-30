@@ -1,4 +1,5 @@
 import { INK, blob, blobPath, glove, gouache, grin, hose, line, pieEye, round, shoe, star, type Ctx, type Pt } from './ink.ts';
+import { detail } from './paint.ts';
 
 type Rnd = () => number;
 type Draw = (c: Ctx, i: number, r: Rnd) => void;
@@ -282,7 +283,12 @@ export const ALLY_ART: Record<string, Draw> = {
   /** Somebody, sewn up. */
   cocoon: (c, i) => {
     c.rotate(sway(i * 2) * 0.05);
-    line(c, [[0, -132], [-6, -168], [4, -205]], 6, '#c8412f');
+    line(c, [[0, -132], [-6, -168], [4, -205]], 8);
+    line(c, [[0, -132], [-6, -168], [4, -205]], 5, '#d9422c');
+    if (detail(c, 'binding', -53, -147, 106, 150)) {
+      eyes(c, 0, -61, 11, 6.7, i === 3);
+      return;
+    }
     gouache(c, () => blobPath(c, [[-16, -134], [16, -134], [44, -84], [40, -26], [0, -2], [-40, -26], [-44, -84]]), '#e4d6b4', { line: 6.5, dx: -9, dy: -7 });
     c.save();
     blobPath(c, [[-16, -134], [16, -134], [44, -84], [40, -26], [0, -2], [-40, -26], [-44, -84]]);

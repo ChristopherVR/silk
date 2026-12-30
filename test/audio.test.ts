@@ -1,21 +1,83 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
+import { phrases } from '../src/client/captions.ts';
 import { FX } from '../src/client/fx.gen.ts';
-import { HOT, PLATES, ROOMS, Score, shot } from '../src/client/score.ts';
+import { filmScore, HOT, PLATES, ROOMS, Score, shot } from '../src/client/score.ts';
 import type { View } from '../src/client/session.ts';
 import { BOSSES } from '../src/sim/enemies/bosses/index.ts';
 import { MOBS } from '../src/sim/enemies/mobs/index.ts';
-import { LINES, SCENES } from '../src/sim/story.ts';
-import { VOICE_TICKS } from '../src/sim/voice.gen.ts';
+import { cardTicks, LINES, SCENES } from '../src/sim/story.ts';
+import { VOICE_TICKS, VOICED_BY } from '../src/sim/voice.gen.ts';
 import { PLACE_IDS } from '../src/sim/voyage.ts';
 import { ZONES } from '../src/sim/zone.ts';
 
 const root = join(import.meta.dirname, '../public/audio');
 
+test('small-screen captions keep the whole script, in order, without cutting words', () => {
+  for (const [id, line] of Object.entries(LINES)) {
+    expect(phrases(line.text, Infinity)).toEqual([{ at: 0, text: line.text }]);
+    for (const limit of [43, 66]) {
+      const clips = phrases(line.text, limit);
+      expect(clips.map(p => p.text).join(' '), id).toBe(line.text);
+      expect(clips[0]!.at).toBe(0);
+      for (const [i, p] of clips.entries()) {
+        expect(p.text.length, id).toBeLessThanOrEqual(limit);
+        expect(p.text.trim().length, id).toBeGreaterThan(0);
+        expect(p.at, id).toBeLessThan(clips[i + 1]?.at ?? 1);
+      }
+    }
+  }
+  expect(phrases('LongUnbrokenName in a pack', 8)[0]!.text).toBe('LongUnbrokenName');
+});
+
 test('every line is recorded, and nothing recorded is left over', () => {
   expect(Object.keys(VOICE_TICKS).sort()).toEqual(Object.keys(LINES).sort());
   expect(readdirSync(join(root, 'voice')).sort()).toEqual(Object.keys(LINES).map((id) => `${id}.opus`).sort());
+});
+
+// Same three fields, whitespace and Unicode escaping as words_of in tools/audio/voices.py.
+function wordsOf(who: string, text: string, how: string) {
+  const words = '[' + [who, text, how].map(s => JSON.stringify(s)).join(', ') + ']';
+  const ascii = words.replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  return createHash('sha256').update(ascii).digest('hex').slice(0, 16);
+}
+
+function cutsFor(file: string) {
+  const reels: Record<string, Record<string, [number, number, string]>> =
+    JSON.parse(readFileSync(join(import.meta.dirname, '../tools/audio', file), 'utf8'));
+  const words: Record<string, string> = {};
+  for (const reel of Object.values(reels)) {
+    for (const [id, [start, end, hash]] of Object.entries(reel)) {
+      expect(words[id], id).toBeUndefined();
+      expect(end > start && start >= 0, id).toBe(true);
+      words[id] = hash;
+    }
+  }
+  return words;
+}
+
+test('each recording matches the current speaker, words and direction, including The Hatbox', () => {
+  const ledger = JSON.parse(readFileSync(join(import.meta.dirname, '../tools/audio/voices.json'), 'utf8'));
+  const takes = cutsFor('session.json');
+  const recorded = Object.entries(LINES).filter(([id]) => ledger[id]?.by === 'sound');
+  expect(Object.keys(takes).sort()).toEqual(recorded.map(([id]) => id).sort());
+  for (const [id, { who, text, how }] of recorded) {
+    expect(takes[id], id).toBe(wordsOf(who, text, how!));
+    expect(ledger[id].words, id).toBe(takes[id]);
+  }
+  const pack = JSON.parse(readFileSync(join(import.meta.dirname, '../mods/hatbox.json'), 'utf8'));
+  const lines: { voice: string; text: string }[] = Object.values(pack.bosses.milliner.says);
+  expect(cutsFor('hatbox.json')).toEqual(Object.fromEntries(lines.map(({ voice, text }) => [voice, wordsOf('milliner', text, '')])));
+});
+
+test('scene durations and in-game credits agree with the recording ledger', () => {
+  const path = join(import.meta.dirname, '../tools/audio/voices.json');
+  const takes: Record<string, { by?: string; ticks: number }> = JSON.parse(readFileSync(path, 'utf8'));
+  const voices = new Set(Object.values(takes).map(take => take.by === 'sound' ? 'OpenAI Sound' : take.by === 'eleven' ? 'ElevenLabs' : 'Kokoro'));
+  expect(new Set(VOICED_BY)).toEqual(voices);
+  expect(Object.fromEntries(Object.entries(takes).map(([id, take]) => [id, take.ticks]))).toEqual(VOICE_TICKS);
 });
 
 test('every place, boss and scene has its music', () => {
@@ -77,7 +139,24 @@ test('every shot of the storybook has its record and its noise, and both suit th
 
 test('a scene sounds of itself, and the place comes back when it ends', () => {
   const s = new Score();
-  expect(s.read(view({ scene: { id: 'intro', t: 0, votes: [] } }), 0.1)).toMatchObject({ track: 'story', air: 'lane', heat: 0 });
+  expect(s.read(view({ scene: { id: 'intro', t: 0, votes: [] } }), 0.1)).toMatchObject({ track: 'tailor', position: 0, air: 'lane', heat: 0 });
   expect(s.read(view({ scene: { id: 'red', t: 0, votes: [] } }), 0.1).air).toBe('drawer');
   expect(s.read(view({}), 0.1)).toMatchObject({ track: 'drawer', air: 'drawer' });
+});
+
+test('the band keeps its place through a cut and a visitor joins on the right beat', () => {
+  for (const [id, titles] of [['intro', ['tailor', 'tailor', 'tailor', '', '', '', '', '', '', 'pomposo', 'upandat', 'upandat']],
+    ['audience', ['fencing', 'fencing', 'fencing']], ['advice', ['', '', '']]] as const) {
+    let t = 0, start = 0;
+    for (const [i, card] of SCENES[id]!.cards.entries()) {
+      const title = titles[i];
+      if (titles[i - 1] !== title) start = t;
+      const visitor = { id, t: t + 22 };
+      const desk = filmScore(visitor, 'drawer');
+      expect(new Score().read(view({ scene: visitor }), 0)).toEqual(desk);
+      if (title) expect(desk).toMatchObject({ track: title, position: (visitor.t - start) / 60 });
+      else expect(desk.position).toBeUndefined();
+      t += cardTicks(card);
+    }
+  }
 });

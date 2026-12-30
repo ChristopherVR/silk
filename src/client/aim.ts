@@ -4,7 +4,7 @@ const REACH = 340;
 const STRIKES = Btn.Attack | Btn.Heavy | Btn.Special | Btn.Item | Btn.Thread;
 type Spot = { x: number; y: number };
 /**
- * A thumb cannot point, so a blow turns to the nearest enemy, or whichever one the stick leans towards.
+ * Without a pointer or aim stick, turn a blow to the nearest enemy, favouring the direction of travel.
  * With nobody about it goes for `oddments`: the parts of a puzzle, or a loose wall, within arm's length.
  * Everything here is in floor directions. Nothing is changed while no attack is pressed.
  */

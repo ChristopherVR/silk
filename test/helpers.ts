@@ -12,10 +12,10 @@ import { ZONES, zoneById, type Zone } from '../src/sim/zone.ts';
 
 export const input = (o: Partial<PlayerInput> = {}): PlayerInput => ({ seq: 0, mx: 0, my: 0, ax: 0, ay: 0, buttons: 0, ...o });
 
-/** A party in a given zone with the prologue already seen. */
+/** A party in a given zone with the introductory films already seen. */
 export function party(heroes: HeroId[], lamp = 'drawer', o: Partial<Campaign> & { level?: number; sharp?: number } = {}): { w: World; ps: Player[] } {
   const { level = 0, sharp = 0, ...campaign } = o;
-  const w = createWorld(7, { ...newCampaign(), lamp, ...campaign, flags: ['seen:intro', 'seen:door', ...(campaign.flags ?? [])] });
+  const w = createWorld(7, { ...newCampaign(), lamp, ...campaign, flags: ['seen:intro', 'seen:audience', 'seen:door', ...(campaign.flags ?? [])] });
   const ps = heroes.map((hero, i) => {
     const bag = newBag(hero);
     bag.weapons[HEROES[hero].start] = sharp;
@@ -75,6 +75,14 @@ export function startMove(e: Enemy, move: string, at: Player, gap: number): void
   const side = BOSSES[e.kind as BossKind].roam;
   Object.assign(e, side ? { x: at.x + gap, y: at.y, dx: -1, dy: 0, target: at.id } : { x: at.x, y: at.y - gap, dx: 0, dy: 1, target: at.id });
   setEnemy(e, 'windup', move);
+}
+
+/** A quilt helps a wounded Patch too. Avoid spending the next special on
+ * the same spot while the first square is still mending the party. */
+function wantsSpecial(w: World, p: Player): boolean {
+  if (p.hero !== 'patch') return true;
+  return w.players.some(o => o.hp > 0 && o.mods.hp - o.hp >= 24 && dist(p.x, p.y, o.x, o.y) < 120)
+    && !w.hazards.some(h => h.kind === 'mend' && dist(p.x, p.y, h.x, h.y) < h.r);
 }
 
 /**
@@ -176,7 +184,7 @@ export function bot(w: World, skill: number, seed: number) {
     }
     const safe = e.state === 'recover' || e.state === 'stagger' || e.state === 'roar' || e.state === 'wake';
     if (p.hp < p.mods.hp * 0.45 && p.flasks > 0 && (safe || d > 380)) return { buttons: tap(Btn.Heal) };
-    if (p.meter >= p.mods.specialCost && safe && d < 200 && p.hero !== 'patch') return { ax, ay, buttons: tap(Btn.Special) };
+    if (p.meter >= p.mods.specialCost && safe && d < 200 && wantsSpecial(w, p)) return { ax, ay, buttons: tap(Btn.Special) };
     if (safe || e.state === 'stalk') {
       if (d > e.radius + 70) return { mx: ax, my: ay, ax, ay };
       // Two quick ones, then a finisher if there is still time for it.
@@ -248,7 +256,7 @@ function onBoards(w: World, p: Player, skill: number, dice: { rng: number }, rea
   if (fallen && e.state !== 'active') return dist(p.x, p.y, fallen.x, fallen.y) < 70 ? { buttons: Btn.Interact } : { mx: Math.sign(fallen.x - p.x), ax, ay };
   if (p.hp < p.mods.hp * 0.45 && p.flasks > 0 && gap > 260) return { buttons: tap(Btn.Heal) };
   const open = e.state === 'stagger' || e.state === 'recover';
-  if (p.meter >= p.mods.specialCost && gap < 380 && open && p.hero !== 'patch') return { ax, ay, buttons: tap(Btn.Special) };
+  if (p.meter >= p.mods.specialCost && gap < 380 && open && wantsSpecial(w, p)) return { ax, ay, buttons: tap(Btn.Special) };
   const want = open && e.y > arena.y - 200 ? 130 : 330;
   mx = gap > want + 40 ? -away : gap < want - 60 ? away : 0;
   if (Math.abs(p.x + mx * 60 - arena.x) > arena.r - 60) mx = 0;

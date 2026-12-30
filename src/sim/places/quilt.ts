@@ -57,6 +57,9 @@ export class Patchwork extends Place {
   floor: Part<'floor'> = [
     disc(0, 0, 520), disc(-1400, 300, 420), rect(-1070, 230, -330, 370),
     rect(-1250, -1700, -330, -1050), { ...rect(-470, -1130, -330, -260), needs: 'boss:baron' },
+    // A round patch at the bend. Both directions need room for a player's
+    // feet between the straight hem and the curved edge of the Middle Patch.
+    { ...disc(-376, -358, 115), needs: 'boss:baron' },
     disc(1350, -250, 430), { ...rect(330, -320, 1000, -180), needs: 'boss:baron' },
     disc(500, -1650, 460), { ...rect(-430, -1500, 180, -1360), needs: 'boss:mangle' }, { ...rect(1180, -1720, 1320, -580), needs: 'boss:kettle' }, { ...rect(880, -1720, 1320, -1580), needs: 'boss:kettle' },
     disc(1200, 1050, 470), { ...rect(230, 370, 370, 1120), needs: 'boss:baron' }, { ...rect(230, 980, 830, 1120), needs: 'boss:baron' },
@@ -75,8 +78,10 @@ export class Patchwork extends Place {
     { id: 'qmoonlit', x: 470, y: -1600 }, { id: 'qcove', x: 1200, y: 1060 }, { id: 'qrock', x: 2040, y: 520 }, { id: 'qstep', x: -560, y: 1470 },
   ].map((l) => ({ ...l, name: ISLES.find((i) => i.lamp === l.id)!.name }));
   mobs: Part<'mobs'> = [
-    ...mob('lint', [-1560, 340], [-1330, 560], [-1420, 620]), ...mob('moth', [-1180, -1300], [600, -1330]), ...mob('peg', [-100, -1430]), ...mob('cog', [1250, -1300], [1250, -950]),
-    ...mob('soldier', [2010, 270], [2150, 270]), ...mob('popper', [2210, 380], [1930, 370]),
+    // Let the party arrive, talk and get its bearings. Danger starts on the hems out to the strays.
+    ...mob('lint', [-1500, 1030], [-1660, 1180], [-2060, 1180]), ...mob('moth', [-1600, -1270], [330, -2360]),
+    ...mob('peg', [-100, -1430]), ...mob('cog', [1550, -1110], [1980, -1330]),
+    ...mob('soldier', [2930, 480], [3100, 260]), ...mob('popper', [2470, -330], [2500, -670]),
   ];
   chests: Part<'chests'> = [
     { id: 'quilt1', x: -1680, y: 190, loot: { item: 'sugar', n: 2, buttons: 60 } },

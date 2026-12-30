@@ -2,6 +2,7 @@ import { cleanCampaign, cleanProfile } from '../net/protocol.ts';
 import { STATS, type Bag, type WeaponId } from '../sim/data.ts';
 import type { Campaign, HeroId, Player, Profile } from '../sim/types.ts';
 import { PACKS } from '../sim/packs.ts';
+import { withPatches } from '../sim/patches.ts';
 import { LASTING, newCampaign } from '../sim/world.ts';
 import { store } from './store.ts';
 
@@ -49,14 +50,28 @@ export function switchPack(id: string, on: boolean): void {
 const noPacks = (flags: string[]) => flags.filter((f) => !f.startsWith('pack:'));
 
 export function loadStory(): Campaign {
-  const c = cleanCampaign(read(STORY));
+  const raw = read(STORY);
+  const c = cleanCampaign(raw);
+  // Older copies called both the Attic gallery and Act Three 'gallery'.
+  // When both rooms were possible, keep the old landing and offer both
+  // travel destinations. A later loop can already have both lamps lit.
+  const legacy = !raw || typeof raw !== 'object' || !('format' in raw);
+  if (legacy && (c.lamp === 'gallery' || c.flags.includes('lamp:gallery')) &&
+      (c.flags.includes('boss:undertow') || c.flags.includes('book:undertow'))) {
+    const attic = c.loop > 0 || (c.flags.includes('boss:mangle') && c.flags.includes('boss:kettle'));
+    if (!attic) {
+      if (c.lamp === 'gallery') c.lamp = 'skybox';
+      c.flags = c.flags.filter(f => f !== 'lamp:gallery');
+    }
+    if (!c.flags.includes('lamp:skybox')) c.flags.push('lamp:skybox');
+  }
   return { ...c, flags: [...noPacks(c.flags), ...packsOn().map((id) => `pack:${id}`)] };
 }
 /** Seconds spent in this story. */
 const TIME = 'silk:time';
 export const playTime = (): number => Math.max(0, Number(store.get(TIME)) || 0);
 export const addTime = (seconds: number) => store.set(TIME, String(Math.round(playTime() + seconds)));
-export const saveStory = (c: Campaign) => store.set(STORY, JSON.stringify({ ...c, flags: noPacks(c.flags) }));
+export const saveStory = (c: Campaign) => store.set(STORY, JSON.stringify({ ...c, format: 2, flags: noPacks(c.flags) }));
 export function resetStory(difficulty: Campaign['difficulty']): void {
   saveStory({ ...newCampaign(), difficulty });
   store.drop(TIME);
@@ -67,8 +82,11 @@ export function resetStory(difficulty: Campaign['difficulty']): void {
  * A later telling only counts if you were there for the end of yours.
  */
 export function mergeStory(mine: Campaign, theirs: Campaign): Campaign {
-  if (mine.loop === theirs.loop) return { ...mine, flags: [...new Set([...mine.flags, ...theirs.flags])] };
-  if (theirs.loop === mine.loop + 1 && mine.flags.includes('ended')) return { ...mine, flags: [...new Set([...mine.flags.filter((f) => LASTING.test(f)), ...theirs.flags])], loop: theirs.loop, lamp: 'box' };
+  if (mine.loop === theirs.loop) return { ...mine, flags: withPatches([...mine.flags, ...theirs.flags]) };
+  if (theirs.loop === mine.loop + 1 && mine.flags.includes('ended')) {
+    const kept = withPatches(mine.flags).filter(f => LASTING.test(f));
+    return { ...mine, flags: withPatches([...kept, ...theirs.flags]), loop: theirs.loop, lamp: 'box' };
+  }
   return mine;
 }
 

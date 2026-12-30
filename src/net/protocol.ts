@@ -10,7 +10,7 @@ import { isPassing } from '../sim/voyage.ts';
 import { LAMPS, START } from '../sim/zone.ts';
 
 /** Bump whenever message shapes or sim behaviour change: mismatched clients are turned away. */
-export const PROTOCOL = 12;
+export const PROTOCOL = 16;
 
 /** No vowels: codes stay pronounceable-ish and never spell anything. Five of them is three million rooms to guess at. */
 export const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
@@ -19,7 +19,7 @@ export const cleanCode = (v: unknown): string => (typeof v === 'string' ? v.toUp
 
 export type EnemyView = Omit<Enemy, 'mem'>;
 
-export type Snapshot = Pick<World, 'tick' | 'zone' | 'projectiles' | 'rings' | 'hazards' | 'rites' | 'graves' | 'wind' | 'fight' | 'arena' | 'puzzles' | 'open' | 'scene' | 'wipe'> & {
+export type Snapshot = Pick<World, 'tick' | 'zone' | 'projectiles' | 'rings' | 'hazards' | 'rites' | 'graves' | 'wind' | 'fight' | 'arena' | 'puzzles' | 'snags' | 'open' | 'scene' | 'wipe'> & {
   players: Player[];
   enemies: EnemyView[];
   /** Events since the previous snapshot. */

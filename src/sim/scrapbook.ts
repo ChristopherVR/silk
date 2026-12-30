@@ -1,4 +1,6 @@
 import { BOSSES } from './enemies/bosses/index.ts';
+import { PATCHES, SHEARS, patchFlag, sewn } from './patches.ts';
+import { snagFlag } from './snags.ts';
 import { puzzleFlag, type Puzzle } from './puzzles.ts';
 import { CURIOS, RIDDLES } from './story.ts';
 import type { BossKind } from './types.ts';
@@ -14,9 +16,11 @@ export interface Entry {
   boss?: BossKind;
   /** Drawing in art/props.ts, for things that are not bosses. */
   look?: string;
+  /** Progress on a set, visible even before the last stitch. */
+  count?: string;
 }
-export type Page = 'Keepers' | 'Secrets' | 'Curios';
-export const PAGES: Page[] = ['Keepers', 'Secrets', 'Curios'];
+export type Page = 'Keepers' | 'Secrets' | 'Curios' | 'Patches';
+export const PAGES: Page[] = ['Keepers', 'Secrets', 'Curios', 'Patches'];
 
 const beaten = (id: string, flags: string[]) => flags.includes(`book:${id}`) || flags.includes(`boss:${id}`);
 /** Who a puzzle is hiding, if anybody. */
@@ -54,5 +58,22 @@ function entriesIn(z: Zone, page: Page, flags: string[]): Entry[] {
 }
 
 /** Everything there is to find, in the parts of the house this party has. */
-export const scrapbook = (page: Page, flags: string[]): Entry[] =>
-  Object.values(ZONES).filter((z) => stands(z, flags)).flatMap((z) => entriesIn(z, page, flags));
+export function scrapbook(page: Page, flags: string[]): Entry[] {
+  if (page !== 'Patches') return Object.values(ZONES).filter((z) => stands(z, flags)).flatMap((z) => entriesIn(z, page, flags));
+  const patches = PATCHES.map(({ id, name, note }) => {
+    const z = ZONES[id]!;
+    const found = flags.includes(patchFlag(id)) || sewn(z, flags);
+    const n = z.snags!.filter(s => flags.includes(snagFlag(s))).length;
+    const visited = n > 0 || z.lamps.some(l => flags.includes('lamp:' + l.id));
+    const hint = visited ? `${z.name} · ${n} of ${z.snags!.length} snags undone. Open the map to pick the next one.`
+      : 'Undo every snag in an area to earn its patch. Find the snags on the map.';
+    return { id, name, look: 'patch_' + id, found, says: found ? `${z.name}. ${note}` : hint,
+      count: found ? 'Sewn on' : `${n} / ${z.snags!.length} snags` };
+  });
+  const count = patches.filter(e => e.found).length;
+  const all = count === PATCHES.length;
+  patches.push({ id: SHEARS.id, name: SHEARS.name, look: 'patch_' + SHEARS.id, found: all,
+    count: all ? 'Full set' : `${count} / ${PATCHES.length} patches`,
+    says: all ? SHEARS.note : `Collect the eight area patches for the Golden Shears. You have ${count} so far.` });
+  return patches;
+}

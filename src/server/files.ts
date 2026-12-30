@@ -8,10 +8,11 @@ import { gzip } from 'node:zlib';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2',
-  '.woff': 'font/woff', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.ogg': 'audio/ogg', '.opus': 'audio/ogg',
+  '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg',
+  '.woff': 'font/woff', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.json': 'application/json', '.ogg': 'audio/ogg', '.opus': 'audio/ogg',
 };
 /** Everything else is squeezed already. */
-const SQUEEZE = new Set(['.html', '.js', '.css', '.svg', '.json']);
+const SQUEEZE = new Set(['.html', '.js', '.css', '.svg', '.json', '.txt']);
 const squeeze = promisify(gzip);
 
 /**

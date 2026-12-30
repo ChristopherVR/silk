@@ -1,6 +1,12 @@
 import type { ShotKind } from '../../sim/types.ts';
 import { FOUND } from './found.ts';
 import { drawPicture } from './pictures.ts';
+import { detail, paint, picture } from './paint.ts';
+import { drawFriend, drawNeighbour } from './performance.ts';
+import { neighbourPose, principal, type Delivery } from '../stage/plan.ts';
+import { settings } from '../settings.ts';
+import { drawPrize } from './prize.ts';
+import { oval, sheen } from './brass.ts';
 import { SCENES } from './scenery.ts';
 import { INK, PINK, blob, blobPath, glove, gouache, grin, hose, line, pen, pieEye, round, shoe, star, type Ctx, type Pt } from './ink.ts';
 import { ALLY_ART, QUILT_PROPS } from './allies.ts';
@@ -28,7 +34,7 @@ const label = (c: Ctx, text: string, x: number, y: number, size: number, fill = 
 const PROPS: Record<string, Draw> = {
   ...PLACE_PROPS,
   ...QUILT_PROPS,
-  ...ALLY_ART,
+  cocoon: ALLY_ART.cocoon!,
   spool: (c, _i, r) => {
     blob(c, round(0, -8, 66, 24, r, 0.01), '#b97a3d', { line: 6 });
     gouache(c, () => blobPath(c, [[-46, -112], [0, -104], [46, -112], [52, -64], [46, -18], [0, -8], [-46, -18], [-52, -64]]), '#3f7f8c', { line: 6, dx: -12, dy: -6 });
@@ -172,6 +178,11 @@ const PROPS: Record<string, Draw> = {
     for (const x of [25, 37]) pieEye(c, x, -92, 4, 5, 'shut');
   },
   grave: (c, i, r) => {
+    if (detail(c, 'satchel', -46, -67, 92, 83)) {
+      const t = i / 6;
+      star(c, -31 + t * 18, -29 - 31 * t, 5 + Math.sin(t * Math.PI) * 8, '#fff5ad', 4, t * 0.55);
+      return;
+    }
     for (const [x, y, f] of [[-14, -8, '#d8432f'], [12, -8, '#e3a72f'], [0, -20, '#2f9c95']] as const) {
       blob(c, round(x, y + Math.sin(i) * 2, 15, 11, r), f, { line: 4, dx: -2, dy: -3 });
       for (const k of [-4, 4]) blob(c, round(x + k, y + Math.sin(i) * 2, 1.6, 1.6, r), INK, { line: 0.5, shade: 0 });
@@ -243,6 +254,10 @@ const PROPS: Record<string, Draw> = {
   // ---------------------------------------------------------------- people
   specs: (c, i, r) => {
     const s = Math.sin((i / 8) * Math.PI * 2);
+    if (picture(c, 'auntie', 0, -81, 172)) {
+      if (i === 2 || i === 3) star(c, 32, -113, i === 2 ? 6 : 3, '#fffdea', 4);
+      return;
+    }
     for (const k of [-1, 1]) {
       hose(c, [k * 22, -34], [k * 20, -4], k * 6, 7);
       shoe(c, k * 20, -4, 10, 0, '#7a3d52', r);
@@ -252,28 +267,40 @@ const PROPS: Record<string, Draw> = {
     hose(c, [50, -56], [80, -88 - s * 6], 8, 6);
     glove(c, 80, -90 - s * 6, 10, -1.2, false, r);
     glove(c, -74, -32 + s * 4, 10, 2, true, r);
-    gouache(c, () => blobPath(c, [[-34, -52], [34, -52], [30, -26], [0, -18], [-30, -26]]), '#c9879c', { line: 5 });
+    gouache(c, () => blobPath(c, [[-34, -52], [34, -52], [30, -18], [0, -12], [-30, -18]]), '#aa3459', { line: 5 });
+    for (let x = -26; x <= 26; x += 6) oval(c, x, -17 - Math.abs(x) * 0.15, 3.5, 3.4, '#ffeec3', 1);
+    detail(c, 'bonnet', -59, -162 + s * 3, 114, 76);
+    const brass = sheen(c, -39, -121, 69, 87);
     for (const k of [-1, 1]) {
-      blob(c, round(k * 34, -78 + s * 3, 32, 32, r, 0.01), '#e6f3f2', { line: 11, shade: 0.06 });
-      c.beginPath();
-      c.ellipse(k * 34, -78 + s * 3, 32, 32, 0, 0, Math.PI * 2);
-      c.lineWidth = 5;
-      c.strokeStyle = '#d9b252';
-      c.stroke();
-      pieEye(c, k * 34 + 3, -78 + s * 3, 12, 17, i === 6 ? 'shut' : 'open', [0.4, 0.2]);
+      const x = k * 34, y = -78 + s * 3;
+      oval(c, x, y, 35, 35, brass, 4.5);
+      const glass = c.createRadialGradient(x - 10, y - 7, 0, x, y, 31);
+      glass.addColorStop(0, '#fffbe8');
+      glass.addColorStop(0.8, '#dce7e5');
+      glass.addColorStop(1, '#789d9e');
+      oval(c, x, y, 29, 29, glass, 2);
+      pieEye(c, x + 3, y, 12, 17, i === 6 ? 'shut' : 'open', [0.4, 0.2]);
+      for (let a = 0; a < 3; a++) line(c, [[x + k * 8, y - 9], [x + k * (10 + a * 4), y - 22 + a * 4]], 2.4);
+      const shine = i === 6 ? 0 : 3 * Math.sin(i * Math.PI / 4 + k);
+      line(c, [[x - 21 + shine, y - 10 - shine], [x - 17 + shine, y - 16 - shine], [x - 11 + shine, y - 20 - shine]], 3.5, '#fff');
+      oval(c, x + k * 33, y, 4, 5, '#ffd16b', 1.4);
+      oval(c, x + k * 27, y + 26, 5, 7, '#ffdc89', 1.6);
+      oval(c, x + k * 27, y + 29, 4, 4, '#b61e34');
     }
-    line(c, [[-6, -84], [0, -90], [6, -84]], 9);
-    line(c, [[-14, -44], [0, -34], [14, -44]], 4);
-    blob(c, [[-20, -112], [0, -130], [22, -112], [0, -106]], '#efe3e6', { line: 5 });
+    line(c, [[-6, -80], [0, -86], [6, -80]], 9);
+    line(c, [[-6, -80], [0, -86], [6, -80]], 4, '#f2bf55');
+    grin(c, 2, -43 + s * 2, 14, 8, 4);
   },
   iron: (c, i, r) => {
     const s = Math.sin((i / 8) * Math.PI * 2);
     for (const k of [-1, 1]) shoe(c, k * 34, -4, 13, 0, '#3b2219', r);
     c.translate(0, s * 2);
-    line(c, [[-44, -86], [-40, -128], [44, -128], [50, -92]], 24);
-    line(c, [[-44, -86], [-40, -128], [44, -128], [50, -92]], 12, '#8a5a34');
-    gouache(c, () => blobPath(c, [[-78, -8], [-72, -62], [-20, -92], [48, -86], [92, -10], [0, -2]]), '#5b6472', { line: 7, shade: 0.28, dx: -9, dy: -9 });
-    gouache(c, () => blobPath(c, [[-80, -20], [94, -20], [98, -2], [-80, 2]]), '#aab4ba', { line: 5, dx: 0, dy: -5 });
+    if (!detail(c, 'pressiron', -86, -149, 185, 147)) {
+      line(c, [[-44, -86], [-40, -128], [44, -128], [50, -92]], 24);
+      line(c, [[-44, -86], [-40, -128], [44, -128], [50, -92]], 12, '#8a5a34');
+      gouache(c, () => blobPath(c, [[-78, -8], [-72, -62], [-20, -92], [48, -86], [92, -10], [0, -2]]), '#5b6472', { line: 7, shade: 0.28, dx: -9, dy: -9 });
+      gouache(c, () => blobPath(c, [[-80, -20], [94, -20], [98, -2], [-80, 2]]), '#aab4ba', { line: 5, dx: 0, dy: -5 });
+    }
     pieEye(c, 2, -58, 10, 13, i === 5 ? 'shut' : 'angry', [0.3, 0.2], -0.3);
     pieEye(c, 34, -58, 10, 13, i === 5 ? 'shut' : 'angry', [0.3, 0.2], 0.3);
     gouache(c, () => blobPath(c, [[18, -44], [44, -48], [66, -36], [40, -26], [18, -32], [-6, -26], [-30, -36], [-8, -48]]), '#efe3c6', { line: 4, shade: 0.08 });
@@ -289,57 +316,147 @@ const PROPS: Record<string, Draw> = {
     glove(c, 78, -72 + s * 7, 10, -0.6, false, r);
     hose(c, [-48, -44], [-60, -18], -8, 6);
     glove(c, -60, -18, 10, 2.4, true, r);
-    gouache(c, () => blobPath(c, [[-46, -78], [46, -78], [60, -36], [36, -8], [-36, -8], [-60, -36]]), '#5f9e5a', { line: 6, dx: -8, dy: -8 });
-    line(c, [[-50, -80], [0, -94], [50, -80]], 15);
-    line(c, [[-50, -80], [0, -94], [50, -80]], 7, '#f2c230');
-    for (const k of [-1, 1]) blob(c, round(k * 9, -104 + s * 2, 9, 9, r), '#f2c230', { line: 4 });
+    if (detail(c, 'clasp', -62, -122 + 2 * s, 124, 116)) c.translate(0, -8 + 2 * s);
+    else {
+      gouache(c, () => blobPath(c, [[-46, -78], [46, -78], [60, -36], [36, -8], [-36, -8], [-60, -36]]), '#5f9e5a', { line: 6, dx: -8, dy: -8 });
+      line(c, [[-50, -80], [0, -94], [50, -80]], 15);
+      line(c, [[-50, -80], [0, -94], [50, -80]], 7, '#f2c230');
+      for (const k of [-1, 1]) blob(c, round(k * 9, -104 + s * 2, 9, 9, r), '#f2c230', { line: 4 });
+    }
     pieEye(c, -10, -58, 10, 14, i === 7 ? 'shut' : 'open', [0.4, 0]);
     pieEye(c, 18, -58, 10, 14, i === 7 ? 'shut' : 'open', [0.4, 0]);
     for (const x of [-10, 18]) line(c, [[x - 11, -72], [x - 16, -78]], 3.5);
     grin(c, 4, -34, 18, 10, 6);
     blob(c, round(-36, -40, 7, 5, r), '#e88f8f', { line: 0, shade: 0 });
+    blob(c, round(39, -40, 7, 5, r), '#e88f8f', { line: 0, shade: 0 });
   },
 };
 /** `pic:<pack>/<name>` is a picture from a pack. */
 export function drawProp(c: Ctx, kind: string, i: number): void {
+  if (kind === 'prize') return drawPrize(c, i);
+  if (paint(c, kind, i)) return;
+  if (kind.startsWith('friend:')) {
+    // Keep Wick and Crumb distinct from a light switch and a scrap of food.
+    const id = kind.slice(7);
+    return (ALLY_ART[id] ?? PROPS[id] ?? FOUND[id] ?? PROPS.button)!(c, i, pen(i + 3));
+  }
+  if (kind === 'return') kind = 'exit';
+  if (kind === 'snagpin') kind = 'pin';
   if (kind.startsWith('pic:')) drawPicture(c, kind.slice(4), 0, 4, 150, 170);
   else (PROPS[kind] ?? FOUND[kind] ?? SCENES[kind] ?? PROPS.button)!(c, i, pen(i + 3));
+}
+
+/** The call, conversation panel and character on the ground use the same pose. */
+export function likeness(id: string, line = ''): HTMLCanvasElement {
+  const image = document.createElement('canvas');
+  image.width = image.height = 344;
+  image.setAttribute('aria-hidden', 'true');
+  if (principal(id) && line.startsWith('wake')) image.className = 'locket';
+  posePortrait(image, id);
+  return image;
+}
+
+const lastPose = new WeakMap<HTMLCanvasElement, string>();
+export function posePortrait(image: HTMLCanvasElement, id: string, speech?: Delivery): void {
+  const a = speech?.who === id ? speech.acting : undefined;
+  const key = id + (a ? JSON.stringify(a) : '');
+  if (lastPose.get(image) === key) return;
+  lastPose.set(image, key);
+  const c = image.getContext('2d')!;
+  c.clearRect(0, 0, 344, 344);
+  c.save();
+  c.imageSmoothingQuality = 'high';
+  if (image.className === 'locket') {
+    const lens = c.createRadialGradient(148, 177, 4, 168, 164, 202);
+    lens.addColorStop(0, '#f6ba5a');
+    lens.addColorStop(.66, '#9b4920');
+    lens.addColorStop(1, '#200e1b');
+    c.fillStyle = lens;
+    c.fillRect(0, 0, 344, 344);
+    c.translate(169, 435);
+    c.scale(2.46, 2.46);
+  } else {
+    c.translate(172, 334);
+    c.scale(1.78, 1.78);
+  }
+  if (principal(id)) drawFriend(c, id, a ?? { gesture: 'wave', frame: 1, face: 0, mouth: 0 });
+  else {
+    const { hand, mouth, lean, stretch } = neighbourPose(a, true, settings.calm);
+    c.rotate(lean);
+    c.scale(1, stretch);
+    if (!drawNeighbour(c, id, hand, mouth)) drawProp(c, 'friend:' + id, hand);
+  }
+  c.restore();
+}
+
+/** Polished enamel. The parry star stays white, with a broad pink rim around it. */
+function enamel(c: Ctx, x: number, y: number, r: number, pink: boolean, gloss: string, shade: string, phase: number) {
+  const light = c.createRadialGradient(x - r * 0.33, y - r * 0.42, 0, x, y, r);
+  light.addColorStop(0, pink ? '#ffc5e1' : '#fff9c2');
+  light.addColorStop(0.35, pink ? PINK : gloss);
+  light.addColorStop(0.84, pink ? '#ea317c' : shade);
+  light.addColorStop(1, pink ? '#ff9dcc' : gloss);
+  oval(c, x, y, r, r, light, 4.5);
+  if (pink) star(c, x, y, r * (0.58 + (phase % 2) * 0.09), '#fff', 4, phase * 0.4);
+  else {
+    oval(c, x - r * 0.36, y - r * 0.44, r * 0.24, r * 0.18, '#fffbe6');
+    oval(c, x + r * 0.22, y - r * 0.58, r * 0.1, r * 0.1, '#fff');
+  }
 }
 
 /** Everything that flies, pointing right. */
 const SHOTS: Record<ShotKind, (c: Ctx, pink: boolean, i: number, r: () => number) => void> = {
   ...PLACE_SHOTS,
   ...STRAY_SHOTS,
-  pin: (c, pink, i, r) => {
-    line(c, [[-24, 0], [26, 0]], 9);
-    line(c, [[-24, 0], [24, 0]], 4, '#eef3f0');
-    blob(c, round(-24, 0, 14, 14, r), pink ? PINK : '#f2c230', { line: 4.5, dx: -3, dy: -3 });
-    if (pink) star(c, -24, 0, 7 + (i % 2) * 2, '#fff', 4, i * 0.5);
+  pin: (c, pink, i) => {
+    // Keep a dark edge around the point even over the Baron's linen.
+    line(c, [[-25, 0], [22, 0], [29, 0]], 9);
+    line(c, [[-21, 0], [25, 0]], 4.5, '#abc8db');
+    line(c, [[-9, -1], [21, -1]], 2, '#fff');
+    oval(c, -10, 0, 4, 7, sheen(c, -11, -6, 2, 13), 2);
+    enamel(c, -24, 0, 14, pink, '#ffdb30', '#c66308', i);
   },
   needle: (c, _pink, i) => {
     line(c, [[-90, 0], [-120, i % 2 ? 14 : -14], [-150, 0]], 5, '#fff3cf');
     gouache(c, () => blobPath(c, [[-70, -7], [-54, -11], [40, -8], [104, 0], [40, 8], [-54, 11], [-70, 7]]), '#eef3f0', { line: 6, dx: 0, dy: -4 });
     line(c, [[-60, 0], [-40, 0]], 6);
   },
-  button: (c, _pink, i, r) => {
+  button: (c, pink, i) => {
     c.rotate(i * 0.7);
-    blob(c, round(0, 0, 13, 13, r), '#2f9c95', { line: 4, dx: -3, dy: -3 });
-    for (const [x, y] of [[-4, -4], [4, -4], [-4, 4], [4, 4]] as const) blob(c, round(x, y, 1.6, 1.6, r), INK, { line: 0.5, shade: 0 });
+    oval(c, 0, 0, 15, 14, sheen(c, -14, -10, 27, 21), 4);
+    oval(c, 0, 0, 11, 10, pink ? PINK : '#38b6a3', 2.3);
+    for (const [x, y] of [[-4, -4], [4, -4], [-4, 4], [4, 4]] as const) {
+      oval(c, x, y + 1, 2.3, 2.3, '#fff4bb');
+      oval(c, x, y, 2.2, 2.2, INK);
+    }
   },
   bubble: (c, pink, i, r) => {
     const q = 25 + (i % 2) * 2;
     blob(c, round(0, 0, q, q, r, 0.03), pink ? 'rgba(255,127,176,.75)' : 'rgba(190,232,240,.72)', { line: 4.5, shade: 0 });
+    const foam = c.createRadialGradient(-6, -7, q * 0.25, 0, 0, q);
+    foam.addColorStop(0, 'rgba(250,255,255,0)');
+    foam.addColorStop(0.73, pink ? '#e9286a90' : '#226fb389');
+    foam.addColorStop(0.91, pink ? '#ffa1d9' : '#acfff7');
+    foam.addColorStop(1, '#fff6d6');
+    oval(c, 0, 0, q - 2.1, q - 2.1, foam);
     line(c, [[-13, -9], [-8, -16], [1, -18]], 5, '#fff');
+    oval(c, 7, -17, 2.6, 2.3, '#fff');
+    line(c, [[7, 18], [13, 15], [17, 10]], 2.7, '#fffbb7');
   },
-  lid: (c, pink, i, r) => {
+  lid: (c, pink, i) => {
     c.rotate(i * 0.8);
-    blob(c, round(0, 0, 38, 36, r, 0.01), pink ? PINK : '#8d98a4', { line: 6, dx: -7, dy: -7 });
-    blob(c, round(0, 0, 25, 24, r, 0.01), pink ? '#ffa9ca' : '#aab4ba', { line: 3 });
-    blob(c, round(0, 0, 9, 9, r), INK, { line: 2, shade: 0 });
+    const alloy = sheen(c, -16, -31, 33, 61, ['#415362', '#eaf6e6', '#778a98', '#bfcbd8', '#4d6471']);
+    oval(c, 0, 0, 38, 36, pink ? PINK : alloy, 5.5);
+    oval(c, 0, 0, 29, 27, pink ? '#ff9fcd' : alloy, 2.5);
+    for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      oval(c, Math.cos(angle) * 33, Math.sin(angle) * 31, 2.7, 2.7, '#ffde7d', 1);
+    }
+    enamel(c, 0, 0, 10, pink, '#ffbe48', '#853804', i);
   },
-  ball: (c, pink, i, r) => {
+  ball: (c, pink, i) => {
     c.rotate(i * 0.6);
-    blob(c, round(0, 0, 23, 23, r, 0.01), pink ? PINK : '#d8432f', { line: 5 });
+    enamel(c, 0, 0, 23, pink, '#fd6833', '#9c1215', i);
+    if (pink) return;
     line(c, [[-20, 0], [0, 8], [20, 0]], 7, '#fff3cf');
     star(c, 0, -8, 7, '#f2c230');
   },
@@ -389,22 +506,38 @@ const SHOTS: Record<ShotKind, (c: Ctx, pink: boolean, i: number, r: () => number
 export const drawShot = (c: Ctx, kind: ShotKind, pink: boolean, i: number): void => SHOTS[kind](c, pink, i, pen(i + 1));
 
 export type FxKind = 'pow' | 'star' | 'puff' | 'spark' | 'flame' | 'drop';
-export const FX_FRAMES: Record<FxKind, number> = { pow: 5, star: 5, puff: 6, spark: 5, flame: 5, drop: 5 };
+export const FX_FRAMES: Record<FxKind, number> = { pow: 6, star: 5, puff: 6, spark: 5, flame: 5, drop: 5 };
 
 export function drawFx(c: Ctx, kind: FxKind, i: number): void {
   const t = i / (FX_FRAMES[kind] - 1);
   const r = pen(i * 7 + kind.length);
   if (kind === 'puff') {
-    for (let k = 0; k < 7; k++) {
-      const a = (k / 7) * Math.PI * 2 + 0.4;
-      const d = 12 + t * 34;
-      const q = 21 * (1 - t * 0.8);
-      if (q > 2) blob(c, round(Math.cos(a) * d, Math.sin(a) * d * 0.7 - t * 14, q, q * 0.9, r, 0.05, 9), '#fbf0d6', { line: 4, shade: 0.1, dx: -3, dy: -4 });
+    if (detail(c, 'dust_' + i, -77, -102, 154, 137)) return;
+    // Ink the outside of the whole billow. Its lobes part as the dust settles.
+    const lobes = Array.from({ length: 6 }, (_, k) => {
+      const a = k * Math.PI / 3 + 0.45 + t * 0.4;
+      const d = 12 + 38 * t;
+      return { x: Math.cos(a) * d, y: Math.sin(a) * d * 0.6 - t * 24, q: (k % 2 ? 19 : 23) * (1 - 0.86 * t) };
+    });
+    c.save();
+    c.globalAlpha = 0.9 - 0.65 * t * t;
+    for (const [expand, dy, tint] of [[2.6, 0, '#492336'], [0, 0, '#d4ad86'], [-1.2, -1.8, '#ffe6bb']] as const) {
+      for (const { x, y, q } of lobes) oval(c, x, y + dy, q + expand, q * 0.9 + expand, tint);
     }
+    for (const { x, y, q } of lobes) oval(c, x - q * 0.24, y - q * 0.48, q * 0.4, q * 0.19, '#fffbe5');
+    c.restore();
   } else if (kind === 'pow' || kind === 'spark') {
-    const size = (kind === 'pow' ? 62 : 48) * [0.6, 1, 0.9, 0.6, 0.3][i]!;
-    star(c, 0, 0, size, kind === 'pow' ? '#f2c230' : PINK, 8, i * 0.3);
-    star(c, 0, 0, size * 0.55, '#fffdf0', 7, i * -0.4);
+    if (kind === 'pow' && detail(c, 'hit_' + i, -75, -75, 150, 150)) return;
+    const size = (kind === 'pow' ? 62 : 48) * [0.6, 1, 0.9, 0.6, 0.3, 0.15][i]!;
+    star(c, 0, 0, size, kind === 'pow' ? '#ff7424' : '#ce2768', 8, i * 0.3);
+    star(c, 0, 0, size * 0.77, kind === 'pow' ? '#ffdd4d' : '#ffb6df', 6, -i * 0.3);
+    star(c, 0, 0, size * 0.48, '#fffdf0', 5, i * -0.4);
+    for (let j = 0; j < 6; j++) {
+      const a = j * Math.PI / 3 + 0.5;
+      const d = 42 + t * 30;
+      const len = d - 14 * (1 - t);
+      line(c, [[len * Math.cos(a), len * Math.sin(a)], [d * Math.cos(a), d * Math.sin(a)]], 4 - 3 * t, '#fffbe3');
+    }
   } else if (kind === 'flame') {
     const h = 58 * (1 - t * 0.55);
     blob(c, [[0, -h], [17 - t * 8, -h * 0.4], [10, 4], [-10, 4], [-17 + t * 8, -h * 0.4]], '#f08a2c', { line: 4, shade: 0 });

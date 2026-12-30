@@ -3,6 +3,7 @@ import { clamp, dist } from './math.ts';
 import type { CharmId, ItemId, WeaponId } from './items.ts';
 import { PLACES } from './places/index.ts';
 import type { Puzzle } from './puzzles.ts';
+import type { Snag } from './snags.ts';
 import { nearestInside, type Shape } from './shape.ts';
 import { blinkLeft, rideAt, type Blink, type Ride, type Spill, type Trap, type Zip } from './terrain.ts';
 import type { Boards } from './stage.ts';
@@ -77,10 +78,12 @@ export interface Zone {
   switches: { kind: 'lever' | 'crack' | 'wick'; x: number; y: number; sets: string; faint?: true }[];
   /** Where feet have worn the floor. Follow one and you get to the boss; the good things are elsewhere. */
   trails?: [number, number][][];
+  /** Optional encounters on the way through a place. */
+  snags?: Snag[];
   /** `guard`: will not open while anything nearby is alive. */
   chests: { id: string; x: number; y: number; guard?: boolean; needs?: string[]; locked?: string; loot: Loot }[];
   /** `secret`: not there, and not mentioned, until this flag is set. */
-  exits: { x: number; y: number; to: string; lamp?: string; needs?: string[]; label: string; locked?: string; secret?: string; art?: string }[];
+  exits: { x: number; y: number; to: string; lamp?: string; needs?: string[]; label: string; locked?: string; secret?: string; art?: string; after?: BossKind }[];
   /** `needs`: only there once this flag is set. */
   npcs: { id: string; x: number; y: number; needs?: string }[];
   captives: Captive[];
@@ -158,7 +161,8 @@ export const isFloored = (z: Zone, x: number, y: number, flags: readonly string[
 });
 /** Is this part of the house there for this party? */
 export const stands = (z: { pack?: string } | undefined, flags: string[]): boolean => !!z && (!z.pack || flags.includes(`pack:${z.pack}`));
-export const exitsOf = (z: Zone, flags: string[]) => z.exits.filter((e) => !e.secret || flags.includes(e.secret));
+export const exitsOf = (z: Zone, flags: string[]) => z.exits.filter((e) =>
+  (!e.secret || flags.includes(e.secret)) && (!e.after || flags.includes(`boss:${e.after}`)));
 /** Curios move about when nobody is looking. */
 export const curioAt = (c: Curio, flags: string[]) => (c.then && flags.includes(`curio:${c.id}`) ? c.then : c);
 

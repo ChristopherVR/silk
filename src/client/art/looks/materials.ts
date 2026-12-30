@@ -112,6 +112,21 @@ const pile = (a: string, b: string, hair: string, tile = 150, many = 46): Skin =
   tile,
   paint: (c, n, r, ix, iy) => {
     fill(c, (ix + iy) % 2 ? a : b, 0, 0, n, n);
+    c.save();
+    c.lineWidth = 1.2;
+    for (let i = 2; i < n; i += 7) {
+      c.beginPath();
+      c.moveTo(0, i);
+      c.lineTo(n, i);
+      c.strokeStyle = '#0f0c171b';
+      c.stroke();
+      c.beginPath();
+      c.moveTo(i, 0);
+      c.lineTo(i, n);
+      c.strokeStyle = '#fff8dc16';
+      c.stroke();
+    }
+    c.restore();
     fluff(c, n, r, many, hair);
   },
 });
@@ -136,7 +151,7 @@ export const WATER: Skin = {
 
 export const SKINS: Record<string, Skin> = {
   // ---- the drawer
-  felt: pile('#5f8a55', '#69955d', 'rgba(34,70,38,.4)'),
+  felt: pile('#276760', '#31756b', 'rgba(14,55,56,.44)'),
   buttons: {
     tile: 130,
     paint: (c, n, r) => {
@@ -322,9 +337,18 @@ export const SKINS: Record<string, Skin> = {
   town: {
     tile: 200,
     paint: (c, n, r, ix, iy) => {
-      fill(c, (ix + iy) % 2 ? '#79b06a' : '#82b972', 0, 0, n, n);
-      fluff(c, n, r, 16, 'rgba(40,90,50,.35)', 9);
-      if (r() < 0.2) for (let k = 0; k < 5; k++) disc(c, 60 + r() * 80, 60 + r() * 80, 5, pickOf(r, ['#fff6da', '#f2c230', '#e58aa0']));
+      fill(c, (ix + iy) % 2 ? '#5e955d' : '#6d9e69', 0, 0, n, n);
+      for (const q of [16, 24, 138, 153]) {
+        fill(c, '#1d43262b', q, 0, 5, n);
+        fill(c, '#e6e89828', 0, q, n, 6);
+      }
+      fluff(c, n, r, 44, 'rgba(31,63,42,.43)', 14);
+      if (r() < 0.24) for (let k = 0; k < 3; k++) {
+        const x = 38 + r() * 124, y = 38 + r() * 124;
+        const petal = pickOf(r, ['#ffffdc', '#f1bd62', '#ed8992']);
+        for (let j = 0; j < 5; j++) disc(c, x + 9 * Math.cos(j * 1.257), y + 9 * Math.sin(j * 1.257), 6.5, petal);
+        disc(c, x, y, 5, '#82422b');
+      }
     },
   },
   board: planks(['#8a6f63', '#7d6459', '#94786a'], '#2c2030'),

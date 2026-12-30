@@ -15,7 +15,7 @@ const [STARVED, STARVED_AWAY] = [20, 45];
 /** Snapshots each threat is repeated in, in case the first ones are lost. */
 const TOLD = 4;
 /** What has to be heard of, even if a snapshot goes missing. The rest is sparks and noises. */
-const NEWS: ReadonlySet<GameEvent['e']> = new Set<GameEvent['e']>(['line', 'loot', 'talk', 'curio', 'solved', 'rescue', 'rest', 'fight', 'victory', 'voyage', 'zone', 'wipe', 'levelup', 'down', 'revived', 'chest', 'lit']);
+const NEWS: ReadonlySet<GameEvent['e']> = new Set<GameEvent['e']>(['line', 'loot', 'talk', 'curio', 'solved', 'snag', 'rescue', 'rest', 'fight', 'victory', 'voyage', 'zone', 'wipe', 'levelup', 'down', 'revived', 'chest', 'lit']);
 
 interface Seat {
   queue: PlayerInput[];
@@ -56,7 +56,7 @@ export function snapshot(w: World, events: GameEvent[] = w.events, brief = false
   const { tick, zone, graves, wind, fight, arena, puzzles, open, scene, wipe, rites } = w;
   const players = brief ? w.players.map(trimmed) : w.players;
   return {
-    tick, zone, players, wind, fight, arena, puzzles, open, scene, wipe, events, rites,
+    tick, zone, players, wind, fight, arena, puzzles, snags: w.snags.map((s) => ({ ...s })), open, scene, wipe, events, rites,
     graves: graves.filter((g) => g.zone === zone),
     enemies: w.enemies.filter((e) => players.some((p) => dist(p.x, p.y, e.x, e.y) < EARSHOT)).map(({ mem: _mem, ...e }) => ({ ...e, x: round(e.x), y: round(e.y), z: round(e.z) })),
     projectiles: w.projectiles.map((b) => ({ ...b, x: round(b.x), y: round(b.y), vx: round(b.vx), vy: round(b.vy), hit: [] })),

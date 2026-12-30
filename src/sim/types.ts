@@ -267,6 +267,8 @@ export interface Enemy {
     fed: number;
     /** Summoned: worth nothing, gone when the fight ends. */
     minion: boolean;
+    /** Called in by a snag. Can see from one edge of the encounter to the other. */
+    guard?: boolean;
     /** Where it goes on its rounds, and whether it is on the way out. */
     walk?: { x: number; y: number; out: boolean };
   };
@@ -372,6 +374,17 @@ export type Act =
 
 export type Fight = 'none' | 'active';
 
+/** A road encounter in progress. Only a finished one is kept in the story. */
+export interface SnagState {
+  /** Bits for the cut stitches or collected buttons, in map order. */
+  mask: number;
+  /** How many waves have arrived, and who is still standing. */
+  wave: number;
+  foes: number[];
+  /** Ticks until a wave arrives, a seam strikes again, or the speed bonus runs out. */
+  left: number;
+}
+
 /** `own` and `seq` say whose doing it was and what they pressed, if they are far away and will have seen it already. */
 export type GameEvent = Happening & { own?: number; seq?: number };
 export type Happening =
@@ -387,7 +400,8 @@ export type Happening =
   | { e: 'slip' | 'wound' | 'grand' | 'dodge' | 'heal' | 'special' | 'down' | 'revived' | 'levelup' | 'shoot' | 'use' | 'freed' | 'pinned' | 'hop' | 'land'; x: number; y: number; who: number }
   /** `id` is whoever it was that went. */
   | { e: 'poof'; x: number; y: number; id?: number }
-  | { e: 'launch' | 'splat' | 'slam' | 'bonk' | 'roar' | 'pins' | 'snare' | 'pickup' | 'break' | 'whoosh' | 'clank' | 'boom' | 'snap' | 'pop' | 'lever' | 'chest' | 'reveal' | 'boing' | 'lit' | 'honk'; x: number; y: number }
+  | { e: 'launch' | 'splat' | 'slam' | 'bonk' | 'roar' | 'pins' | 'snare' | 'break' | 'whoosh' | 'clank' | 'boom' | 'snap' | 'pop' | 'lever' | 'chest' | 'reveal' | 'boing' | 'lit' | 'honk'; x: number; y: number }
+  | { e: 'pickup'; x: number; y: number; who: number; n: number }
   /** Something was gained by one player. */
   | { e: 'loot'; who: number; what: 'weapon' | 'charm' | 'item' | 'wax'; id: string; n: number }
   | { e: 'talk'; who: number; npc: string }
@@ -395,6 +409,7 @@ export type Happening =
   | { e: 'curio'; x: number; y: number; who: number; id: string; first: boolean }
   /** Part of a puzzle answered. `n` climbs as it goes right. */
   | { e: 'chime'; x: number; y: number; n: number }
+  | { e: 'snag'; x: number; y: number; index: number; buttons: number; swift: boolean }
   | { e: 'solved'; x: number; y: number }
   /** One of the Seamstress's helpers was cut loose. */
   | { e: 'rescue'; x: number; y: number; ally: AllyId }
@@ -426,6 +441,7 @@ export interface World {
   flags: string[];
   /** How far along each of this zone's puzzles is: see puzzles.ts. */
   puzzles: number[][];
+  snags: SnagState[];
   /** Bitmask over zone.floor: which conditional floors exist right now. */
   open: number;
   /** Times the story has been finished. Each one makes everything harder. */
@@ -436,6 +452,8 @@ export interface World {
   scene: { id: string; t: number; votes: number[] } | null;
   /** A scene waiting for the dust to settle. */
   next: { id: string; in: number } | null;
+  /** A rescue during the victory call gets its own turn after the keeper. */
+  replies: string[];
   /** Counts up once everyone is down. */
   wipe: number;
   /** Events since the last drain. */

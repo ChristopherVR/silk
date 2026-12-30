@@ -19,8 +19,8 @@ export interface Place extends Partial<ZonePlan> {
  * No two are the same kind of place: each has a shape, a floor, a cast and a trick (boats, ribbons,
  * burners, trains, presses, the dark, turning rings, ice) that none of the others has.
  *
- * Each is big enough to get lost in: a worn trail runs from the first lamp to the boss, and
- * everything worth having is off it. The rule for a mini-boss is that nobody meets one by accident.
+ * A trail runs from the first lamp to the boss. Road encounters pay for the next lamp,
+ * while the best finds are off the trail. Nobody meets a mini-boss by accident.
  * test/zones.test.ts holds them all to that. `pnpm sheet map:drawer` draws one from above.
  */
 export abstract class Place {
@@ -62,6 +62,13 @@ export abstract class Place {
   plan(): ZonePlan {
     const { map: _map, scatter, ...parts } = this;
     const plan: ZonePlan = { ...parts, props: [...this.props] };
+    // The keeper lets go of the way back. Across the ring from the captives, away from its entrance.
+    const ring = plan.arenas.find((a) => a.id === plan.keeper);
+    const home = plan.exits[0];
+    if (ring && home && plan.snags) plan.exits = [...plan.exits, {
+      x: ring.x + Math.round(ring.r * 0.55), y: ring.y - Math.round(ring.r * 0.24),
+      to: home.to, lamp: home.lamp, label: home.label, art: 'return', after: ring.id,
+    }];
     return scatter ? dress(plan, scatter) : plan;
   }
 }

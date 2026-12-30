@@ -1,4 +1,6 @@
 import { CURIO_ART } from './curios.ts';
+import { detail } from './paint.ts';
+import { sheen } from './brass.ts';
 import { INK, blob, blobPath, gouache, hose, line, pen, pieEye, round, star, type Ctx, type Pt } from './ink.ts';
 
 /** Puzzle parts and curios. Same rules as props.ts: origin at the base centre, `i` picks the state. */
@@ -306,20 +308,22 @@ export const FOUND: Record<string, Draw> = {
     gouache(c, box(c, -50, -70, 100, 20, 6), '#d8794f', { line: 5.5, dx: -4, dy: -4 });
     if (!i) blob(c, round(0, -70, 42, 8, r), '#4a2c20', { line: 4, shade: 0 });
   },
-  /** A brass spring with a button on top. i = 1 just after it has gone off. */
+  /** A button on a steel spring. Each drawing changes the pitch of the coil. */
   boinger: (c, i, r) => {
-    const h = i ? 66 : 26;
-    blob(c, round(0, 0, 46, 20, r, 0.01), '#5b3a24', { line: 5.5 });
+    const h = [26, 70, 62, 47, 31, 19, 17, 22, 28, 30, 28][i] ?? 26;
+    if (!detail(c, 'plinth', -51, -23, 102, 42)) blob(c, round(0, 0, 46, 20, r, 0.01), '#5b3a24', { line: 5.5 });
+    const steel = sheen(c, -34, 0, 68, 9, ['#242639', '#fcf7da', '#77899a', '#b7d9db', '#fff8d9', '#364256']);
     for (let k = 0; k < 4; k++) {
       c.beginPath();
-      c.ellipse(0, -4 - (k / 4) * h, 30, 11, 0, 0, Math.PI * 2);
+      c.ellipse(0, -4 - (k / 4) * h, 30, 11, -0.09, 0, Math.PI * 2);
       c.lineWidth = 11;
       c.strokeStyle = INK;
       c.stroke();
       c.lineWidth = 5;
-      c.strokeStyle = '#c9ccd0';
+      c.strokeStyle = steel;
       c.stroke();
     }
+    if (detail(c, 'plunger', -48, -h - 28, 96, 44)) return;
     blob(c, round(0, -h - 6, 42, 18, r, 0.01), '#d8432f', { line: 6, dx: -4, dy: -4 });
     for (const [x, y] of [[-9, -3], [9, -3], [-9, 3], [9, 3]] as const) blob(c, round(x, y - h - 6, 3.4, 2.4, r), INK, { line: 0, shade: 0 });
   },

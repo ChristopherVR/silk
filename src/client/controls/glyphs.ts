@@ -1,4 +1,5 @@
 import { el } from '../ui.ts';
+import { settings } from '../settings.ts';
 import { ACTIONS, codesFor, type ActionId } from './bindings.ts';
 import { isPad, layoutOf, padOf, type Device } from './input.ts';
 import type { Brand } from './pads.ts';
@@ -91,12 +92,14 @@ const TOUCH: Partial<Record<ActionId | 'move', string>> = {
 export const styleOf = (d: Device): Style => (d === 'touch' ? 'touch' : isPad(d) ? (padOf(d)?.brand ?? 'plain') : 'key');
 
 /** Tags for the key that does something, on the device in somebody's hands. */
-export function keyFor(d: Device, what: ActionId | 'move'): string {
+export function keyFor(d: Device, what: ActionId | 'move', alternatives = false): string {
   const style = styleOf(d);
-  if (style === 'touch') return tag(style, TOUCH[what] ?? ACTIONS[what as ActionId].does);
+  if (style === 'touch') return tag(style, what === 'move' && settings.lefty ? 'Right thumb' : TOUCH[what] ?? ACTIONS[what as ActionId].does);
   const layout = layoutOf(d);
   if (what === 'move') return style === 'key' ? (['up', 'left', 'down', 'right'] as const).map((id) => codesFor(layout, id)[0]).filter((c) => c !== undefined).map((c) => tag(style, c)).join('') : tag(style, 'move');
-  const code = codesFor(layout, what)[0];
+  const codes = codesFor(layout, what);
+  if (alternatives && d === 'keys' && codes.length > 1) return codes.map(code => tag(style, code)).join(' or ');
+  const code = codes[0];
   // Somebody has taken every key off it.
   return code === undefined ? `(${ACTIONS[what].does}: no key)` : tag(style, code);
 }

@@ -1,5 +1,29 @@
 import { Filter, defaultFilterVert } from 'pixi.js';
 
+/** A slip of warm light around the hero's actual outline, even when
+ * both coats have the same colour. Only the occluded copy uses it. */
+export function createRim() {
+  const rim = /* glsl */ `
+precision highp float;
+in vec2 vTextureCoord;
+out vec4 finalColor;
+uniform sampler2D uTexture;
+uniform vec4 uInputSize;
+uniform vec4 uInputClamp;
+
+void main() {
+  vec4 centre = texture(uTexture, vTextureCoord);
+  float edge = centre.a;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.785398163;
+    vec2 p = vTextureCoord + 2.1 * uInputSize.zw * vec2(cos(a), sin(a));
+    edge = max(edge, texture(uTexture, clamp(p, uInputClamp.xy, uInputClamp.zw)).a);
+  }
+  finalColor = centre + vec4(1.0, .876, .57, 1.0) * (edge - centre.a);
+}`;
+  return Filter.from({ gl: { vertex: defaultFilterVert, fragment: rim, name: 'hero-rim' }, padding: 3, resolution: 'inherit' });
+}
+
 /** The projector: warm stock, grain, gate weave, dust, scratches and a soft bloom. */
 const fragment = /* glsl */ `
 precision highp float;
@@ -33,9 +57,9 @@ void main() {
   float seed = fract(uFrame * 0.6180339);
   vec2 weave = vec2(noise(vec2(uFrame * 0.7, 1.0)), noise(vec2(uFrame * 0.7, 9.0))) - 0.5;
   weave *= uGrain;
-  vec2 c = vTextureCoord + weave * px * 1.6;
+  vec2 c = vTextureCoord + weave * px * 0.65;
 
-  vec2 off = (uv - 0.5) * px * (1.6 + uPunch * 9.0);
+  vec2 off = (uv - 0.5) * px * (0.45 + uPunch * 7.0);
   vec3 col = vec3(at(c + off).r, at(c).g, at(c - off).b);
 
   vec3 halo = vec3(0.0);
@@ -44,21 +68,23 @@ void main() {
     halo += at(c + vec2(cos(a), sin(a)) * px * 7.0);
   }
   // A shallow lens: the top and foot of the picture go a little soft, like a photographed model.
-  col = mix(col, halo / 8.0, smoothstep(0.3, 0.52, abs(uv.y - 0.52)) * 0.7);
-  col += max(halo / 8.0 - 0.62, 0.0) * 0.45;
+  col = mix(col, halo / 8.0, smoothstep(0.35, 0.53, abs(uv.y - 0.52)) * 0.42);
+  col += max(halo / 8.0 - 0.71, 0.0) * 0.39;
 
   float lum = dot(col, vec3(0.3, 0.59, 0.11));
-  col = mix(vec3(lum), col, 0.92 - uDull * 0.34);
-  col = col * vec3(1.04, 0.985, 0.88) + vec3(0.030, 0.018, 0.012);
+  col = mix(vec3(lum), col, 1.09 - uDull * 0.23);
+  // Cool shadow, honey-coloured highlight. Preserve the contrast in the ink.
+  col = col * vec3(1.055, 1.022, 0.98) + vec3(-0.009, -0.004, 0.013);
+  col += vec3(0.05, 0.016, -0.027) * smoothstep(0.5, 0.95, lum);
 
   float grain = hash(uv * vec2(911.0, 733.0) + seed * 7.0) - 0.5;
   float blotch = noise(uv * 7.0 + seed * 40.0) - 0.5;
-  col += (grain * 0.085 + blotch * 0.022) * uGrain;
+  col += (grain * 0.044 + blotch * 0.012) * uGrain;
 
   float lane = floor(uFrame / 9.0);
   float sx = hash(vec2(lane, 3.7));
   float scratch = smoothstep(0.0011, 0.0, abs(uv.x - sx - (noise(vec2(uv.y * 5.0, lane)) - 0.5) * 0.004));
-  col += uGrain * scratch * 0.13 * step(0.62, hash(vec2(lane, 8.1)));
+  col += uGrain * scratch * 0.06 * step(0.8, hash(vec2(lane, 8.1)));
   vec2 speck = vec2(hash(vec2(uFrame, 1.3)), hash(vec2(uFrame, 5.9)));
   vec2 d = (uv - speck) * vec2(uOutputFrame.z / uOutputFrame.w, 1.0);
   col *= 1.0 - uGrain * 0.75 * smoothstep(0.0055, 0.003, length(d) + noise(uv * 300.0) * 0.003) * step(0.55, seed);

@@ -32,7 +32,7 @@ const oval = (c: Ctx, y: number, rx: number, fill: string, w = 6) => {
 /** How wide each is drawn, if it is not the usual 62. */
 export const WIDTH: Record<string, number> = { pin: 34, nail: 34, bigpeg: 40, bead: 52, stack: 54, chime: 56, mushroom: 50, tree: 58, house: 62, tower: 62, post: 62, book: 70, saucepan: 70, wool: 66, trunkcase: 74, chimney: 70, bottle: 48, spring: 48, candle: 40 };
 /** How many sorts of it there are. */
-export const SORTS: Record<string, number> = { house: 4, book: 3, bead: 4, reel: 4, linen: 3, jamjar: 3, wool: 3, tree: 2, bigpeg: 3, stack: 3, mushroom: 2, fir: 2 };
+export const SORTS: Record<string, number> = { spool: 2, house: 4, book: 3, bead: 4, reel: 4, linen: 3, jamjar: 3, wool: 3, tree: 2, bigpeg: 3, stack: 3, mushroom: 2, fir: 2 };
 
 export const SCENES: Record<string, Draw> = {
   // ---------------------------------------------------------------- the drawer

@@ -158,7 +158,9 @@ test('on a stage, a jump and the needle are there at once, and once only', () =>
 
 const TRIED: BossKind[] = ['baron', 'cactus', 'prima', 'flora', 'panto', 'undertow', 'rumble'];
 /** The same bot, watching the same screen a guest would. It does this well in the room itself. */
-test.concurrent.each(TRIED)('%s is as fair a fight from half a second away', (kind) => {
+// These are synchronous simulations. Running them in one concurrent batch
+// charges the first duel for every other duel blocking the same worker.
+test.each(TRIED)('%s is as fair a fight from half a second away', (kind) => {
   const lines: Line[] = [HALF_A_SECOND, { oneWay: 22, jitter: 8, loss: 0.05 }];
   for (const line of lines) {
     let wins = 0;

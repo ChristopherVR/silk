@@ -24,14 +24,16 @@ export async function addPicture(key: string, uri: string): Promise<boolean> {
 export const hasPicture = (key: string | undefined): key is string => !!key && pictures.has(key);
 
 /** Fit a picture in a w by h box whose bottom centre is x, y. */
-export function drawPicture(c: Ctx, key: string, x: number, y: number, w: number, h: number): void {
+export function drawPicture(c: Ctx, key: string, x: number, y: number, w: number, h: number, expression?: number): void {
   const img = pictures.get(key);
   if (!img) {
     c.fillStyle = INK;
     c.fillRect(x - w / 4, y - h / 2, w / 2, h / 2);
     return;
   }
-  const k = Math.min(w / img.naturalWidth, h / img.naturalHeight);
-  const [iw, ih] = [img.naturalWidth * k, img.naturalHeight * k];
-  c.drawImage(img, x - iw / 2, y - ih, iw, ih);
+  const sheet = expression !== undefined;
+  const sw = img.naturalWidth / (sheet ? 3 : 1), sh = img.naturalHeight / (sheet ? 2 : 1);
+  const sx = sheet ? (expression % 3) * sw : 0, sy = sheet && expression >= 3 ? sh : 0;
+  const k = Math.min(w / sw, h / sh);
+  c.drawImage(img, sx, sy, sw, sh, x - sw * k / 2, y - sh * k, sw * k, sh * k);
 }

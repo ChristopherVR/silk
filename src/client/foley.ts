@@ -59,6 +59,7 @@ export function playEvent(e: GameEvent, view: View): void {
     case 'curio': return e.first ? sting('found', 2) : fx('page');
     // Up a pentatonic scale, so any order sounds as if it is getting somewhere.
     case 'chime': return fx('chime', { at, rate: [1, 1.122, 1.26, 1.498, 1.682, 2][Math.min(5, e.n)]! });
+    case 'snag': return sting('found', e.swift ? 3 : 2);
     case 'rescue':
       fx('snap', { at });
       return sting('found', 3);

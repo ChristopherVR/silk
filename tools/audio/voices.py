@@ -12,15 +12,13 @@ silences. The voice itself is a blend of Kokoro voices, reshaped in Praat: `size
 resonances (a bigger or smaller body) apart from the pitch, so characters do not sound like
 one actor on a fast or slow tape.
 
-Lines recorded with ElevenLabs (eleven.py) are left alone until their words or direction change.
+Lines in the Sound and ElevenLabs sessions are left alone until their words or direction change.
 """
 import hashlib, json, os, re, subprocess, sys
 from pathlib import Path
 
 import numpy as np
-import parselmouth
 import soundfile as sf
-from parselmouth.praat import call
 from scipy.signal import butter, fftconvolve, sosfilt
 
 HERE = Path(__file__).resolve().parent
@@ -171,6 +169,8 @@ def mix(kokoro, blend, whisper):
 
 def act(kokoro, words, moods, who):
     """One sentence, with the pitch line redrawn: moved, widened about its middle, and bent at the end."""
+    import parselmouth
+    from parselmouth.praat import call
     pace, up, wide, gain, whisper, fall = 1.0, 0.0, 1.0, 0.0, 0.0, 0.0
     for m in moods:
         a = MOODS[m]
@@ -286,7 +286,8 @@ def read_ledger():
 def write_ledger(done):
     """The ledger, and the times the server waits for."""
     LEDGER.write_text(json.dumps(done, indent=1) + '\n', newline='\n')
-    by = [n for n, there in (('Kokoro', [v for v in done.values() if v.get('by') != 'eleven']), ('ElevenLabs', [v for v in done.values() if v.get('by') == 'eleven'])) if there]
+    names = {'kokoro': 'Kokoro', 'eleven': 'ElevenLabs', 'sound': 'OpenAI Sound'}
+    by = list(dict.fromkeys(names[v.get('by', 'kokoro')] for v in done.values()))
     body = ''.join(f"  {k}: {v['ticks']},\n" for k, v in done.items())
     (ROOT / 'src/sim/voice.gen.ts').write_text(
         '/** Written by tools/audio/voices.py: how long each recording runs, in ticks. */\n'
@@ -315,7 +316,7 @@ def main() -> None:
         stamp = hashlib.sha256(json.dumps([RECIPE, line['who'], line['text'], line['how'], who, moods, ROOMS[who['room']]]).encode()).hexdigest()[:16]
         target = OUT / f'{name}.opus'
         old = ledger.get(name)
-        if old and target.exists() and (old['words'] == words_of(line) if old.get('by') == 'eleven' else old['stamp'] == stamp):
+        if old and target.exists() and (old['words'] == words_of(line) if old.get('by') in ('eleven', 'sound') else old['stamp'] == stamp):
             done[name] = old
             continue
         kokoro = kokoro or Kokoro(str(kit / 'kokoro.onnx'), str(kit / 'voices.bin'))

@@ -1,5 +1,5 @@
 import { chart, type Dressing } from '../chart.ts';
-import { lever, beat } from './kit.ts';
+import { lever, beat, fight, cut, run, prop, rect } from './kit.ts';
 import { Place, type Part } from './place.ts';
 
 /** Out of doors in January. Everything slides, and what does not slide is about to fall on you. */
@@ -16,11 +16,24 @@ export class Windowsill extends Place {
   }, [
     'bank lake 320 ~snow', 'lake moss 200 ~snow', 'lake slate 230 ~snow', 'slate tile 200 ~snow', 'tile lead 200 ~snow', 'lead top 260 ~snow', 'top foot 330 ~ice', 'foot crow 300 ~snow', 'crow pot 190 ~snow', 'crow vane 130', 'ledge potting 200 ~snow', 'lake crow 120 lever:sill ~snow', 'potting saucer 75 puzzle:pots',
   ], {
-    rooms: { ledge: [-500, 4100, 8000, 1200, 'snow'], slate: [1200, 1000, 2100, 1500, 'slate'], tile: [3500, -100, 1900, 1500, 'slate'], lead: [5800, -1100, 1900, 1500, 'slate'] },
+    rooms: { ledge: [-500, 4100, 1730, 1200, 'snow'], banked: [-3220, 4100, 2560, 1200, 'snow'], drift: [2160, 4060, 2550, 1030, 'snow'], slate: [1200, 1000, 2100, 1500, 'slate'], tile: [3500, -100, 1900, 1500, 'slate'], lead: [5800, -1100, 1900, 1500, 'slate'] },
+    more: [rect(-2020, 3570, -1240, 4100), rect(230, 3790, 1000, 4260), { kind: 'lane', x: -510, y: 650, x2: 1210, y2: -2740, r: 145, skin: 'snow', needs: 'snag:lace' }],
     skins: { lake: 'snow', moss: 'snow', crow: 'slate', pot: 'snow', potting: 'snow', cloud: 'snow', saucer: 'snow' }, pts: { bank: [-2300, 3700], top: [5000, -2600], foot: [-2900, -2900] },
   });
 
   floor: Part<'floor'> = this.map.floor;
+  props: Part<'props'> = [
+    ...prop('fir', 131, [-1070, 4450], [-630, 3740], [-3420, 4040], [-940, 1600], [-3320, 820], [-3130, 2470]),
+    ...prop('frostpot', 94, [-1130, 3610], [-1880, 2260], [-1180, 410], [-3890, -2900]),
+    ...prop('snowball', 81, [-920, 4350], [-870, 3670], [-2280, 100], [600, 1400]),
+    ...prop('chimney', 120, [2850, -380], [3540, 460], [5990, -1550], [930, 540]),
+  ];
+  snags = [
+    fight('sash', 'Snow patrol', 46, [-1360, 3900], [['robin', -1540, 3940], ['flake', -1290, 3780]], [['snowman', -1670, 3850], ['robin', -1350, 4010]]),
+    run('skate', 'Figure skating', 64, 7, [-2320, 2500], [-2090, 2170], [-1780, 1890], [-1510, 1600], [-1290, 1290], [-1010, 1080]),
+    cut('lace', 'The snow bridge', 70, [-880, 800], [-490, 980]),
+    run('toboggan', 'The long slide', 94, 11, [1130, -2630], [550, -2760], [0, -2810], [-640, -2790], [-1260, -2810], [-1810, -2860], [-2430, -2880]),
+  ];
   trails: Part<'trails'> = [
     [[-900, 4100], [-2300, 3500], [-2300, 2700]],
     [[-600, 1050], [1200, 1000], [3500, -100], [5800, -1100], [5000, -2600]],

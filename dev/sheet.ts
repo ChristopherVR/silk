@@ -2,6 +2,7 @@ import '@fontsource/ranchers';
 import '@fontsource/limelight';
 import { drawBoss, BOSS_FRAMES, type BossAnim } from '../src/client/art/boss.ts';
 import { drawPlate } from '../src/client/art/cards.ts';
+import { loadPaint } from '../src/client/art/paint.ts';
 import { drawGround, groundBox } from '../src/client/art/ground.ts';
 import { SQUASH, px, py } from '../src/client/iso.ts';
 import { HERO_FRAMES, drawHero, type HeroAnim } from '../src/client/art/hero.ts';
@@ -24,6 +25,8 @@ import { openMask, zoneById } from '../src/sim/zone.ts';
 
 await document.fonts.load('44px Ranchers');
 const [show, arg] = (new URLSearchParams(location.search).get('show') ?? 'bosses').split(':');
+
+await loadPaint(undefined, true);
 
 function grid(cells: { name: string; draw: (c: Ctx) => void }[], w: number, h: number, ox: number, oy: number, k: number): void {
   const cols = Math.floor(1600 / w);

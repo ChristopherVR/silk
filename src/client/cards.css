@@ -1,0 +1,350 @@
+/* The illustrated programmes, the lamp ledger and the map. */
+.veil {
+  --paper: #ffefc8;
+  --copper: #a56a32;
+  --brass: #f6c270;
+  --deep: #0c292c;
+  --velvet: radial-gradient(ellipse at top, #25625c, #103437 74%, #0b2629);
+  --trim: 0 1px 0 1px #3e1c13, 0 3px 0 #31191442, inset 0 0 0 2px #160d1230;
+  scrollbar-color: #a76635 #c3853629;
+}
+.veil:not(.low) { background: radial-gradient(ellipse, #06131740, #070e19aa); }
+/* A phone call can carry on under a map or a lamp visit. The same caption
+   gets its own row here, out of the scrolling list and the controls. */
+body .veil:has(> .words) {
+  grid-template-rows: minmax(0, 1fr) minmax(76px, auto);
+  row-gap: 15px;
+}
+body .veil:has(> .words) > .card { min-height: 0; max-height: 100%; overflow-y: auto; }
+body .veil > .words.friend {
+  position: relative; inset: auto; translate: none; margin: 0;
+  width: min(820px, 100%); max-width: 100%; padding: 8px 15px;
+  font-size: 19px; line-height: 1.2; text-wrap: balance; pointer-events: none;
+}
+@media (min-width: 720px) and (min-height: 600px) {
+  body:not(.touch) .veil > .words.friend { text-align: left; padding-left: 5.4em; text-wrap: pretty; }
+  body:not(.touch) .veil > .words.friend b { display: inline; margin-right: .6em; }
+  body:not(.touch) .veil > .words.friend canvas.locket { width: 4.3em; left: .3em; }
+}
+@media (max-height: 599px), (max-width: 719px), (pointer: coarse) {
+  body .veil:has(> .words) { grid-template-rows: minmax(0, 1fr) minmax(52px, auto); row-gap: 12px; }
+  body .veil > .words.friend { font-size: 16px; padding: 5px 10px; }
+  body .veil > .words.friend canvas { display: none; }
+  body .veil > .words.friend b { display: inline; margin-right: .45em; }
+}
+.veil .card {
+  --red: #9e291c;
+  background:
+    repeating-linear-gradient(108deg, #bc7a310a 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse, #fff4d7, #f9e6b8 74%, #e6b470);
+  border: 3px solid #f5c784;
+  box-shadow: 0 0 0 2px #583116, 0 0 0 5px #192224, 0 0 0 6px #e2a047, 0 13px 32px 4px #08090d94,
+    inset 0 0 0 4px #1e4540, inset 0 0 0 6px #d49545, inset 0 0 0 8px #4e2518, inset 0 0 28px #ae631c88;
+  border-radius: 18px;
+}
+.veil .card > h2 { margin-bottom: 13px; color: #8d2619; text-shadow: 0 2px #fffcdd; }
+.veil .btn, .veil .card .opt {
+  border-width: 2px; border-color: #96602c; border-radius: 7px; box-shadow: 0 2px 0 #3d1d152e;
+  transition: filter 100ms ease-out, translate 90ms ease-out;
+}
+.veil .btn:where(.tab, .item, .cell, .bind, .hero), .veil .card .opt {
+  background: linear-gradient(155deg, #fff8df, #f9e9c9);
+}
+.veil .btn:where(.tab, .item, .hero)[aria-pressed="true"], .veil .btn.item.on {
+  background: linear-gradient(#ffde8a, #f0b84d); color: #3c170e;
+}
+.veil .card > .btn:not(.plain), .veil .row > .btn:not(.plain), .veil .btn.main, .veil .seat .btn.ok {
+  color: #fff1cf; border: 2px solid var(--brass); background: linear-gradient(#26635e, #113738);
+  text-shadow: 0 2px 1px #0b141d75; box-shadow: var(--trim);
+}
+.veil .card .btn.main:not(.plain) { background: linear-gradient(#e75229, #a02517); color: #fff3cc; }
+.veil .card > .btn.main:not(.plain) { border-radius: 16px 6px; }
+.veil .btn:where(:hover, :focus):not([aria-disabled="true"]) { filter: brightness(1.06); }
+.veil .btn:focus, .veil input:focus-visible { outline: 3px solid #0f5553; outline-offset: 2px; }
+.veil .btn.plain, .veil .btn.turn { box-shadow: none; border-color: transparent; }
+
+/* A speaker can be recognised by the same costume on the green and in close-up. */
+.veil .dialogue {
+  width: min(890px, 100%); display: grid; text-align: left;
+  grid-template-columns: clamp(115px, 21%, 161px) minmax(0, 1fr);
+  align-items: center; column-gap: clamp(20px, 3vw, 32px); row-gap: 11px; padding: 25px 34px 21px;
+}
+.dialogue .cameo {
+  grid-row: 1 / 3; aspect-ratio: 1; border: 2px solid #4b291d; border-radius: 50%;
+  box-shadow: 0 0 0 3px #febf52, 0 0 0 5px #6a3416, inset 0 0 0 2px #e69d4f, inset 0 -10px 20px #24141ac7;
+  background: radial-gradient(ellipse at 45% 43%, #87c3a2, #20615c 55%, #0e292d 88%);
+}
+.dialogue canvas { display: block; width: 108%; margin: -5% 0 0 -4%; filter: drop-shadow(1px 4px 2px #160c155c); }
+.dialogue h2 { font-size: clamp(26px, 3.2vw, 35px); color: #8c2318; margin: 0 0 5px; text-shadow: 0 2px #fffce3; }
+.dialogue p { margin: 0; font-size: clamp(18px, 2.2vw, 24px); text-wrap: pretty; line-height: 1.23; }
+.veil .dialogue > .btn.main { justify-self: end; min-width: 150px; padding: 6px 25px; font-size: 21px; margin: 0; }
+@media (max-width: 610px), (max-height: 500px) {
+  .veil .dialogue { grid-template-columns: 83px minmax(0, 1fr); column-gap: 20px; row-gap: 9px; padding: 17px 22px; }
+  .dialogue h2 { font-size: 23px; }
+  .dialogue p { font-size: 17px; }
+  .veil .dialogue > .btn.main { min-width: 116px; font-size: 17px; padding: 5px 15px; }
+}
+@media (max-width: 455px) {
+  .veil .dialogue { grid-template-columns: 58px minmax(0, 1fr); }
+  .dialogue .reply { display: contents; }
+  .dialogue .cameo { grid-row: 1; }
+  .dialogue p, .veil .dialogue > .btn.main { grid-column: 1 / -1; }
+  .veil .dialogue > .btn.main { width: 100%; }
+}
+
+/* The nine patches form a single sampler. Use the whole page in both orientations. */
+.book.patches {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(48px, 1fr));
+}
+.patches .btn.cell {
+  display: flex; align-items: center; gap: 4px; padding: 3px 7px;
+  background: var(--velvet); color: var(--paper);
+}
+.patches .btn.cell.lost { background: #d9b47833; color: #5d3822; border: 2px dashed #a97545; box-shadow: none; }
+.patches .btn.cell canvas { width: min(46%, 13vh, 122px); height: auto; aspect-ratio: 1; }
+.patches .btn.cell small { min-height: 0; font-size: clamp(16px, 2.6vh, 23px); text-align: left; }
+.patches .btn.cell span {
+  display: block; font: bold clamp(12px, 1.9vh, 15px)/1.25 'Trebuchet MS', sans-serif;
+  color: #ffcf73; word-spacing: 0; margin-top: 4px;
+}
+.patches .btn.cell.lost span { color: #6c462b; }
+@media (max-height: 610px) {
+  .book.patches { gap: 6px; padding: 4px; grid-template-rows: repeat(3, minmax(42px, 1fr)); }
+  .patches .btn.cell { padding-block: 0; }
+  .patches .btn.cell span { margin-top: 1px; }
+  .patches .btn.cell canvas { width: min(38%, 11vh); }
+}
+@media (max-width: 700px) and (min-height: 540px) {
+  .book.patches { gap: 6px; grid-template-rows: repeat(3, minmax(108px, 1fr)); }
+  .patches .btn.cell { flex-direction: column; justify-content: center; padding: 2px 1px; gap: 0; }
+  .patches .btn.cell small { font-size: clamp(13px, 3.6vw, 17px); text-align: center; }
+  .patches .btn.cell span { margin-top: 2px; font-size: 11px; }
+  .patches .btn.cell canvas { width: min(94%, 9vh); }
+}
+.veil .btn.map { border-color: #623619; }
+.veil .card.panel { padding: 15px 20px 21px; max-height: calc(100dvh - 44px - var(--b) - var(--t)); }
+.panel-head {
+  flex-shrink: 0; display: flex; align-items: center; gap: 18px; margin: 0 -6px 13px;
+  padding: 8px 20px; border-radius: 9px 9px 5px 5px; border: 2px solid #855627; background: var(--velvet);
+  color: #fff0ce; text-align: left; text-shadow: 0 2px 2px #170c0e;
+  outline: 1px dashed #e7b05f99; outline-offset: -6px;
+}
+.panel-head .player-art {
+  flex: none; width: 90px; aspect-ratio: 1; margin-block: 2px; border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 27%, #ffecaa, var(--c));
+  border: 2px solid #efb955; box-shadow: 0 0 0 2px #492713, 0 0 0 3px #ffe2a0, inset 0 0 8px #35090675;
+  overflow: hidden;
+}
+.player-art canvas { width: 100%; height: auto; display: block; }
+.panel-head .caption { flex: 1; min-width: 0; }
+.panel-head h2 { font-size: clamp(24px, 4vw, 36px); margin: 2px 0 5px; color: var(--paper); }
+.panel-head .caption span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--brass); font-size: 18px; }
+.panel .purse { display: grid; gap: 5px; margin: 0; }
+.panel .purse span, .panel .item .side { display: flex; align-items: center; gap: 6px; }
+.panel .purse b { font-weight: 400; color: #ffe0a5; }
+.panel .purse .token, .panel .side .token { width: 25px; height: 25px; }
+.panel .purse small { font: 15px 'Trebuchet MS', sans-serif; }
+.veil .panel .tabs { gap: 7px; padding-inline: 5px; }
+.veil .panel .tab {
+  font-size: 19px; border: 1px solid #b17b3d; padding: 7px 5px; background: #f6da9e;
+  color: #57301d; border-radius: 5px 5px 12px 12px;
+}
+.veil .panel .tab[aria-pressed="true"] { background: var(--velvet); color: #ffdf89; box-shadow: var(--trim); }
+.panel .hint { font-size: 16px; margin: 14px 0 1px; color: #57301d; }
+.panel .list { min-height: 0; padding: 6px; scroll-padding: 7px; gap: 9px; }
+.panel .item { min-width: 0; border: 1px solid #aa7032; padding: 8px 16px; gap: 18px; font-size: 22px; }
+.panel .item b { color: #562915; }
+.panel .item small { color: #4c392f; font-size: 15px; margin-top: 3px; }
+.panel .item .pic { width: 55px; height: 55px; filter: drop-shadow(0 2px 1px #5b25084f); }
+.panel .item .side .token { width: 1.15em; height: 1.15em; }
+.panel .item .side { justify-content: end; }
+.panel .item[aria-disabled="true"] .side { color: #745439; }
+.panel .item[aria-disabled="true"]:not(.on) .token { opacity: .92; }
+.panel .item:not([aria-disabled="true"]):hover { border-color: #206955; }
+.panel > .btn.main { flex-shrink: 0; align-self: center; width: min(410px, 94%); padding-block: 7px; margin-top: 13px; }
+@media (max-width: 640px), (max-height: 590px) {
+  .veil .card.panel { padding: 11px 13px 14px; max-height: calc(100dvh - 30px - var(--t) - var(--b)); }
+  .panel-head { padding: 7px 12px; gap: 10px; margin: 0 0 9px; }
+  .panel-head h2 { display: block; font-size: 23px; margin: 0 0 2px; }
+  .panel .purse { gap: 2px; }
+  .panel .purse span { gap: 4px; }
+  .panel-head .caption span, .panel .purse { font-size: 15px; }
+  .panel-head .player-art { width: 54px; }
+  .panel .purse .token, .panel .side .token { width: 18px; height: 18px; }
+  .panel .item { padding: 5px 9px; gap: 9px; font-size: 18px; }
+  .panel .item small { font-size: 14px; margin-top: 1px; }
+  .panel .item .pic { width: 40px; height: 40px; }
+  .panel .list { gap: 5px; margin-top: 5px; }
+  .panel .hint { margin: 6px 0 0; font-size: 14px; line-height: 1.25; }
+  .veil .panel .tabs { gap: 5px; }
+  .veil .panel .tab { font-size: 16px; padding: 7px 4px; }
+  .panel > .btn.main { margin-top: 7px; padding-block: 5px; }
+}
+@media (max-width: 520px) {
+  .panel .purse small { position: absolute; clip-path: inset(50%); }
+  .panel-head h2 { font-size: 21px; }
+  .panel-head .player-art { width: 43px; }
+  .veil .panel .tab { flex: 1 1 29%; }
+  .panel .item small { font-size: 13px; }
+}
+@media (max-height: 520px) {
+  .veil { padding: calc(12px + var(--t)) calc(14px + var(--r)) calc(12px + var(--b)) calc(14px + var(--l)); }
+  .veil .card > h2 { margin-bottom: 5px; }
+  .panel-head { padding: 5px 15px; }
+  .panel-head .player-art { width: 37px; }
+  .panel .caption, .panel .purse { display: flex; align-items: center; gap: 12px; }
+  .panel-head h2 { font-size: 20px; }
+  .panel .purse small { font-size: 13px; }
+  .panel .list { margin-top: 2px; }
+  .panel .item { padding-block: 3px; }
+  .panel .item .pic { width: 35px; height: 35px; }
+  .panel .item small { font-size: 13px; }
+  .veil .panel .tab { font-size: 16px; padding-block: 5px; }
+  .panel > .btn.main { margin-top: 3px; padding-block: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .veil .btn { transition: none; } }
+.calm .veil .btn { transition: none; }
+
+/* The pause card gives the goal and the two kinds of progress at a glance. */
+.progress {
+  padding: 16px; background: var(--velvet); color: #fff4d2; border-radius: 12px;
+  outline: 1px dashed #dbb3659c; outline-offset: -6px;
+}
+.progress b { font-size: 24px; font-weight: 400; }
+.milestones { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 5px; font-size: 18px; color: #ffd683; }
+.milestones .pins { clip-path: none; background: none; border: 0; padding: 0; gap: 5px; }
+.milestones .pins i { width: 14px; height: 14px; }
+.progress .guidance { display: block; margin-top: 6px; font: 16px/1.25 'Trebuchet MS', sans-serif; word-spacing: 0; }
+.veil .card:has(> .progress) > .btn { padding-block: 7px; margin-top: 10px; }
+
+/* Keep the active route beside the chart, even with a long list of lamp tabs. */
+.veil .card:has(> .map-spread) { width: min(1130px, 100%); }
+.map-spread { display: flex; align-items: stretch; gap: 14px; margin-top: 8px; }
+.map-spread .chart {
+  flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr); margin: 0;
+  border: 2px solid #906441; box-shadow: inset 0 0 16px #04171b99;
+  background: repeating-linear-gradient(32deg, transparent 0 32px, #e9c57615 32px 33px),
+    repeating-linear-gradient(-32deg, transparent 0 32px, #e9c57615 32px 33px), radial-gradient(ellipse, #356d68, #113136);
+}
+.map-spread .chart canvas { max-height: 55vh; }
+.places.tabs { flex-wrap: nowrap; overflow-x: auto; padding: 6px; scroll-padding: 7px; scrollbar-width: thin; }
+.places.tabs:empty { display: none; }
+.places.tabs .tab { flex: 1 0 auto; padding-inline: 14px; }
+.routes {
+  flex: 0 0 clamp(230px, 25vw, 290px); align-self: center;
+  display: grid; gap: 8px; padding: 6px; max-height: 55dvh;
+  scrollbar-width: thin; overflow: auto; scroll-padding: 6px;
+}
+.routes .route {
+  display: flex; gap: 10px; align-items: center; padding: 8px; text-align: left;
+  font-size: 19px; background: #fff3d5; color: #582417; border-width: 1px;
+}
+.route .token, .silk-sample { width: 40px; height: 40px; flex: none; }
+.route b { font-weight: 400; }
+.route small { display: block; font: 14px/1.22 'Trebuchet MS', sans-serif; word-spacing: 0; margin-top: 2px; }
+.routes .route[aria-pressed="true"] { background: var(--velvet); color: #ffda86; }
+.routes .route:disabled { opacity: 1; background: #f0dfb9; color: #4e5344; }
+@media (orientation: landscape) and (max-height: 950px) {
+  .routes:has(:nth-child(6)) { gap: 5px; }
+  .routes:has(:nth-child(6)) .route { padding: 5px 8px; font-size: 18px; }
+  .routes:has(:nth-child(6)) .token { width: 34px; height: 34px; }
+}
+@media (orientation: landscape) and (min-height: 641px) and (max-height: 800px) {
+  .routes:has(:nth-child(7)) { gap: 4px; max-height: 57dvh; }
+  .routes:has(:nth-child(7)) .route { padding-block: 3px; }
+  .routes:has(:nth-child(7)) .route small { margin-top: 0; }
+}
+@media (orientation: landscape) and (max-height: 640px) and (min-width: 660px) {
+  .routes:has(:nth-child(6)) {
+    flex-basis: min(48vw, 420px); grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .routes:has(:nth-child(6)) .route { padding: 4px 5px; font-size: 16px; gap: 4px; }
+  .routes:has(:nth-child(6)) .token, .routes:has(:nth-child(6)) .silk-sample { width: 25px; height: 25px; }
+}
+.silk-sample {
+  --silk: #62baf6; border: 5px solid #8f5822; border-width: 5px 1px; border-radius: 5px;
+  background: linear-gradient(100deg, #16101744, #fff4, #0001, #21060d4d), repeating-linear-gradient(-6deg, #0002 0 1px, transparent 1px 3px), var(--silk);
+  box-shadow: inset 0 1px #fff8, 0 2px #dda858; rotate: -8deg;
+}
+.silk-sample.pantry { --silk: #fab228; }
+.veil .card:has(.map-spread) .tag { margin: 8px 0 0; font-size: 20px; color: #492315; }
+@media (max-width: 650px) and (orientation: portrait) {
+  .veil .card:has(> .map-spread) { padding-inline: 12px; }
+  .map-spread { flex-direction: column; gap: 2px; margin-top: 4px; }
+  .map-spread .chart { padding: 5px; margin-inline: 5px; }
+  .map-spread .chart canvas { max-height: 34dvh; }
+  .routes { flex: none; width: 100%; max-height: 32dvh; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .routes .route { padding: 6px 4px; font-size: 16px; gap: 5px; }
+  .routes .route:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  .routes:has(:nth-child(7)) { max-height: 36dvh; gap: 4px; }
+  .routes:has(:nth-child(7)) .route { padding-block: 4px; }
+  .route .token, .silk-sample { width: 27px; height: 27px; }
+  .route small { font-size: 12px; }
+  .veil .card:has(.map-spread) .tag { font-size: 16px; }
+  .progress { padding-inline: 8px; }
+  .milestones { font-size: 15px; gap: 7px; }
+  .milestones .pins i { width: 10px; height: 10px; }
+}
+@media (max-height: 640px) {
+  .veil .card:has(.map-spread) > h2 { display: none; }
+  .veil .card:has(.map-spread) .tag { font-size: 16px; margin: 4px 0; }
+  .veil .card:has(.map-spread) > .btn.main { margin-top: 4px; padding-block: 5px; }
+  .places.tabs .tab { padding-block: 3px; }
+  .map-spread { margin-top: 0; gap: 6px; }
+  .routes { gap: 5px; max-height: calc(100dvh - 140px); }
+  .routes .route { padding: 3px 7px; font-size: 16px; }
+  .route .token, .silk-sample { width: 29px; height: 29px; }
+  .route small { font-size: 12px; margin-top: 0; }
+  .map-spread .chart canvas { max-height: 51dvh; }
+  .progress { padding-block: 9px; }
+  .progress b { font-size: 20px; }
+  .milestones, .progress .guidance { font-size: 15px; margin-top: 3px; }
+  .veil .card:has(> .progress) { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .veil .card:has(> .progress) > :is(h2, .hint, .progress, .btn.main) { grid-column: 1 / -1; margin-block: 0; }
+  .veil .card:has(> .progress) > .btn { margin-top: 0; padding-block: 5px; }
+}
+@media (max-width: 400px) and (max-height: 640px) {
+  .routes:has(:nth-child(7)) { max-height: calc(100dvh - 265px); gap: 4px; }
+  .routes:has(:nth-child(7)) .route { padding: 3px; gap: 3px; }
+  .routes:has(:nth-child(7)) :is(.token, .silk-sample) { width: 21px; height: 21px; }
+}
+
+/* Keep the route choices scrollable separately, with Fold it up reachable
+   in the space left above the caller, in either phone orientation. */
+@media (max-height: 800px) {
+  .veil:has(> .words) .card:has(> .map-spread) {
+    display: flex; flex-direction: column; height: 100%;
+  }
+  .veil:has(> .words) .map-spread { flex: 1; min-height: 0; }
+  .veil:has(> .words) .chart { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .veil:has(> .words) .chart canvas, .veil:has(> .words) .routes { max-height: 100%; }
+}
+@media (max-width: 650px) and (max-height: 800px) and (orientation: portrait) {
+  .veil:has(> .words) .routes { flex: 1.15; }
+}
+@media (max-height: 360px) {
+  .veil:has(> .words) .panel-head { padding-block: 3px; margin-bottom: 6px; }
+  .veil:has(> .words) .panel-head .player-art { display: none; }
+  .veil:has(> .words) .panel-head h2 { margin: 0; }
+}
+@media (max-height: 480px) and (min-width: 525px) {
+  .panel[data-tab="Mend"] .list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .panel[data-tab="Mend"] .item { display: block; position: relative; padding: 5px 7px; font-size: 16px; }
+  .panel[data-tab="Mend"] .item > .pic { display: none; }
+  .panel[data-tab="Mend"] .side { position: absolute; top: 6px; right: 7px; gap: 3px; }
+  .panel[data-tab="Mend"] .item small { font-size: 12px; line-height: 1.1; }
+  .veil:has(> .words) .panel[data-tab="Mend"] .list { padding-block: 3px; }
+}
+
+.veil .card:has(> .options) { width: min(720px, 100%); }
+.options { overflow: auto; max-height: calc(100dvh - 278px - var(--t) - var(--b)); padding: 2px 8px 8px; scroll-padding: 6px; }
+.veil .options .opt { margin-top: 7px; padding: 6px 13px; }
+@media (max-height: 680px) {
+  .veil .card:has(> .options) { padding-block: 13px; }
+  .options { max-height: calc(100dvh - 220px - var(--t) - var(--b)); }
+}
+@media (max-height: 520px) {
+  .veil .card:has(> .options) > .btn { margin-top: 5px; padding-block: 5px; }
+  .options { max-height: calc(100dvh - 181px - var(--t) - var(--b)); }
+}

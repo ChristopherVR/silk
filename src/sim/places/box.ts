@@ -21,7 +21,7 @@ export class SewingBox extends Place {
   lamps = [{ id: 'box', x: 0, y: 60, name: 'The Sewing Box' }];
   mobs: Part<'mobs'> = mob('dummy', [150, 340]);
   chests: Part<'chests'> = [{
-    id: 'rag', x: -560, y: 400, loot: { charm: 'patchwork', wax: 5, buttons: 1000 }, locked: 'Held shut with five odd patches, from five odd places',
+    id: 'rag', x: -560, y: 400, loot: { charm: 'patchwork', wax: 5, buttons: 1000 }, locked: 'Five hidden keepers hold this shut. Look for them in the scrapbook under Secrets.',
     needs: ['boss:measure', 'boss:oddsock', 'boss:crust', 'boss:roly', 'boss:unpicker'],
   }];
   curios: Part<'curios'> = [{ id: 'cube', x: 540, y: -370 }];

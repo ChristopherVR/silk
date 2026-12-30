@@ -1,5 +1,6 @@
 import { PACKS, installPack, readPack, type Pack } from '../sim/packs.ts';
 import { addPicture } from './art/pictures.ts';
+import { assetUrl } from './files.ts';
 import { addSound, addVoice } from './audio.ts';
 import { switchPack } from './saves.ts';
 import { readBig, store, writeBig } from './store.ts';
@@ -44,7 +45,7 @@ async function adopt(pack: Pack, from: 'house' | 'yours'): Promise<string[]> {
 /** Run before anything reads a save, so that saves can mention what packs add. */
 export async function loadPacks(): Promise<void> {
   try {
-    const got = await (await fetch(`${import.meta.env.BASE_URL}mods.json`, { signal: AbortSignal.timeout(8000) })).json() as { print: string; packs: unknown[] };
+    const got = await (await fetch(assetUrl('mods.json'), { signal: AbortSignal.timeout(8000) })).json() as { print: string; packs: unknown[] };
     for (const raw of got.packs) {
       const { pack, problems } = readPack(raw);
       if (!problems.length) problems.push(...await adopt(pack, 'house'));

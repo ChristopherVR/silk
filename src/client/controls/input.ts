@@ -25,6 +25,7 @@ const live = (p: Pad, n: number): boolean => !!p.down[n] && !spent.has(`${p.inde
 export function setMenus(on: boolean): void {
   if (on !== menus) {
     thumbs.drop();
+    mouse.seen = false;
     down.clear();
     tapped.clear();
     if (!on) for (const p of pads()) p.down.forEach((yes, n) => void (yes && spent.add(`${p.index}:${n}`)));
@@ -76,9 +77,16 @@ export function startInput(surface: HTMLElement): void {
     if (!e.repeat) press(e.code);
   });
   addEventListener('keyup', (e) => down.delete(e.code));
-  addEventListener('blur', () => down.clear());
-  surface.addEventListener('mousemove', (e) => Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true }));
+  addEventListener('blur', () => { down.clear(); mouse.seen = false; });
+  const point = (e: MouseEvent) => {
+    if (!menus) Object.assign(mouse, { x: e.clientX, y: e.clientY, seen: true });
+  };
+  surface.addEventListener('mousemove', (e) => {
+    // Closing a menu can put the canvas under a stationary pointer.
+    if (e.movementX || e.movementY) point(e);
+  });
   surface.addEventListener('mousedown', (e) => {
+    point(e);
     // The middle button would otherwise start the page scrolling.
     if (e.button === 1) e.preventDefault();
     press(`Mouse${e.button}`);

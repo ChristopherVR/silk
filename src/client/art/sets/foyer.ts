@@ -1,4 +1,5 @@
 import { INK, blob, gouache, line, round, star, type Ctx } from '../ink.ts';
+import { detail } from '../paint.ts';
 import { SHEET_FOOT, SHEET_TOP, SetPiece, box, poly, type Flat } from './set.ts';
 
 const say = (c: Ctx, text: string, x: number, y: number, size: number, fill: string) => {
@@ -18,6 +19,7 @@ export class FoyerSet extends SetPiece {
       paint: (c, w) => {
         c.fillStyle = '#8a2f3e';
         c.fillRect(0, SHEET_TOP, w, SHEET_FOOT - SHEET_TOP);
+        detail(c, 'curtain', 0, SHEET_TOP, w, SHEET_FOOT - SHEET_TOP);
         for (let x = 0; x < w; x += 92) {
           c.fillStyle = 'rgba(255,214,150,.07)';
           c.fillRect(x, SHEET_TOP, 46, SHEET_FOOT - SHEET_TOP);
@@ -69,6 +71,7 @@ export class FoyerSet extends SetPiece {
         }
         gouache(c, box(c, w - 510, -640, 490, 90, 12), '#d9b252', { line: 8, dx: -6, dy: -8 });
         say(c, 'THE PENNY THEATRE', w - 265, -582, 42, INK);
+        for (const x of [w - 474, w - 123]) detail(c, 'footlight', x, -93, 86, 96);
       },
     },
   ];

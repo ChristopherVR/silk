@@ -92,7 +92,8 @@ Penny sells it once `after` big bosses are beaten. Only things from the same pac
 
 - `looks` borrows a boss's body and arena floor. `hue` turns its colours, in degrees.
 - `keep` is how far away it likes to stand. `mini: true` makes it a mini-boss.
-- `picture` replaces the borrowed body. The game still adds its arms and legs; add `"whole": true` if your picture has its own.
+- `picture` replaces the borrowed body. The game adds its arms and legs. Use `"whole": true` for a picture that has its own.
+- For a picture with `"expressions": true`, use a sheet like Madame Cloche’s, with three equal columns and two rows. Draw the same body in the same place six times. Across the top show the resting face, clenched teeth and a roar. Across the bottom show sleep, surprise and defeat. Leave room for the arms at the lower sides, or use `whole` to draw your own limbs.
 - `song` is one of the game's or one of your `sounds`.
 - `phases` are the shares of health where it changes, and `enter` names the move it opens each one with.
 - Each line in `says` is either the words, or `{ "text": "...", "voice": "greet" }` with one of your `sounds`. `intro`, `phase2`, `phase3`, `win` and `end` can be given.

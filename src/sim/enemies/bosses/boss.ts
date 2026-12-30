@@ -39,6 +39,8 @@ export interface BossDef {
   /** Packs: a picture for a body. `whole`: it comes with its own arms and legs. */
   art?: string;
   whole?: true;
+  /** The body picture is a sheet of six acting poses in two rows. */
+  expressions?: true;
   moves: Record<string, Move>;
   /** How it gets about between attacks, if not by walking up to people. */
   roam?(w: World, e: Enemy, goal: Player, arena: Arena): void;

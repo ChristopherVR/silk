@@ -5,7 +5,7 @@ import { STUFFS } from '../src/sim/packs.ts';
 import { stepPlayer } from '../src/sim/player.ts';
 import { TRAP_WARN, blinkLeft, rideAt } from '../src/sim/terrain.ts';
 import { Btn, type Player, type World } from '../src/sim/types.ts';
-import { envOf } from '../src/sim/world.ts';
+import { LAMP_RANGE, envOf } from '../src/sim/world.ts';
 import { ZONES } from '../src/sim/zone.ts';
 import { input, party, run } from './helpers.ts';
 
@@ -17,7 +17,34 @@ const enter = (id: string, flags: string[] = []): { w: World; me: Player } => {
 const stand = (p: Player, x: number, y: number, o: Partial<Player> = {}) => Object.assign(p, { x, y, state: 'free', t: 0, hp: 100, stamina: 100, sx: 0, sy: 0, kx: 0, ky: 0, moving: false, iframes: 0, ...o });
 const gap = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
+test('four players arrive clear of one another and within reach of the upgrade menu at every lamp', () => {
+  for (const z of Object.values(ZONES)) for (const l of z.lamps) {
+    const { ps } = party(['bobbin', 'thimble', 'zip', 'patch'], l.id);
+    for (const [i, p] of ps.entries()) {
+      expect(gap(l, p), l.id).toBeLessThan(LAMP_RANGE + 60);
+      for (const other of ps.slice(0, i)) expect(gap(p, other), l.id).toBeGreaterThan(60);
+    }
+  }
+});
+
 const boats = Object.values(ZONES).flatMap((z) => (z.rides ?? []).filter((r) => !r.hits && !r.loop).map((r, i) => ({ z, r, id: `${z.id} ${i}` })));
+test('opposing rafts pass clear of one another and neither bank waits more than one crossing', () => {
+  const rides = ZONES.laundry!.rides!;
+  for (let i = 0; i < rides.length; i += 2) {
+    const a = rides[i]!, b = rides[i + 1]!;
+    let longest = 0, wait = 0, nearest = Infinity;
+    const dock = rideAt(a, 0);
+    for (let t = 0; t < 900; t++) {
+      const left = rideAt(a, t), right = rideAt(b, t);
+      nearest = Math.min(nearest, gap(left, right));
+      wait = Math.min(gap(left, dock), gap(right, dock)) < 65 ? 0 : wait + 1;
+      longest = Math.max(longest, wait);
+    }
+    expect(nearest).toBeGreaterThan(a.r + b.r);
+    expect(longest).toBeLessThan(60 * 3.5);
+  }
+});
+
 test.each(boats)('boat $id takes a passenger from one end to the other, hands off', ({ z, r }) => {
   const { w, me } = enter(z.id);
   const last = r.stops.at(-1)!;

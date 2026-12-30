@@ -1,20 +1,26 @@
 import '@fontsource/limelight';
 import '@fontsource/ranchers';
 import './style.css';
+import './title.css';
+import './cards.css';
 import { cleanCode } from '../net/protocol.ts';
 import { HEROES, HERO_IDS } from '../sim/data.ts';
 import { puzzleFlag } from '../sim/puzzles.ts';
-import { CURIOS, LINES, NAMES, cuesBetween, sceneAt, talkFor } from '../sim/story.ts';
+import { remaining, snagFlag } from '../sim/snags.ts';
+import { CURIOS, LINES, NAMES, SCENES, WAKE_LINES, canSkip, cuesBetween, lineTicks, sceneAt, sceneRecovery, talkFor } from '../sim/story.ts';
 import { Btn, DT, type GameEvent, type HeroId } from '../sim/types.ts';
-import { zoneOf } from '../sim/world.ts';
+import { addPlayer, createWorld, zoneOf } from '../sim/world.ts';
 import { LAMPS, ZONES, openMask, stands } from '../sim/zone.ts';
 import { autoAim } from './aim.ts';
 import { LIVELY } from './art/found.ts';
-import { drawProp } from './art/props.ts';
-import { audioState, cue, fx, muffle, setAir, setHeat, setTrack, startAudio, toggleMute } from './audio.ts';
+import { drawProp, likeness, posePortrait } from './art/props.ts';
+import { delivery } from './stage/plan.ts';
+import { audioState, cue, fx, holdVoice, muffle, prepareVoices, setAir, setHeat, setTrack, startAudio, toggleMute } from './audio.ts';
 import { openBook } from './book.ts';
 import { Foley, playEvent } from './foley.ts';
 import { Hud } from './hud.ts';
+import { GuideBook } from './guide.ts';
+import { progress, routeList } from './roadbook.ts';
 import { NEUTRAL, endInputTick, isPad, joiners, padNav, read, setMenus, startInput, taps, type Device, type Nav, type Raw, type Tap } from './controls/input.ts';
 import { deviceName, keyFor, write } from './controls/glyphs.ts';
 import { codesFor } from './controls/bindings.ts';
@@ -26,15 +32,17 @@ import { Lobby } from './lobby.ts';
 import { LockOn, towards } from './lock.ts';
 import { SOLO, VIA, buildTitle, heroPicks, openSettings, sheet, type TitleChoice } from './menus.ts';
 import { loadPacks } from './packs.ts';
+import { loadPaint } from './art/paint.ts';
 import { Panels, type PanelKind } from './panels.ts';
-import { Renderer } from './renderer.ts';
-import { Score } from './score.ts';
+import { Renderer, type Conversation } from './renderer.ts';
+import { filmScore, Score } from './score.ts';
+import { openFilms, type Screening } from './films.ts';
 import { Visit, addTime, loadHero, loadStory, resetStory, saveHero, saveStory, slip } from './saves.ts';
 import { Session, type Local, type Mode, type View } from './session.ts';
 import { onSettings, settings } from './settings.ts';
 import { Speech } from './speech.ts';
 import { store } from './store.ts';
-import { TouchPad, thumbs } from './touch.ts';
+import { TouchPad } from './touch.ts';
 import { anyScreen, button, closeScreen, el, navigate, onScreens, openScreen } from './ui.ts';
 
 const stage = document.querySelector<HTMLElement>('#stage')!;
@@ -44,6 +52,7 @@ const renderer = new Renderer();
 const panels = new Panels(document.body);
 const speech = new Speech();
 const atlas = new Atlas();
+const book = new GuideBook();
 const mini = new MiniMap(atlas);
 /** Who each device here has its eye on. */
 const locks = new Map<Device, LockOn>();
@@ -75,8 +84,9 @@ settle();
 let hero: HeroId = HERO_IDS.find((h) => h === store.get('silk:hero')) ?? 'bobbin';
 let title = { note: (_: string) => {} };
 function showTitle(why = ''): void {
-  const code = cleanCode(new URLSearchParams(location.search).get('room'));
+  const code = SOLO ? '' : cleanCode(new URLSearchParams(location.search).get('room'));
   title = buildTitle(menu, loadStory(), { hero, name: store.get('silk:name') ?? '', code, solo: SOLO }, {
+    films: () => openFilms(menu, loadStory().flags, screenFilm),
     play: (c) => start({ online: false }, c),
     host: (c, server) => start({ online: true, code: '', server }, c),
     join: (c, room) => start({ online: true, code: room }, c),
@@ -95,6 +105,8 @@ function showTitle(why = ''): void {
 
 function start(mode: Mode, c: TitleChoice, seats: { device: Device; hero: HeroId }[] = []): void {
   if (session) return;
+  // A guest joining someone else's story should still meet their shopkeepers.
+  heard.clear();
   startAudio();
   hero = c.hero;
   store.set('silk:name', c.name);
@@ -141,12 +153,16 @@ function leave(why = ''): void {
   session?.close();
   session = null;
   lastView = null;
+  skip.hidden = true;
+  skipClick = undefined;
   owner = null;
   speech.cut('');
+  holdVoice(false);
   shown.clear();
   sticky.clear();
   foley = new Foley();
   renderer.reset();
+  book.follow();
   setFront(false);
   locks.clear();
   mini.root.hidden = true;
@@ -183,7 +199,11 @@ function pause(): void {
   }));
   owner = null;
   paused = sheet(document.body, s.online ? 'Menu' : 'Paused', [
+    ...(lastView && !lastView.scene ? [progress(zoneOf(lastView), lastView, settings.guide ? book.current : undefined)] : []),
     ...(s.online ? [el('p', 'hint', `Room ${s.room}${VIA[s.via]}. The game goes on without you, so stand somewhere safe.`)] : []),
+    ...(lastView && !lastView.scene && !zoneOf(lastView).stage && lastView.fight !== 'active' && s.locals.length ? [
+      button('Map', '', () => { paused?.(); openMap(s.locals[0]!); }),
+    ] : []),
     button('Scrapbook', '', () => openBook(document.body, s.campaign.flags)),
     button('Settings', '', () => openSettings(document.body)), button('Controls', '', () => openControls(document.body)),
     ...extra, button('Save and leave', '', () => leave()),
@@ -215,21 +235,41 @@ function openPanel(l: Local, kind: PanelKind): void {
   panels.open(session, l, kind);
 }
 
-let talk: { stop: () => void } | null = null;
+let talk: { stop: () => void; visit?: Conversation; portrait?: HTMLCanvasElement } | null = null;
 const heard = new Set<string>();
 /** Say a friend's piece one line at a time, then open their stall if they have one. */
 function converse(l: Local, npc: string, view: View): void {
   if (!session || anyScreen()) return;
+  if (book.following === `npc:${npc}`) book.follow();
   const stall = npc === 'iron' ? 'smith' as const : npc === 'penny' ? 'shop' as const : null;
   const lines = talkFor(npc, view.flags, view.loop);
   if (!lines.length || (stall && heard.has(lines[0]!))) return stall ? openPanel(l, stall) : undefined;
   owner = l.device;
   let i = 0;
   const words = el('p');
-  const root = el('div', 'veil low', '', el('div', 'card talk', '', el('h2', '', NAMES[npc as 'specs']), words, button('Go on', 'main', () => next())));
+  const advance = button('Go on', 'main', () => next());
+  const heading = el('h2');
+  const portrait = likeness(npc);
+  const root = el('div', 'veil low', '', el('div', 'card talk dialogue', '',
+    el('div', 'cameo', '', portrait), el('div', 'reply', '', heading, words), advance));
+  words.setAttribute('aria-live', 'polite');
   document.body.append(root);
+  // Fit the pair above the tallest reply so far. The text can wrap again
+  // on rotation, after a font loads or when the controls change size.
+  const visit: Conversation = { speaker: npc, listener: l.pid, height: 0 };
+  const card = root.firstElementChild!;
+  let lastWidth = 0, lastHeight = 0;
+  const room = new ResizeObserver(() => {
+    const h = card.getBoundingClientRect().top;
+    visit.height = lastHeight === innerHeight && lastWidth === innerWidth ? Math.min(visit.height, h) : h;
+    lastWidth = innerWidth;
+    lastHeight = innerHeight;
+  });
+  room.observe(card);
+  room.observe(root);
   const stop = () => {
     if (!talk) return;
+    room.disconnect();
     talk = null;
     speech.cut('');
     closeScreen(root);
@@ -239,13 +279,16 @@ function converse(l: Local, npc: string, view: View): void {
     const id = lines[i++];
     if (id) {
       heard.add(id);
-      words.textContent = LINES[id]!.text;
+      const line = LINES[id]!;
+      heading.textContent = line.as ?? NAMES[line.who] ?? NAMES[npc] ?? '';
+      words.textContent = line.text;
+      advance.textContent = i < lines.length ? 'Go on' : stall === 'smith' ? 'Sharpen weapons' : stall === 'shop' ? 'Visit stall' : 'Leave';
       return speech.cut(id);
     }
     stop();
     if (stall) openPanel(l, stall);
   };
-  talk = { stop };
+  talk = { stop, visit, portrait };
   next();
   openScreen(root, stop);
 }
@@ -337,23 +380,35 @@ function openMap(l: Local): void {
   const mine = session.locals.map((o) => o.pid);
   const lit = new Set(LAMPS.filter((o) => view.flags.includes(`lamp:${o.id}`)).map((o) => o.zone));
   const places = [view.zone, ...Object.values(ZONES).filter((z) => z.id !== view.zone && !z.stage && lit.has(z.id) && stands(z, view.flags) && (atlas.walked.been(z.id) || z.id === 'quilt')).map((z) => z.id)];
-  const sheetOf = el('div', 'chart');
+  const chart = el('div', 'chart');
+  const spread = el('div', 'map-spread', '', chart);
   const name = el('p', 'tag');
+  name.setAttribute('role', 'status');
+  const difficulty = session.campaign.difficulty;
   const show = (id: string) => {
     const here = id === view.zone;
     const z = here ? zoneOf(view) : ZONES[id]!;
-    sheetOf.replaceChildren(drawPlaceMap(atlas, id, here ? view.open : openMask(z, view.flags), here ? view : null, view.flags, mine));
+    const guide = here && settings.guide ? book.current : undefined;
+    chart.replaceChildren(drawPlaceMap(atlas, id, here ? view.open : openMask(z, view.flags), here ? view : null, view.flags, mine, guide));
     const me = here && view.players.find((p) => p.id === l.pid);
-    name.textContent = me ? `You are here: ${whereIs(z, me)}` : z.name;
+    const routes = me && settings.guide && routeList(z, view, me, mine, difficulty, book, (choice) => {
+      book.follow(z, choice);
+      book.read(z, view, mine);
+      show(id);
+      if (choice && !book.following) name.textContent = 'No path there from here yet.';
+      spread.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+    });
+    spread.replaceChildren(chart, ...(routes ? [routes] : []));
+    name.textContent = me ? [whereIs(z, me), guide?.action].filter(Boolean).join('   •   ') : z.name;
     [...tabs.children].forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.id === id)));
   };
-  const tabs = el('div', 'tabs', '', ...(places.length > 1 ? places.map((id) => {
+  const tabs = el('div', 'tabs places', '', ...(places.length > 1 ? places.map((id) => {
     const b = button(id === view.zone ? 'Here' : ZONES[id]!.name.replace(/^The /, ''), 'tab', () => show(id));
     b.dataset.id = id;
     return b;
   }) : []));
-  sheet(document.body, 'Map', [tabs, sheetOf, name], 'Fold it up', () => void (reading = null));
   show(view.zone);
+  sheet(document.body, 'Map', [tabs, spread, name], 'Fold it up', () => void (reading = null));
 }
 
 addEventListener('gamepadconnected', (e) => {
@@ -452,7 +507,8 @@ function leash(l: Local, s: Session, i: Raw): Raw {
 /** What else is worth a swing: parts of puzzles, wicks and loose walls. */
 function oddments(v: View): { x: number; y: number }[] {
   const z = zoneOf(v);
-  return [...(z.puzzles ?? []).filter((q) => !v.flags.includes(puzzleFlag(q)) && !['step', 'path', 'lure'].includes(q.kind)).flatMap((q) => q.parts),
+  return [...(z.snags ?? []).flatMap((s, i) => s.kind === 'cut' && !v.flags.includes(snagFlag(s)) && v.snags[i] ? remaining(s, v.snags[i]!) : []),
+    ...(z.puzzles ?? []).filter((q) => !v.flags.includes(puzzleFlag(q)) && !['step', 'path', 'lure'].includes(q.kind)).flatMap((q) => q.parts),
     ...z.switches.filter((o) => o.kind !== 'lever' && !v.flags.includes(o.sets))];
 }
 
@@ -465,15 +521,20 @@ function tick(s: Session): void {
     if (panels.owner === l.pid || (talk && owner === l.device) || (paused && !s.online)) return NEUTRAL;
     if (reading === l.device) return NEUTRAL;
     const i = read(l.device, l.now ? renderer.toScreen(l.now.x, l.now.y) : { x: 0, y: 0 });
+    if (lastView?.scene && skipClick === l.pid) i.buttons |= Btn.Dodge;
     if (l.now && lastView) {
       const foe = lockOf(l.device).target(l.now, lastView.enemies);
       if (foe) Object.assign(i, towards(l.now, foe));
-      else if (l.device === 'touch') Object.assign(i, autoAim(l.now, lastView.enemies, i, oddments(lastView)));
+      // Keyboard-only players have no aim stick. A mouse direction or a lock always wins.
+      else if (i.buttons && !isPad(l.device) && !i.ax && !i.ay && (l.device === 'touch' || !zoneOf(lastView).stage)) {
+        Object.assign(i, autoAim(l.now, lastView.enemies, i, oddments(lastView)));
+      }
     }
     if (!sticky.has(l.device)) return leash(l, s, i);
     if (!i.buttons) sticky.delete(l.device);
     return { ...i, buttons: 0 };
   });
+  skipClick = undefined;
   endInputTick();
 }
 
@@ -482,7 +543,7 @@ let foley = new Foley();
 /** Set the sound desk for this moment. */
 function mix(view: View, mine: number[], dt: number): void {
   const desk = score.read(view, dt);
-  setTrack(desk.track, desk.speed);
+  setTrack(desk.track, desk.speed, desk.position);
   setHeat(desk.heat);
   setAir(desk.air);
   muffle(anyScreen() && !talk);
@@ -512,7 +573,7 @@ function hear(view: View, s: Session): void {
     playEvent(e, view);
     shake(e, s);
     if (e.e === 'fight') {
-      speech.cut(`go${1 + (view.tick % 3)}`);
+      speech.cut(e.boss === 'baron' && reel.id === 'audience' ? 'go1' : `go${1 + (view.tick % 3)}`);
     } else if (e.e === 'victory') speech.cut('win1');
     else if (e.e === 'line') {
       // A change of phase is news; it does not wait for the last speech to finish.
@@ -529,74 +590,160 @@ function hear(view: View, s: Session): void {
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const elapsed = (now - last) / 1000;
+  const dt = Math.min(0.1, elapsed);
+  const lost = (elapsed - dt) / DT;
   last = now;
   handlePads(now);
   const s = session;
   if (s) handleTaps(s);
+  if (screening) return runFilm(screening, dt + sceneRecovery(screening, lost) * DT);
   if (!s) {
     setTrack('title');
     setHeat(0);
     setAir('title');
     muffle(false);
-    renderer.drawTitle(dt);
+    // The painted title fills the screen. Leave the GPU idle until there is a game to draw.
     return;
   }
   // Alone in this tab, paused means paused. Online, the others are still playing.
   const frozen = !!paused && !s.online;
+  holdVoice(frozen);
   if (!frozen) {
+    if (lost >= 1 && lastView?.scene) s.catchUp(lost);
     debt += dt;
     while (debt >= DT) {
       debt -= DT;
       tick(s);
     }
   }
-  const view = s.view(debt / DT);
-  if (!view) return renderer.drawTitle(dt);
+  // Sampling the world also advances its interpolation clock. Hold the
+  // exact frame on a solo pause without firing its sounds or events again.
+  const view = frozen && lastView ? { ...lastView, events: [] } : s.view(debt / DT);
+  if (!view) return;
   // Where the front row sits has to be settled before anything is drawn, steered or aimed.
-  setFront(!!zoneOf(view).stage);
+  setFront(!view.scene && !!zoneOf(view).stage);
   if (lastView && lastView.zone !== view.zone) locks.forEach((o) => o.drop());
   lastView = view;
   if (!frozen) played += dt;
   // Before anything new is said, or it would be cut off with the scene.
+  const previousLine = speech.current;
   if (!view.scene && narrating) speech.cut('');
   narrating = !!view.scene;
   hear(view, s);
   if (session !== s) return;
-  if (view.scene) {
-    const { line } = sceneAt(view.scene.id, view.scene.t);
-    if (line !== speech.current) speech.cut(line);
-    if (view.scene.id !== reel.id || view.scene.t < reel.t) reel = { id: view.scene.id, t: -1 };
-    // After a stall, a second's worth of missed sounds all at once would only be noise.
-    if (view.scene.t - reel.t < 60) cuesBetween(reel.id, reel.t, view.scene.t).forEach(cue);
-    reel.t = view.scene.t;
-  } else if (!frozen) speech.update(dt);
+  if (!view.scene && reel.id) reel = { id: '', t: -1, index: -1 };
+  const film = view.scene && soundFilm(view.scene);
+  if (!film && !frozen && speech.current === previousLine) speech.update(elapsed);
   mix(view, s.locals.map((l) => l.pid), frozen ? 0 : dt);
   offerTrims(view);
   panels.update(view);
   const mine = s.locals.map((l) => l.pid);
   const eyes = new Map(s.locals.flatMap((l) => (lockOf(l.device).id === null ? [] : [[l.pid, lockOf(l.device).id!] as const])));
   atlas.walk(view, mine, zoneOf(view));
-  renderer.draw(view, mine, s.online, frozen ? 0 : dt, eyes);
+  const guide = settings.guide ? book.read(zoneOf(view), view, mine) : undefined;
+  const visit = talk?.visit;
+  const chatting = !!visit && mine.length === 1 && view.fight !== 'active';
+  const speaking = film ? undefined : delivery(speech.current, speech.progress);
+  if (talk?.portrait && visit) posePortrait(talk.portrait, visit.speaker, speaking);
+  renderer.draw(view, mine, s.online, frozen ? 0 : dt, eyes, chatting ? undefined : guide, visit, speaking);
   // A phone has no corner to spare in a boss fight.
-  mini.update(view, mine, zoneOf(view), settings.minimap && !(view.fight === 'active' && s.usedDevices.includes('touch')), [...eyes.values()], now);
-  hud.subtitle(talk ? '' : speech.current, !!view.scene);
-  hud.update(view, s, anyScreen());
+  mini.update(view, mine, zoneOf(view), settings.minimap && !chatting && !(view.fight === 'active' && s.usedDevices.includes('touch')), [...eyes.values()], now, guide);
+  hud.subtitle(talk ? '' : speech.current, !!film, film?.progress ?? speech.progress);
+  hud.update(view, s, anyScreen(), guide, chatting);
   const thumb = s.locals.find((l) => l.device === 'touch');
   const near = thumb?.now && view.enemies.some((e) => e.hp > 0 && e.state !== 'sleep' && Math.hypot(e.x - thumb.now!.x, e.y - thumb.now!.y) < 900);
   pad.update(thumb && !anyScreen() ? view : null, thumb?.pid ?? 0, !!thumb && lockOf('touch').id !== null, !!near);
-  skip.hidden = !view.scene || anyScreen();
-  if (view.scene) write(skip, `${thumb ? 'Skip' : `${keyFor(s.locals[0]?.device ?? 'keys', 'dodge')} skip`}${view.players.length > 1 ? `  (${view.scene.votes.length}/${view.players.length})` : ''}`);
+  showSkip(s, view);
   if ((sinceSave += dt) > 5) {
     sinceSave = 0;
     persist();
   }
 }
 /** How far the sounds of the running scene have been played. */
-let reel = { id: '', t: -1 };
-const skip = el('div', 'skip');
+let reel = { id: '', t: -1, index: -1 };
+function soundFilm({ id, t }: { id: string; t: number }) {
+  const frame = sceneAt(id, t);
+  const { line, card, index } = frame;
+  if (line !== speech.current) {
+    // Someone joining a room mid-line should hear the words being acted.
+    const offset = line ? frame.progress * lineTicks(line) * DT : 0;
+    speech.cut(line, offset > .16 ? offset : 0);
+  }
+  if (id !== reel.id || t < reel.t) reel = { id, t: -1, index: -1 };
+  if (reel.index !== index) {
+    const next = SCENES[id]!.cards[index + 1];
+    prepareVoices([...card.lines, ...(next?.lines ?? [])]);
+    if (id === 'intro' && (!index || !next)) prepareVoices(WAKE_LINES);
+    reel.index = index;
+  }
+  // After a stall, avoid playing a second's worth of missed sounds at once.
+  if (t - reel.t < 60) cuesBetween(id, reel.t, t).forEach(cue);
+  reel.t = t;
+  return frame;
+}
+
+let screening: Screening | null = null;
+let cast: View | null = null;
+function screenFilm(film: Screening | null): void {
+  screening = film;
+  cast = null;
+  if (film) {
+    startAudio();
+    setFront(false);
+    // A replay borrows the selected hero and gear, never the live campaign.
+    const room = createWorld(1);
+    addPlayer(room, loadHero(0, hero, ''));
+    cast = { ...room, now: 0, scene: null };
+    // Load sets unique to a replay before advancing a line of dialogue.
+    // A cold opening of Auntie's room can otherwise cost several syllables.
+    prepareVoices(SCENES[film.id]!.cards[0]!.lines);
+    renderer.draw({ ...cast, scene: { id: film.id, t: 0, votes: [] } }, [cast.players[0]!.id], false, 0);
+  }
+  speech.cut('');
+  holdVoice(false);
+  reel = { id: '', t: -1, index: -1 };
+  hud.show(!!film);
+  if (!film) renderer.hide();
+}
+
+function runFilm(film: Screening, dt: number): void {
+  if (!film.paused && reel.index >= 0) film.t += dt * 60;
+  if (film.t >= film.length) return film.close();
+  holdVoice(film.paused);
+  muffle(film.paused);
+  const { progress } = soundFilm(film);
+  const { track, air, position } = filmScore(film, film.zone);
+  setTrack(track, 1, position);
+  setHeat(0);
+  setAir(air);
+  if (cast) {
+    const scene = { id: film.id, t: film.t, votes: [] };
+    renderer.draw({ ...cast, now: film.t, scene }, [cast.players[0]!.id], false, film.paused ? 0 : dt);
+  }
+  hud.subtitle(speech.current, true, progress);
+}
+
+const skip = el('button', 'skip');
+skip.hidden = true;
 document.querySelector('#hud')!.append(skip);
-skip.onclick = () => void (thumbs.tapped |= Btn.Dodge);
+let skipClick: number | undefined;
+function showSkip(s: Session, view: View): void {
+  const scene = view.scene;
+  skip.hidden = !scene || !canSkip(scene.t) || anyScreen();
+  if (!scene || skip.hidden) return;
+  // A click is a single vote. On a shared screen it belongs to the person
+  // with the mouse or touchscreen. Show who is still being asked after that.
+  const waiting = s.locals.filter(l => !scene.votes.includes(l.pid));
+  const pointer = s.locals.length === 1 ? waiting[0] : waiting.find(l => l.device === 'touch' || l.device === 'keys');
+  const next = pointer ?? waiting[0];
+  const count = view.players.length > 1 ? `  (${scene.votes.length}/${view.players.length})` : '';
+  const seat = next && s.locals.length > 1 ? `P${(next.now?.slot ?? next.seat) + 1} · ` : '';
+  const hint = !next ? 'Waiting for friends' : next.device === 'touch' ? 'Skip' : `${keyFor(next.device, 'dodge')} Skip`;
+  write(skip, seat + hint + count);
+  skip.disabled = !pointer;
+  skip.onclick = pointer ? () => { skipClick = pointer.pid; } : null;
+}
 const unfold = () => {
   const l = session?.locals.find((o) => o.device === 'touch');
   if (l) openMap(l);
@@ -613,11 +760,23 @@ document.querySelector('#hud')!.append(mini.root);
 mini.root.hidden = true;
 mini.root.onclick = unfold;
 
+// Prepare a still at the last lamp without opening a session or advancing the story.
+function prepareRoom(): void {
+  const room = createWorld(1, loadStory());
+  const p = addPlayer(room, loadHero(0, hero, ''))!;
+  setFront(!!zoneOf(room).stage);
+  renderer.prepare({ ...room, now: 0, scene: null }, p.id);
+  setFront(false);
+}
+
 startInput(stage);
-// A page of its own may not be allowed to build code as it runs, which Pixi otherwise does.
-if (SOLO) await import('pixi.js/unsafe-eval');
 // Packs first: a save may mention things that only they know about.
-await Promise.all([loadPacks(), renderer.init(stage)]);
+const meter = menu.querySelector('progress')!;
+const logo = menu.querySelector('img')!;
+await Promise.all([loadPacks(), loadPaint((p) => { meter.value = p * 0.9; }), renderer.init(stage), logo.decode().catch(() => {})]);
+prepareRoom();
+await renderer.prepareSets(p => { meter.value = .9 + p * .095; });
+meter.value = 1;
 showTitle();
 requestAnimationFrame(frame);
 

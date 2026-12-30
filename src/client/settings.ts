@@ -12,6 +12,7 @@ export interface Settings {
   /** Online, play by way of the server only, so that nobody in the party can see this machine's address. */
   hidden: boolean;
   minimap: boolean;
+  guide: boolean;
   /** How far a stick moves before it counts. */
   deadzone: number;
   rumble: boolean;
@@ -23,7 +24,7 @@ export interface Settings {
 /** `calm` starts from the system's reduced-motion preference. */
 const DEFAULTS: Settings = {
   music: 0.6, voice: 0.9, effects: 0.7, subtitles: true, shake: 1, grain: true, hidden: false,
-  minimap: true, deadzone: 0.2, rumble: true, thumbSize: 1, thumbInk: 0.85, lefty: false,
+  minimap: true, guide: true, deadzone: 0.2, rumble: true, thumbSize: 1, thumbInk: 0.85, lefty: false,
   calm: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
 };
 const KEY = 'silk:settings';

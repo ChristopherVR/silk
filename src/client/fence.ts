@@ -53,11 +53,20 @@ export class Fence {
     const middle = py(a.x, a.y);
     for (const [half, g] of this.pins.entries()) {
       const mine = Array.from({ length: Math.round(a.r / 17) }, (_, i) => [...this.at(a, i, 0), i] as const).filter(([, y]) => Number(y >= middle) === half);
-      for (const [color, width] of [[INK, 9], [0xdfe6e4, 4]] as const) {
-        for (const [x, y] of mine) g.moveTo(x, y).lineTo(x, y - 58);
+      for (const [x, y] of mine) g.ellipse(x, y, 10, 4);
+      g.fill({ color: 0x1c0d19, alpha: 0.46 });
+      for (const [color, width, dx] of [[INK, 9, 0], [0x91a2b4, 5, 0], [0xfff7dc, 2, -1]] as const) {
+        for (const [x, y] of mine) g.moveTo(x + dx, y).lineTo(x + dx, y - 58);
         g.stroke({ color, width, cap: 'round' });
       }
-      for (const [x, y, i] of mine) g.circle(x, y - 62, 9).fill(i % 2 ? 0xf2c230 : 0x2f9c95).stroke({ color: INK, width: 4 });
+      for (const [x, y] of mine) g.circle(x, y - 62, 12);
+      g.fill(INK);
+      for (const [x, y, i] of mine) {
+        g.circle(x, y - 62, 8.5).fill(i % 2 ? 0xb3550b : 0x17575a);
+        g.circle(x - 1.5, y - 64, 6.5).fill(i % 2 ? 0xffca32 : 0x38b8a5);
+      }
+      for (const [x, y] of mine) g.circle(x - 3.5, y - 66, 2.5).rect(x - 4, y - 49, 8, 2);
+      g.fill(CREAM);
     }
   }
 
@@ -67,13 +76,13 @@ export class Fence {
     for (const [half, g] of this.thread.entries()) {
       g.clear();
       for (const [up, color] of [[24, CREAM], [44, 0xd8432f]] as const) {
-        for (const [width, c] of [[7, INK], [3, color]] as const) {
+        for (const [width, c, dy] of [[8, INK, 0], [4, color, 0], [1.3, up === 24 ? 0xfffcf1 : 0xffab76, -1]] as const) {
           for (let i = 0; i < n; i++) {
             const [x0, y0] = this.at(a, i, up);
             if (Number(y0 + up >= middle) !== half) continue;
             const [x1, y1] = this.at(a, i + 1, up);
             const w = Math.sin(clock * 0.09 + i * 1.7) * 6 + 5;
-            g.moveTo(x0, y0).quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + w, x1, y1);
+            g.moveTo(x0, y0 + dy).quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + w + dy, x1, y1 + dy);
           }
           // All in one go: a line at a time is what made this dear.
           g.stroke({ color: c, width });

@@ -31,7 +31,8 @@ const house = loadMods(dir, (m) => said.push(m));
 const ON = 'pack:hatbox';
 
 test('everything in the mods folder loads', () => {
-  expect(said).toEqual(['mods/hatbox.json: The Hatbox 1.3']);
+  expect(said).toEqual(['mods/hatbox.json: The Hatbox 1.4']);
+  expect(BOSSES['milliner' as BossKind].expressions).toBe(true);
   expect(house.print).toMatch(/^[0-9a-f]{16}$/);
   expect(PACKS).toMatchObject([{ id: 'hatbox', from: 'house', kind: 'expansion', adds: { places: 1, bosses: 1, mobs: 1, charms: 2, weapons: 1, curios: 1, sounds: 5 } }]);
   expect(readPack(mod()).problems).toEqual([]);
@@ -123,6 +124,8 @@ test.each<[string, (m: any) => void, RegExp]>([
   ['an enormous picture', (m) => { m.pictures.cloche = `data:image/png;base64,${'A'.repeat(500_000)}`; }, /pictures.cloche: is too big/],
   ['an enormous song', (m) => { m.sounds.parade = `data:audio/mpeg;base64,${'A'.repeat(1_500_000)}`; }, /sounds.parade: is too big/],
   ['a picture it did not bring', (m) => { m.bosses.hatter.picture = 'moon'; }, /bosses.hatter.picture/],
+  ['expressions without a picture', (m) => { delete m.bosses.hatter.picture; }, /expressions: needs a picture/],
+  ['a word instead of a switch for expressions', (m) => { m.bosses.hatter.expressions = 'grin'; }, /expressions: should be true or false/],
   ['a song it did not bring', (m) => { m.zones.bandbox.song = 'nocturne'; }, /zones.bandbox.song/],
   ['a regular with a habit nobody has', (m) => { m.mobs.derby.acts = 'dragon'; }, /mobs.derby.acts: should be one of lint/],
   ['a regular that cannot be beaten', (m) => { m.mobs.derby.hp = 1e9; }, /mobs.derby.hp/],

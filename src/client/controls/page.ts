@@ -103,7 +103,7 @@ export function openControls(host: HTMLElement): void {
     const scroll = body.scrollTop;
     if (tab === 'touch') {
       body.replaceChildren(
-        el('p', 'hint', 'Put your left thumb down anywhere on the left side to walk. Tap Thread to hold it, then tap Attack, Heavy or Special. Blows find the nearest enemy, or whoever you have locked on to.'),
+        el('p', 'hint', 'Start a drag on the stick side to walk. Tap Thread to hold it, then tap Attack, Heavy or Special. Blows find the nearest enemy, or whoever you have locked on to.'),
         slider('Button size', 'thumbSize', 0.7, 1.4), slider('How solid the buttons are', 'thumbInk', 0.25, 1),
         toggle('Left-handed', 'Stick on the right, buttons on the left', 'lefty'));
     } else {

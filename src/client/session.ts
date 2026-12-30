@@ -1,5 +1,6 @@
 import { PROTOCOL, type ClientMsg, type ServerMsg } from '../net/protocol.ts';
 import { lerp } from '../sim/math.ts';
+import { sceneRecovery } from '../sim/story.ts';
 import type { Bag } from '../sim/data.ts';
 import type { Act, Campaign, HeroId, PlayerInput, Profile, World } from '../sim/types.ts';
 import { Foresight, runner, type Runner, type View as Scene } from './foresight.ts';
@@ -77,8 +78,10 @@ export class Session {
       },
       code: (room) => on.onCode(this.room = room),
     };
-    if (here) {
-      const table = mode.online ? new Host(profiles, campaign, housePrint(), !settings.hidden, ears) : new Couch(profiles, campaign, ears).open();
+    if (import.meta.env.MODE === 'artifact' || here) {
+      const table = import.meta.env.MODE !== 'artifact' && mode.online
+        ? new Host(profiles, campaign, housePrint(), !settings.hidden, ears)
+        : new Couch(profiles, campaign, ears).open();
       this.debugWorld = table.room.world;
       this.link = table;
     } else {
@@ -184,6 +187,14 @@ export class Session {
       case 'news': this.sight.hear(m); break;
       case 'bye': break;
     }
+  }
+
+  /** The server owns time online. On the couch recover only the frozen
+   * performance clock, then let the next tick handle any votes normally. */
+  catchUp(lost: number): void {
+    if (this.online || !(this.link instanceof Couch)) return;
+    const scene = this.link.room.world.scene;
+    if (scene) scene.t += sceneRecovery(scene, lost);
   }
 
   /** One fixed 60 Hz step. */

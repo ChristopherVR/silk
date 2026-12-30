@@ -10,7 +10,7 @@ import { ZONES } from '../src/sim/zone.ts';
 vi.stubGlobal('document', { addEventListener: () => {} });
 vi.stubGlobal('addEventListener', () => {});
 const { keyFor, nameOf } = await import('../src/client/controls/glyphs.ts');
-const { endInputTick, held, setMenus } = await import('../src/client/controls/input.ts');
+const { endInputTick, held, read, setMenus, startInput } = await import('../src/client/controls/input.ts');
 
 const pad = (o: Partial<{ id: string; mapping: string; buttons: number[]; axes: number[] }> = {}) => ({
   index: 0, connected: true, id: o.id ?? 'Xbox 360 Controller', mapping: o.mapping ?? 'standard', axes: o.axes ?? [0, 0, 0, 0],
@@ -56,10 +56,35 @@ describe('keys', () => {
     expect(readBoards('junk').keys).toEqual(defaults('keys'));
   });
   it('draws the key that is bound now', () => {
+    expect(keyFor('keys', 'attack', true)).toMatch(/Mouse0.* or .*KeyJ/);
+    expect(keyFor('keys2', 'attack', true)).not.toContain('Mouse0');
     bind('keys', 'interact', 0, 'KeyP');
     expect(keyFor('keys', 'interact')).toContain('key|KeyP');
     clear('keys', 'interact', 0);
     expect(keyFor('keys', 'interact')).toContain('no key');
+  });
+  it('uses a deliberate pointer, never the position of a menu button or the other keyboard player', () => {
+    const field = new EventTarget() as HTMLElement;
+    startInput(field);
+    const point = (name: string, movementX: number) => field.dispatchEvent(Object.assign(new Event(name), {
+      clientX: 400, clientY: 200, movementX, movementY: 0, button: 0,
+    }));
+    const origin = { x: 200, y: 200 };
+    setMenus(true);
+    point('mousemove', 7);
+    setMenus(false);
+    point('mousemove', 0);
+    expect(read('keys', origin).ax).toBe(0);
+    point('mousemove', 1);
+    expect(read('keys', origin).ax).toBeGreaterThan(0);
+    expect(read('keys2', origin).ax).toBe(0);
+    setMenus(true);
+    setMenus(false);
+    expect(read('keys', origin).ax).toBe(0);
+    point('mousedown', 0);
+    expect(read('keys', origin).ax).toBeGreaterThan(0);
+    setMenus(true);
+    setMenus(false);
   });
 });
 

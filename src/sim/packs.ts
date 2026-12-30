@@ -311,6 +311,8 @@ export function readPack(raw: unknown): { pack: Pack; problems: string[] } {
     taken(MOBS, k, at);
     taken(mobs, k, at);
     const art = picture(o, at);
+    if (o.expressions !== undefined && typeof o.expressions !== 'boolean') r.bad(at + '.expressions', 'should be true or false');
+    if (o.expressions === true && !art) r.bad(at + '.expressions', 'needs a picture');
     const moves = Object.fromEntries(r.entries(o.moves, `${at}.moves`).map(([m, v]) => [m, readMove(r, v, `${at}.moves.${m}`, allMobs)]));
     const phases = r.list(o.phases, `${at}.phases`, 2).filter((p): p is number => typeof p === 'number' && p > 0 && p < 1);
     const enter = r.list(o.enter, `${at}.enter`, 2).map(String);
@@ -327,6 +329,7 @@ export function readPack(raw: unknown): { pack: Pack; problems: string[] } {
       phases, enter, moves, ...(o.mini === true ? { mini: true as const } : {}),
       looks: r.pick(o, 'looks', at, (Object.keys(BOSSES) as BossKind[]).filter((b) => !BOSSES[b].looks)), hue: r.num(o, 'hue', at, [0, 360], 0), song: song(o, at, 'mini')!,
       ...(art ? { art } : {}), ...(o.whole === true ? { whole: true as const } : {}),
+      ...(o.expressions === true ? { expressions: true as const } : {}),
       ...(o.prize === undefined ? {} : { prize: readLoot(r, o.prize, `${at}.prize`, has) }),
     };
     const says = o.says === undefined ? {} : r.obj(o.says, `${at}.says`);

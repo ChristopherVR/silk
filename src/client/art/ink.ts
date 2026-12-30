@@ -1,7 +1,9 @@
 /**
  * The house pen. Everything on screen is drawn with these strokes so it all looks like it came
- * off the same animator's desk: heavy brown-black outlines, flat gouache fills, a little wobble.
+ * off the same animator's desk: heavy brown-black outlines, layered gouache, a little wobble.
  */
+import { detail } from './paint.ts';
+
 export type Ctx = CanvasRenderingContext2D;
 export type Pt = readonly [number, number];
 
@@ -45,7 +47,7 @@ export function round(x: number, y: number, rx: number, ry: number, r: () => num
 }
 
 /** Fill, inner shade on the lower right, then outline. Works on whatever path `path` traces. */
-export function gouache(c: Ctx, path: () => void, fill: string, o: { line?: number; shade?: number; dx?: number; dy?: number } = {}): void {
+export function gouache(c: Ctx, path: () => void, fill: string | CanvasGradient, o: { line?: number; shade?: number; dx?: number; dy?: number } = {}): void {
   const { line = 5, shade = 0.16, dx = -7, dy = -8 } = o;
   path();
   c.fillStyle = fill;
@@ -62,6 +64,18 @@ export function gouache(c: Ctx, path: () => void, fill: string, o: { line?: numb
     c.fillStyle = fill;
     c.fill();
     c.restore();
+    // A second, narrower painted edge on the side facing the window. Kept inside the ink.
+    if (line >= 3 && shade > 0.07) {
+      c.save();
+      path();
+      c.clip();
+      c.translate(-dx * 0.45, -dy * 0.4);
+      path();
+      c.strokeStyle = 'rgba(255,225,157,.35)';
+      c.lineWidth = line * 0.82;
+      c.stroke();
+      c.restore();
+    }
   }
   if (line > 0) {
     path();
@@ -72,8 +86,18 @@ export function gouache(c: Ctx, path: () => void, fill: string, o: { line?: numb
   }
 }
 
-export function blob(c: Ctx, pts: Pt[], fill: string, o?: Parameters<typeof gouache>[3]): void {
+export function blob(c: Ctx, pts: Pt[], fill: string | CanvasGradient, o?: Parameters<typeof gouache>[3]): void {
   gouache(c, () => blobPath(c, pts), fill, o);
+}
+
+/** Soft modelling on a round surface, with a little reflected colour inside the ink. */
+export function wash(c: Ctx, x: number, y: number, r: number, light: string, middle: string, deep: string): CanvasGradient {
+  const paint = c.createRadialGradient(x - r * 0.42, y - r * 0.48, 0, x, y, r * 1.04);
+  paint.addColorStop(0, light);
+  paint.addColorStop(0.42, middle);
+  paint.addColorStop(0.9, deep);
+  paint.addColorStop(1, middle);
+  return paint;
 }
 
 /** A rubber-hose limb: no elbows, just a bend. */
@@ -96,7 +120,7 @@ export function hose(c: Ctx, a: Pt, b: Pt, bend: number, width: number, fill: st
   }
 }
 
-export function line(c: Ctx, pts: Pt[], width: number, color: string = INK): void {
+export function line(c: Ctx, pts: Pt[], width: number, color: string | CanvasGradient = INK): void {
   c.beginPath();
   c.moveTo(pts[0]![0], pts[0]![1]);
   if (pts.length === 3) c.quadraticCurveTo(pts[1]![0], pts[1]![1], pts[2]![0], pts[2]![1]);
@@ -112,6 +136,12 @@ export function glove(c: Ctx, x: number, y: number, r: number, angle: number, gr
   c.save();
   c.translate(x, y);
   c.rotate(angle);
+  if (Math.cos(angle) < 0) c.scale(1, -1);
+  const size = grip ? r * 2.5 : r * 2.95;
+  if (detail(c, grip ? 'grip' : 'palm', -1.35 * r, -size * 0.48, size, size * 0.94)) {
+    c.restore();
+    return;
+  }
   if (grip) {
     blob(c, round(0, 0, r, r * 0.92, rnd), '#fffaf0', { line: r * 0.24, shade: 0.1, dx: -3, dy: -3 });
   } else {
@@ -178,6 +208,12 @@ export function pieEye(c: Ctx, x: number, y: number, rx: number, ry: number, moo
   c.closePath();
   c.fillStyle = INK;
   c.fill();
+  if (rx >= 5) {
+    c.beginPath();
+    c.arc(px - pr * 0.42, py - pr * 0.59, rx * 0.15, 0, Math.PI * 2);
+    c.fillStyle = '#fff5cc';
+    c.fill();
+  }
   c.restore();
   if (mood === 'angry') {
     line(c, [[x - rx * 1.3, y - ry * (1.05 - lean)], [x + rx * 1.3, y - ry * (1.05 + lean)]], rx * 0.5);

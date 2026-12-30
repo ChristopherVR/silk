@@ -1,11 +1,13 @@
 import { CanvasSource, Texture } from 'pixi.js';
-import type { Ctx } from './ink.ts';
+import type { Ctx, Pt } from './ink.ts';
 
 export interface Cel {
   texture: Texture;
   anchor: { x: number; y: number };
   /** World units per texture pixel. */
   scale: number;
+  /** Contact points in model space before the sprite is mirrored. */
+  soles?: readonly Pt[];
   /** When it was last asked for: see sweepCels. */
   used?: number;
 }
@@ -23,7 +25,7 @@ const detail = (w: number, h: number, res: number) => (SMALL ? Math.min(res * 0.
  * Paint a drawing once and reuse it. This is the seam for real art: to ship hand-drawn frames,
  * register textures under the same keys and the draw function is never called.
  */
-export function cel(key: string, box: { l: number; t: number; r: number; b: number }, res: number, draw: (c: Ctx) => void): Cel {
+export function cel(key: string, box: { l: number; t: number; r: number; b: number; soles?: readonly Pt[] }, res: number, draw: (c: Ctx) => void): Cel {
   const hit = cache.get(key);
   if (hit) {
     hit.used = now;
@@ -40,7 +42,7 @@ export function cel(key: string, box: { l: number; t: number; r: number; b: numb
   c.translate(-box.l, -box.t);
   draw(c);
   // Not Texture.from: that keeps a list of its own, and would hold on to the canvas after we let go.
-  const made: Cel = { texture: new Texture({ source: new CanvasSource({ resource: canvas }) }), anchor: { x: -box.l / w, y: -box.t / h }, scale: 1 / res, used: now };
+  const made: Cel = { texture: new Texture({ source: new CanvasSource({ resource: canvas }) }), anchor: { x: -box.l / w, y: -box.t / h }, scale: 1 / res, soles: box.soles, used: now };
   cache.set(key, made);
   dots += dotsIn(made);
   return made;

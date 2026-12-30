@@ -4,6 +4,7 @@ import { ZONES, openMask } from '../sim/zone.ts';
 import { drawGround, groundBox } from './art/ground.ts';
 import { INK, blob, line, pen, round } from './art/ink.ts';
 import { drawProp } from './art/props.ts';
+import { detail, exitArt } from './art/paint.ts';
 import { fromAbove, px, py } from './iso.ts';
 
 const WIDE = 1240;
@@ -27,7 +28,10 @@ export const landBox = () => ({ k, l: page.l, t: TOP });
 export function land(open: number): HTMLCanvasElement {
   if (sheet?.open === open) return sheet.canvas;
   const [canvas, c] = blank();
-  c.fillStyle = '#7fb4c4';
+  c.fillStyle = '#15434b';
+  c.fillRect(0, 0, WIDE, TALL);
+  detail(c, 'atlas_cloth', 0, 0, WIDE, TALL);
+  c.fillStyle = 'rgba(28, 87, 96, 0.36)';
   c.fillRect(0, 0, WIDE, TALL);
   c.scale(k, k);
   c.translate(-page.l, -TOP);
@@ -61,11 +65,11 @@ function paint(flags: readonly string[], you?: { x: number; y: number }): HTMLCa
     drawProp(c, kind, i);
     c.restore();
   };
-  for (const e of quilt.exits) if (e.art !== 'boat') stand(e.art ?? 'exit', !e.needs || e.needs.every(has) ? 1 : 0, e.x, e.y, 0.36);
+  for (const e of quilt.exits) if (e.art !== 'boat') stand(exitArt(e), !e.needs || e.needs.every(has) ? 1 : 0, e.x, e.y, 0.36);
   for (const o of [...quilt.props].sort((a, b) => a.x + a.y - b.x - b.y)) if (o.of) stand(o.kind, has(`ally:${o.of}`) ? 1 : 0, o.x, o.y, 0.36);
   for (const id of ALLY_IDS) {
     const at = quilt.npcs.find((n) => n.id === id);
-    if (at && has(`ally:${id}`)) stand(id, 5, at.x, at.y, 0.4);
+    if (at && has(`ally:${id}`)) stand('friend:' + id, 1, at.x, at.y, 0.4);
   }
   // Strays: not a word until they are beaten, and a likeness afterwards.
   for (const a of quilt.arenas) {
@@ -79,7 +83,9 @@ function paint(flags: readonly string[], you?: { x: number; y: number }): HTMLCa
   }
   for (const i of quilt.isles ?? []) {
     const [x, y] = spot(i.x + i.r * 0.72, i.y + i.r * 0.72);
-    text(i.name, x, y + 30, 36, '#f4e7c5');
+    // The boat crosses between these two at the same height on the page.
+    const offset = i.id === 'cove' ? -42 : i.id === 'rock' ? 42 : 0;
+    text(i.name, x + offset, y + 30, 36, '#f4e7c5');
   }
   if (you) {
     const [x, y] = spot(you.x, you.y);

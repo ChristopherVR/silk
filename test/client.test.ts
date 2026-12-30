@@ -2,12 +2,42 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { Visit, loadHero, loadStory, mergeStory, resetStory, saveHero, saveStory } from '../src/client/saves.ts';
 import { newBag } from '../src/sim/data.ts';
 import { LINES, SCENES, TALK, cardTicks, sceneAt, sceneTicks } from '../src/sim/story.ts';
-import { newCampaign } from '../src/sim/world.ts';
+import { createWorld, newCampaign } from '../src/sim/world.ts';
+import { LAMPS } from '../src/sim/zone.ts';
 import { party } from './helpers.ts';
 
 beforeEach(() => {
   const store = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
+});
+
+test('every lamp has its own travel and save destination', () => {
+  expect(new Set(LAMPS.map(l => l.id)).size).toBe(LAMPS.length);
+  for (const { id, zone } of LAMPS) {
+    saveStory({ ...newCampaign(), lamp: id, flags: ['seen:intro', 'boss:undertow', 'lamp:' + id] });
+    const saved = loadStory();
+    expect(createWorld(1, saved).zone, id).toBe(zone);
+    expect(saved.flags.filter(f => f.startsWith('lamp:'))).toEqual(['lamp:' + id]);
+  }
+});
+
+test('old Gallery saves separate the Theatre and Attic without losing travel progress', () => {
+  const legacy = (...flags: string[]) => {
+    localStorage.setItem('silk:story', JSON.stringify({ lamp: 'gallery', flags: ['seen:intro', 'lamp:gallery', ...flags] }));
+    return loadStory();
+  };
+  const stage = legacy('boss:undertow');
+  expect(createWorld(2, stage).zone).toBe('theatre');
+  expect(stage.flags).toContain('lamp:skybox');
+  expect(stage.flags).not.toContain('lamp:gallery');
+  const attic = legacy('boss:mangle', 'boss:kettle');
+  expect(createWorld(2, attic).zone).toBe('attic');
+  expect(attic.flags).not.toContain('lamp:skybox');
+  const both = legacy('boss:mangle', 'boss:kettle', 'boss:undertow');
+  expect(both.lamp).toBe('gallery');
+  expect(both.flags).toEqual(expect.arrayContaining(['lamp:gallery', 'lamp:skybox']));
+  saveStory(both);
+  expect(loadStory()).toEqual(both);
 });
 
 test('a new hero starts with their own weapon, and a saved one comes back whole', () => {

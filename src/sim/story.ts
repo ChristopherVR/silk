@@ -3,8 +3,8 @@ import type { BossKind, StageKind, StrayKind } from './types.ts';
 import { VOICE_TICKS } from './voice.gen.ts';
 
 /**
- * Every word in the game, and how to say it. tools/audio/voices.py reads this file to record
- * the voices, so changing a line means re-running it (only changed lines are recorded again).
+ * Every word in the game. When changing a take, update the script and the
+ * edit list together. tools/audio/session.py derives timing and mouth cues.
  */
 export type Speaker =
   | 'narrator' | 'seamstress' | 'specs' | AllyId
@@ -45,207 +45,219 @@ export interface Line {
 const L = (who: Speaker, text: string, how = 'plain', as?: string): Line => ({ who, text, how, ...(as ? { as } : {}) });
 export const LINES: Record<string, Line> = {
   // --- prologue
-  intro1: L('narrator', 'There was a house at the end of the lane that hummed.', 'warm slow'),
-  intro2: L('narrator', 'That was the Seamstress, and her Machine. She pushed, it pulled, and between the two of them they could mend anything. Coats. Kites. Quarrels.', 'warm .35, warm .45, plain .28, plain .28, sly'),
-  intro3: L('stitcher', 'Another one, dear? Go on, then. Just one more.', 'warm .3, warm .25, soft', 'The Machine'),
-  intro4: L('narrator', 'Then, one winter evening, she put on her good hat, left a letter under the lamp, and pulled the door to behind her.', 'low slow'),
-  intro5: L('seamstress', 'My dear old thing. Gone to have my eyes seen to.', 'warm .4, warm'),
-  intro6: L('narrator', 'There was more to that letter. There isn’t now.', 'plain .6, low'),
-  intro7: L('narrator', 'So the Machine waited. It waited the way a machine does. Completely.', 'low .5, plain .45, low slow'),
-  intro8: L('stitcher', 'She’ll want the curtains done, for when she’s back. And the windows. We can’t have a draught.', 'soft .5, soft .4, breaking', 'The Machine'),
-  intro9: L('narrator', 'It sewed the curtains to the windows. It sewed the windows to the walls. It sewed until there was nothing left in that house that opened.', 'plain .3, low .3, low slow'),
-  intro13: L('narrator', 'And everyone who had ever helped her, it sewed up too. Gently. One by one. So that they’d keep.', 'low .6, soft .4, soft .5, whisper slow'),
-  intro10: L('stitcher', 'There. Now nobody else can leave.', 'soft slow .7, whisper slow', 'The Machine'),
-  intro11: L('narrator', 'But it never thought to look at the back of the haberdashery drawer. And down there, in the dark, one small lamp is still lit.', 'warm .6, soft slow'),
-  intro12: L('narrator', 'And somebody has just sat up.', 'sly'),
+  intro1: L('narrator', 'The Seamstress could fix anything.', 'plain'),
+  intro3: L('seamstress', 'There! Good as new! Clever old thing.', 'plain'),
+  intro2: L('narrator', 'Except her glasses.', 'plain'),
+  intro4: L('narrator', 'Off she went, leaving her best friend a note.', 'plain'),
+  intro5: L('seamstress', 'Dear old friend, I’ve gone for new glasses. I’ll be home by…', 'plain'),
+  intro6: L('stitcher', 'Hey! Come back! That’s her letter!', 'plain', 'The Machine'),
+  intro7: L('stitcher', 'Home by… WHEN?', 'plain', 'The Machine'),
+  intro8: L('stitcher', 'What if… what if she never comes back?', 'plain', 'The Machine'),
+  intro9: L('stitcher', 'No. Nobody else is leaving!', 'plain', 'The Machine'),
+  intro13: L('narrator', 'So she sewed the door shut. Four threads. Four guards.', 'plain'),
+  intro10: L('stitcher', 'Baron Pincushion! The red thread! Hold this for a moment.', 'plain', 'The Machine'),
+  oath: L('baron', 'I swear it on my magnificent moustache!', 'plain'),
+  prisoner: L('penny', 'Baron? Your moustache is crooked.', 'plain'),
+  lookout: L('baron', 'It most certainly is n— Which side?', 'plain'),
+  caught: L('penny', 'Eep! Both.', 'plain'),
+  intro11: L('narrator', 'But he’d overlooked one tiny detail.', 'plain'),
+  intro12: L('narrator', 'Hey, sleepyhead! That’s you!', 'plain'),
+  // The first time the party reaches the Baron's court.
+  halt: L('baron', 'Halt! One more step, and I unleash my most devastating attack!', 'plain'),
+  sits: L('penny', 'He sits on you.', 'plain'),
+  pounce: L('baron', 'I pounce!', 'plain'),
+  warning: L('penny', 'Fine. He jumps, you roll. Then whack him in the stuffing!', 'plain'),
+  velvet: L('baron', 'Prepare to be… Are those muddy shoes? On my velvet?!', 'plain'),
+  furious: L('penny', 'Now he’s mad!', 'plain'),
   // --- threads: each of them was only doing the last thing she asked
-  red1: L('narrator', 'Under all that stuffing, the Baron was only ever somewhere to keep pins.', 'warm slow'),
-  red2: L('baron', 'She said, “Hold this a moment.” It has been... rather a long moment.', 'sad .5, breaking'),
-  red3: L('narrator', 'The Red Thread is warm as a hearth. And somewhere in the walls, the house remembers what a fire sounds like.', 'warm .4, soft slow'),
-  blue1: L('narrator', 'The rollers turn once more, out of habit, and are still.', 'low slow'),
-  blue2: L('mangle', 'Nobody ever told me the washing was done, you see. I only wanted someone to say it was done.', 'sad .5, breaking'),
-  blue3: L('narrator', 'It’s done. The Blue Thread slips free, cool as clean sheets.', 'soft .7, warm'),
-  gold1: L('narrator', 'The kettle goes off the boil, and the kitchen has never been so quiet.', 'low slow'),
-  gold2: L('kettle', 'She always came back for her tea. So Chef kept it hot. All winter, Chef kept it hot.', 'sad .4, sad .5, breaking'),
-  gold3: L('narrator', 'Under the lid, curled like a sleeping cat, lies the Gold Thread.', 'warm slow'),
-  green1: L('narrator', 'Jack folds himself back into his box, one spring at a time.', 'warm slow'),
-  green2: L('jack', 'You were supposed to shout “again.” Nobody’s shouted it in ever so long.', 'sad .5, breaking'),
-  green3: L('narrator', 'He lets you keep the Green Thread. And as the lid comes down, very quietly, you shout it.', 'warm .5, soft slow'),
-  silver1: L('narrator', 'The Moth King comes apart, into dust and old velvet.', 'low slow'),
+  red1: L('narrator', 'And that, folks, is how you deflate a Baron.', 'plain'),
+  red2: L('baron', 'She said, “Hold this a moment.” It’s been a very long moment.', 'plain'),
+  red3: L('narrator', 'The red thread! One down, three to go. Somebody put the kettle on!', 'plain'),
+  blue1: L('narrator', 'For the first time in years, the laundry stopped spinning.', 'plain'),
+  blue2: L('mangle', 'Nobody told me the washing was done. I just wanted somebody to say it.', 'plain'),
+  blue3: L('narrator', 'It’s done, Madame. One blue thread, washed and ready!', 'plain'),
+  gold1: L('narrator', 'At last, the kettle was off the boil.', 'plain'),
+  gold2: L('kettle', 'She always came back for tea. So Chef kept it hot. All winter long.', 'plain'),
+  gold3: L('narrator', 'And today’s special… the gold thread!', 'plain'),
+  green1: L('narrator', 'Back in his box went Jack, one spring at a time.', 'plain'),
+  green2: L('jack', 'You’re supposed to shout “again.” Nobody’s shouted it in ever so long.', 'plain'),
+  green3: L('narrator', 'He handed over the green thread. And somebody whispered… again.', 'plain'),
+  silver1: L('narrator', 'The Moth King had one last secret.', 'plain'),
   silver2: L('mothking', 'I only wanted... to know how it ended.', 'breaking slow'),
-  silver3: L('narrator', 'And in the dust, a scrap of paper, wound in silver silk. He never ate the ending. He’d kept it.', 'low .7, plain .4, soft slow'),
-  door1: L('narrator', 'Red. Blue. Gold. Green. Four threads, and one door.', 'low .35, low .35, low .35, low .6, plain'),
-  door2: L('narrator', 'Behind it, a needle goes up, and a needle comes down. It hasn’t stopped since winter. It doesn’t know that it can.', 'low .5, low .4, sad slow'),
+  silver3: L('narrator', 'The missing piece! Wrapped in silver silk! He hadn’t eaten it. He’d saved it.', 'plain'),
+  door1: L('narrator', 'Red. Blue. Gold. Green. Four threads. One door.', 'plain'),
+  door2: L('narrator', 'That needle’s been going all winter. Think you can make it stop?', 'plain'),
   // --- endings
-  end1: L('narrator', 'You pull the last stitch. The needle goes up. And it stays up.', 'low .6, low .8, soft slow'),
-  end2: L('narrator', 'All through the house, the seams let go. Doors remember that they’re doors. The windows blink, and there’s morning in them.', 'warm .4, warm .4, bright slow'),
-  end3: L('narrator', 'The Machine is only a machine now. Somebody puts a cloth over it, to keep the dust off. Somebody tucks in the corners.', 'soft .5, soft .5, sad slow'),
-  end4: L('narrator', 'And the chair by the window is still empty.', 'low slow'),
-  end5: L('narrator', 'If only you knew how that letter ended.', 'sly slow'),
-  true1: L('narrator', 'You take hold of the last stitch. And you don’t pull it. You hold up the letter instead, mended with silver silk.', 'low .6, low .7, warm slow'),
-  true2: L('seamstress', 'My dear old thing. Gone to have my eyes seen to. Home by spring. Do try to rest.', 'warm .4, warm .5, warm slow .8, soft slow'),
-  true3: L('stitcher', 'Spring. She said spring. I only had to wait.', 'whisper .8, breaking .7, breaking slow', 'The Machine'),
-  true4: L('narrator', 'The wheel slows. The needle rises. And for the first time since winter, the house is quiet enough to hear a key in the door.', 'low .5, low .6, soft slow'),
-  true5: L('narrator', 'New spectacles. Same old hat. She looks at the curtains, and the windows, and the great untidy heap of all of you.', 'warm .35, warm .5, sly slow'),
-  true6: L('seamstress', 'Well now, and who’s been looking after my house?', 'warm'),
+  end1: L('narrator', 'You pull the last stitch. Up goes the needle. And there it stays.', 'plain'),
+  end2: L('narrator', 'Every last door in the house popped open!', 'plain'),
+  end3: L('narrator', 'Somebody found a blanket. Somebody tucked in the corners.', 'plain'),
+  end4: L('narrator', 'The chair by the window was still empty.', 'plain'),
+  end5: L('narrator', 'If only we knew how that letter ended.', 'plain'),
+  true1: L('narrator', 'You reach for the last stitch… and hold up the letter instead.', 'plain'),
+  true2: L('seamstress', 'Dear old friend, I’ve gone for new glasses. I’ll be home by spring. Do try to rest.', 'plain'),
+  true3: L('stitcher', 'Spring. She said spring! All I had to do was wait.', 'plain', 'The Machine'),
+  true4: L('narrator', 'The wheel slows down. The needle stops. Wait. Is that a key?', 'plain'),
+  true5: L('narrator', 'New glasses. Same old hat. The Seamstress was home!', 'plain'),
+  true6: L('seamstress', 'Well, well! Who’s been looking after my house?', 'plain'),
   // --- Auntie Specs, who can only be heard until you find her
-  wake1: L('specs', 'Oh, you’re up! Thank goodness. It’s only me, dear. Auntie Specs. I’m in the sewing box, shouting through the keyhole.', 'bright .2, warm .4, warm .2, plain .4, sly'),
-  wake2: L('specs', 'That drawer’s been stuffed shut with lint, and it’s the Baron who gave the order. He’s a very long way up. Follow where the floor’s worn, dears. And mind your elbows.', 'low .4, low .3, warm .3, sly'),
-  wake3: L('specs', 'That’s the way out clear! Come and find me, in the middle of the quilt. Or if you’re feeling brave, the Baron’s up at the far end, and he’s got Penny Purse.', 'bright .3, warm .4, sly'),
-  specs1: L('specs', 'There you are! Let me look at you. You’re the only ones it missed. Everybody else who ever helped her is sewn up somewhere in this house, with something large sat on top of them.', 'bright .2, warm .4, low .4, sly'),
-  specs10: L('specs', 'Baron Pincushion, up at the end of that drawer, has the first of the four threads that hold the door. He has Penny Purse, too. I’d like both of them back, please.', 'plain .3, low .4, warm'),
-  specs2: L('specs', 'If it’s pink, parry it. If it isn’t pink, be somewhere else. That’s all anyone knows about fighting, dear. The rest is showing off.', 'plain .3, sly .4, warm .3, sly'),
-  specs3: L('specs', 'Red! Oh, I’d forgotten red. That’s opened up the Washing Line and the Pantry. Start with whichever frightens you least. I find that’s how most things get done.', 'bright .3, soft .5, plain .3, plain .3, warm'),
-  specs4: L('specs', 'Two colours. Two! I can very nearly see the wallpaper. Go on, dear. Fetch me the other one, before I start hoping.', 'plain .2, bright .3, warm .3, plain .2, soft'),
-  specs5: L('specs', 'Blue and gold together, and there goes the Attic hatch. Mind the toys up there. They were put away for just a minute, and nobody ever went back.', 'bright .3, low .3, sad'),
-  specs6: L('specs', 'That’s all four. Can you hear it, behind the door? It isn’t wicked, you know. I sat beside it for thirty years. It just doesn’t know how to stop.', 'low .5, whisper .5, soft .3, warm .4, sad'),
-  specs7: L('specs', 'And that letter’s been bothering me. She’d never have signed off without a kiss. Something’s been at the bottom of the page, dear. Something with wings. Have you looked under the attic floor?', 'plain .3, plain .4, low .4, whisper .5, sly'),
-  specs8: L('specs', 'You found the end of it! Then don’t fight, dear. Not at the last. Hold it up where the old thing can see. It always did read by my light.', 'bright .4, soft .3, soft .4, warm .4, breaking'),
-  specs9: L('specs', 'Oh, are we doing this again? I do like this part. They say it’s only a story, but I could swear the knots are tighter.', 'bright .3, warm .4, low'),
-  specs12: L('specs', 'If the lid of the Music Box is up, mind your feet, dears. That floor goes round, and it doesn’t ask first.', 'warm .3, sly'),
-  trunk1: L('specs', 'Well, would you look at that. Her old steamer trunk’s come open! She brought something home from everywhere she ever went. I’m afraid some of it has been brooding.', 'bright .3, bright .3, warm .4, sly'),
-  trunk2: L('specs', 'It never packs itself the same way twice. Sew on whatever you find in there, but don’t get attached. Trimmings never survive the journey home. You will, though, dear. Hold on to your thread.', 'sly .4, warm .3, low .5, soft .3, warm'),
-  specs11: L('specs', 'That’s everyone. I’ve counted twice. I’d have counted three times, dear, only my lenses have gone all steamy.', 'soft .5, warm .4, breaking'),
+  wake1: L('specs', 'Hello? Hellooo? Oh! You’re up! It’s Auntie Specs. The Machine’s sewn us in!', 'plain'),
+  wake2: L('specs', 'Four threads lock the door. Baron Pincushion’s got the red one. And he’s grabbed Penny Purse!', 'plain'),
+  wake_home: L('specs', 'Follow my gold stitches. Free Penny, then come see me in the Sewing Box. And step on it!', 'plain'),
+  wake3: L('specs', 'You got through! Mind those pins, dear. The Baron’s just ahead. Go get Penny!', 'plain'),
+  specs1: L('specs', 'There you are! Two eyes, ten toes… Well, close enough! The Machine’s been sewing up all our friends.', 'plain'),
+  specs10: L('specs', 'The Baron’s got the red thread and Penny Purse. I want both back. You can keep the Baron.', 'plain'),
+  specs2: L('specs', 'Pink? Parry it! Anything else? Duck! The rest is just showing off, dear.', 'plain'),
+  specs3: L('specs', 'Red! Now the Washing Line and the Pantry are open. Pick one, dear. Mind you, the dinner bites back.', 'plain'),
+  specs4: L('specs', 'Two threads! Two! I can almost see daylight. Quick, get the next one!', 'plain'),
+  specs5: L('specs', 'Blue and gold! There goes the Attic hatch. Mind the toys, dear. They’ve been waiting.', 'plain'),
+  specs6: L('specs', 'All four. Hear that needle? I sat beside her for thirty years. The poor thing’s forgotten how to stop.', 'plain'),
+  specs7: L('specs', 'Hang on. She always signed her letters with a kiss. Something with wings took the last line! Look under the attic floor!', 'plain'),
+  specs8: L('specs', 'You found it! When you get to that last stitch, show her the letter. Let her read it!', 'plain'),
+  specs9: L('specs', 'Again? Oh, goody! I could swear those knots are getting tighter.', 'plain'),
+  specs12: L('specs', 'Watch your step in the Music Box! The whole floor spins!', 'plain'),
+  trunk1: L('specs', 'Her old steamer trunk! She brought something back from every trip. Some of it’s still alive.', 'plain'),
+  trunk2: L('specs', 'Sew on what you find in there. When you come home, poof! Off it comes. Hold on to your thread!', 'plain'),
+  specs11: L('specs', 'Everybody’s home. I counted twice. Oh, dear. My lenses have gone all steamy.', 'plain'),
   // --- the Patchwork, and everybody who was sewn up
-  quilt1: L('narrator', 'Outside lay the quilt she never finished. Every patch of it was a place. And in every place, somebody was missing.', 'warm .5, soft .5, low slow'),
-  iron_free: L('iron', 'Pins. In my ears. In my steam. Right. Who wants something sharpened?', 'low .4, low .3, loud .5, plain .2, sly'),
-  penny_free: L('penny', 'Darling! Pins everywhere, and not one of them for sale. Come and find me on the Patchwork. I’m opening a stall!', 'bright .2, low .3, warm .2, bright'),
-  lather_free: L('lather', 'Well, I’ve been held under before, love, but never by a clothes peg! Come round to the Green, and I’ll see you right.', 'loud .3, warm'),
-  lather1: L('lather', 'Slippery, that’s the trick of it. They can’t keep hold of what won’t stay held. Here. I’ve put a drop more oil by, for each of you.', 'sly .3, warm .4, soft .2, warm'),
-  lather2: L('lather', 'She used to sing while she scrubbed. Terrible voice. I’d give my last bubble to hear it.', 'warm .3, sly .5, sad slow'),
-  dolly_free: L('dolly', 'Oh! Oh, I can feel my feet! Both of my foot!', 'bright .1, bright .4, loud'),
-  dolly1: L('dolly', 'Watch me, then do as I do. Down, round, and up. You’re rolling like a potato, sweetheart. Roll like a marble!', 'bright .2, quick .5, sly .3, bright'),
-  dolly2: L('dolly', 'Mangle wasn’t cruel, you know. She just kept saying, one more load. I think she was frightened of an empty basket.', 'soft .3, plain .5, sad'),
-  crumb_free: L('crumb', 'There was cheese. I want that written down. There was actual cheese!', 'low .4, plain .3, loud'),
-  crumb1: L('crumb', 'I know every crack in this house. If somebody drops it, I’ve got it. And if I’ve got it, you’ve got half.', 'sly .3, quick .3, warm'),
-  crumb2: L('crumb', 'There’s a paper boat goes out to Thimble Rock, from the cove. Nobody comes back with less than they took. Well. Nearly nobody.', 'low .3, sly .6, plain .4, low'),
-  cosy_free: L('cosy', 'There you are. Sit down. No? Then stand up straight, and let me look at you.', 'warm .3, warm .5, plain .3, warm'),
-  cosy1: L('cosy', 'You can’t save a house on an empty stomach. Drink that. It’s mostly sugar, and a little bit brave.', 'warm .3, plain .5, sly'),
-  cosy2: L('cosy', 'Chef kept the kettle hot, and I kept the pot warm. And neither of us liked to say that she wasn’t coming down.', 'warm .5, sad slow'),
-  tuppence_free: L('tuppence', 'Is he gone? Is the Sergeant gone? I wasn’t hiding. I was guarding this cocoon. From the inside.', 'whisper .2, whisper .4, quick .2, loud .4, low'),
-  tuppence1: L('tuppence', 'Private Tuppence, reporting! I’ve been watching how they stand. Hit them in the knees. Everybody falls over, if you ask the knees.', 'loud .3, low .3, plain .4, sly'),
-  tuppence2: L('tuppence', 'I ran away once, you know. From the toy box. I’d like to be somewhere when it matters, for a change. I thought, here.', 'low .3, sad .5, plain .5, soft'),
-  colette_free: L('colette', 'At last. All winter, upside down, with that laugh.', 'soft .5, sly'),
-  colette1: L('colette', 'Never the same step twice, my dear. A crowd will forgive a fall. It will not forgive a repeat.', 'warm .4, soft .4, low'),
-  colette2: L('colette', 'I know only one tune. When I was small, I thought it was about dancing. It is about somebody coming home.', 'plain .4, soft .6, sad slow'),
-  wick_free: L('wick', 'You can open your eyes now. Oh. No, that was me. I can open my eyes now!', 'whisper .5, plain .3, plain .3, bright'),
-  wick1: L('wick', 'I’m only little. But it’s when it’s nearly out that a candle jumps right up. You watch. You’ll do it too.', 'soft .3, bright .4, low .2, warm'),
-  wick2: L('wick', 'He never ate me. He only looked. I think the King was afraid of the dark as well.', 'plain .3, soft .5, sad'),
-  flurry_free: L('flurry', 'Have you seen another one like me? Same red. Same thumb. Other way round.', 'bright .4, plain .2, plain .2, soft'),
-  flurry1: L('flurry', 'I’ve knitted you something. Don’t say you’re not cold. Everybody says they’re not cold.', 'bright .3, loud .3, warm'),
-  flurry2: L('flurry', 'There were two of us, going out in the snow. She only came home with the one. I’ve nearly stopped being cross about it.', 'soft .4, sad .6, warm'),
-  salt_free: L('salt', 'Sand. In everything. And they call me dry.', 'low .4, low .6, plain'),
-  salt1: L('salt', 'A pinch of this under the tongue. You’ll run further, and you’ll hate every step.', 'plain .4, low'),
-  salt2: L('salt', 'I had a partner. Pepper. Went to pieces. You’re probably carrying some of him.', 'plain .4, sad .5, low .7, sly'),
-  cork_free: L('cork', 'Ahoy! Popped at last! Pressure, says he. I’ll give him pressure!', 'shout .2, loud .4, low .3, shout'),
-  cork1: L('cork', 'A good seal, that’s all a body needs. I’ve stoppered up your oil, so there’s none goes to waste.', 'warm .3, plain'),
-  cork2: L('cork', 'Sailed right round the world in a bottle, I did. Saw all of it. Never smelled a bit of it.', 'loud .3, warm .5, sad'),
-  bulb_free: L('bulb', 'Is it spring? Is it spring yet? Is it now?', 'whisper .4, bright .5, bright'),
-  bulb1: L('bulb', 'When something falls down, something else gets up. That’s called gardening.', 'plain .4, bright'),
-  bulb2: L('bulb', 'There’s a whole garden, outside the front door. I can hear it growing. It’s got ever so big, with nobody to tell it no.', 'bright .4, whisper .5, whisper slow'),
-  nod_free: L('nod', 'Five more minutes. No? No. Quite right. What year is it?', 'soft slow .7, plain .2, plain .3, warm .4, plain'),
-  nod1: L('nod', 'The trick of not being hit is to be somewhere else, dreaming. I can lend you a wink of it.', 'warm .4, sly'),
-  nod2: L('nod', 'She’d stand at the window with me on, and say goodnight to that old paper moon. It never once heard her. I ought to have told it.', 'warm .5, sad .5, breaking'),
+  quilt1: L('narrator', 'The Patchwork! A whole world on a quilt. Every patch a place. And every place missing somebody.', 'plain'),
+  iron_free: L('iron', 'Pins! In my steam vents! What am I, a colander? Who needs sharpening?', 'plain'),
+  penny_free: L('penny', 'I’m free! Wait. Free? Ugh! Come see me on the Patchwork. I’m opening a stall!', 'plain'),
+  lather_free: L('lather', 'Phew! Held under by a clothes peg! Me! A bar of soap!', 'plain'),
+  lather1: L('lather', 'One extra flask of oil, each! Try not to slip on it.', 'plain'),
+  lather2: L('lather', 'She used to sing while she scrubbed. Terrible voice! I miss it.', 'plain'),
+  dolly_free: L('dolly', 'Oh! I can feel my feet! Both of my foot!', 'plain'),
+  dolly1: L('dolly', 'Down, round, up! That’s a potato, sweetheart. Roll like a marble!', 'plain'),
+  dolly2: L('dolly', 'Mangle kept saying, one more load. I think empty baskets scared her.', 'plain'),
+  crumb_free: L('crumb', 'There was cheese! Write that down! ACTUAL cheese!', 'plain'),
+  crumb1: L('crumb', 'Extra buttons! Better loot! Anything you drop, I find. Can’t help it!', 'plain'),
+  crumb2: L('crumb', 'Paper boat to Thimble Rock, down at the cove. Lovely trip, actually!', 'plain'),
+  cosy_free: L('cosy', 'There you are! Sit down! No? Then stand up straight!', 'plain'),
+  cosy1: L('cosy', 'Drink up! It’s good for you. Mostly sugar, and a little bit brave.', 'plain'),
+  cosy2: L('cosy', 'Chef kept the kettle hot. I kept the pot warm. We both set a place for her.', 'plain'),
+  tuppence_free: L('tuppence', 'Hiding? Me? I was guarding this cocoon! From the inside.', 'plain'),
+  tuppence1: L('tuppence', 'Private Tuppence reporting! Aim for the knees. Nobody argues with the knees!', 'plain'),
+  tuppence2: L('tuppence', 'I ran away once. This time, when it matters, I’ll be right here.', 'plain'),
+  colette_free: L('colette', 'At last! I’m right side up! Am I?', 'plain'),
+  colette1: L('colette', 'Mix up your steps! They’ll forgive a fall. The same fall twice? Never!', 'plain'),
+  colette2: L('colette', 'I thought my tune was about dancing. It’s about somebody coming home.', 'plain'),
+  wick_free: L('wick', 'You can open your eyes now. Oh! Those are mine!', 'plain'),
+  wick1: L('wick', 'Just when a candle’s going out, WHOOSH! Up it goes! You too!', 'plain'),
+  wick2: L('wick', 'He never ate me. I think the King was scared of the dark too.', 'plain'),
+  flurry_free: L('flurry', 'Seen another one like me? Same red, same thumb, other way round!', 'plain'),
+  flurry1: L('flurry', 'I knitted you some armour. Don’t tell me you’re not cold!', 'plain'),
+  flurry2: L('flurry', 'Two mittens went out in the snow. One came home. I’m almost done being cross.', 'plain'),
+  salt_free: L('salt', 'Sand! In everything! And they call ME dry!', 'plain'),
+  salt1: L('salt', 'A pinch of salt. You’ll run further. You’ll hate every step!', 'plain'),
+  salt2: L('salt', 'My partner, Pepper? Went to pieces. You’ve got a bit on your shoe.', 'plain'),
+  cork_free: L('cork', 'Ahoy! Popped at last! I’ll give HIM pressure!', 'plain'),
+  cork1: L('cork', 'Your oil’ll mend you better now! Not a drop goes to waste.', 'plain'),
+  cork2: L('cork', 'Sailed round the world in a bottle. Saw the lot! Never smelled a thing.', 'plain'),
+  bulb_free: L('bulb', 'Is it spring? Is it spring yet? Is it NOW?', 'plain'),
+  bulb1: L('bulb', 'Every time you knock one down, you get a little healthier! Gardening!', 'plain'),
+  bulb2: L('bulb', 'Hear that? It’s the garden! It’s grown so big with nobody to tell it no!', 'plain'),
+  nod_free: L('nod', 'Five more minutes… No? What year is it?!', 'plain'),
+  nod1: L('nod', 'Roll out of trouble. I can lend you an extra wink!', 'plain'),
+  nod2: L('nod', 'She said goodnight to that old paper moon, every night. I hope it heard her.', 'plain'),
   // --- Old Flatiron
-  iron1: L('iron', 'Hm. Blunt. That’s blunt as well. What have you been doing, asking them nicely? Bring me wax and buttons. I’ll give you an edge.', 'low .4, plain .3, plain .3, loud .4, plain .2, low'),
-  iron2: L('iron', 'Edge is holding. Good. Don’t go hitting pots with it. Hit what’s in the pots.', 'plain .2, low .4, plain .3, sly'),
-  iron3: L('iron', 'I pressed her Sunday best for thirty years. Never once scorched it. You tell that Machine... No. Tell it I miss the noise.', 'low .3, low .5, loud .7, plain .4, breaking slow'),
+  iron1: L('iron', 'That thing’s dull as a spoon! What did you do, ask ’em nicely? Bring me wax and buttons. I’ll give you an edge.', 'plain'),
+  iron2: L('iron', 'Hey! Don’t hit the pots! Hit what’s in the pots!', 'plain'),
+  iron3: L('iron', 'Pressed her Sunday best for thirty years. Never scorched it once. Tell that Machine… I miss the noise.', 'plain'),
   // --- Penny Purse
-  penny1: L('penny', 'Buttons! Oh, darling, you’re positively jingling. Come here. You give me those, and I’ll give you something nearly as nice.', 'bright .2, bright .3, low .3, sly'),
-  penny2: L('penny', 'New stock! Don’t ask where it came from. All right, it was the Baron. He wasn’t using it, darling, he was unconscious.', 'bright .3, low .5, sly .2, quick'),
-  penny3: L('penny', 'Free advice, and I’ll deny I ever gave it. If a wall looks cracked, give it a good smack. That’s how I got half of this.', 'sly .3, low .3, bright'),
-  penny4: L('penny', 'And if you see loose stitches where nobody had any business sewing, somebody’s hiding from company. Try hitting the wall.', 'low .4, sly'),
-  penny5: L('penny', 'They’ve got the window open, darling. Step on the springs, and hold on to your buttons.', 'bright .3, sly'),
+  penny1: L('penny', 'Buttons! Ooh, you’re jingling! Hand ’em over and I’ll give you something almost as nice.', 'plain'),
+  penny2: L('penny', 'New stock! Don’t ask. Okay, fine. It was the Baron’s. He wasn’t using it. He was unconscious!', 'plain'),
+  penny3: L('penny', 'Free advice. See a crack in a wall? Smack it! That’s how I got half of this.', 'plain'),
+  penny4: L('penny', 'Loose stitches? Somebody’s hiding! Give the wall a good whack.', 'plain'),
+  penny5: L('penny', 'Window’s open! Step on the springs and hang on to your buttons!', 'plain'),
   // --- bosses
-  baron_intro: L('baron', 'Loose change, in my drawer? On my velvet? Stand up straight, you scruffy little nothings. I am going to pin you in order of size!', 'low .3, loud .4, low .3, shout'),
+  baron_intro: L('baron', 'Hold still!', 'plain'),
   baron_phase2: L('baron', 'My stuffing! That was the good stuffing!', 'shout .1, shout'),
   baron_win: L('baron', 'There. A place for everything.', 'low .3, sly'),
   baron_end: L('baron', 'Undone. By haberdashery...', 'breaking .4, sad'),
-  mangle_intro: L('mangle', 'Oh, no. No, no, no. Look at the state of you! Strip the beds, boil the water, and hold your breath, my loves. This won’t come out by hand.', 'low .2, quick .2, loud .3, bright .3, sly'),
+  mangle_intro: L('mangle', 'Oh, my stars! Look at that filth! Hold your breath, darlings. You’re going in!', 'plain'),
   mangle_phase2: L('mangle', 'Right! That’s it! Boil wash!', 'shout .1, shout .15, shout'),
   mangle_win: L('mangle', 'Wrung out, and hung out. Next!', 'sly .4, loud'),
   mangle_end: L('mangle', 'Oh... I’ve gone all... limp...', 'breaking'),
-  kettle_intro: L('kettle', 'Aha! At last, ingredients! Small ones. Stringy. No matter! Chef can make a stock out of anything!', 'shout .2, loud .4, low .3, low .4, loud .1, shout'),
+  kettle_intro: L('kettle', 'Aha! Fresh ingredients! A little stringy… Eh, you’ll make a lovely soup!', 'plain'),
   kettle_phase2: L('kettle', 'Now you’ve done it! Chef is boiling over!', 'loud .1, shout'),
   kettle_win: L('kettle', 'Mm. Needed salt.', 'low .5, sly'),
   kettle_end: L('kettle', 'My compliments... to the... chef...', 'breaking slow'),
-  jack_intro: L('jack', 'Is it my turn? Is it? Oh, it’s been dark in here for ever! Wind me up, wind me up, and guess what comes out!', 'whisper .3, bright .3, bright .3, shout'),
+  jack_intro: L('jack', 'Is it my turn? Is it? Is it? Wind me up and guess what pops out!', 'plain'),
   jack_phase2: L('jack', 'You’re fun! Let’s play with the lid off!', 'bright .15, shout'),
   jack_win: L('jack', 'Pop! Oh dear. You broke.', 'loud .6, soft .3, sad'),
   jack_end: L('jack', 'Again! Again! Oh... no more spring...', 'bright .2, bright .4, breaking slow'),
-  stitcher_intro: L('stitcher', 'You’re letting the cold in, little ones. Come here. Hold still. This will only take for ever.', 'soft .5, soft .4, low .5, whisper slow'),
-  stitcher_phase2: L('stitcher', 'Look at you, you’re coming apart. Let me mend you. Let me mend everything!', 'soft .3, breaking .2, loud'),
-  stitcher_phase3: L('stitcher', 'She’s coming home! She’s coming home, and nothing will have changed!', 'shout .2, shout'),
-  stitcher_win: L('stitcher', 'There, now. All of us together.', 'soft .5, whisper slow'),
+  stitcher_intro: L('stitcher', 'Hold still, little ones. This will only take… forever!', 'plain'),
+  stitcher_phase2: L('stitcher', 'I can fix you! I can fix everything!', 'plain'),
+  stitcher_phase3: L('stitcher', 'She’s coming home! Nothing must change! Nothing!', 'plain'),
+  stitcher_win: L('stitcher', 'There. All of us together.', 'plain'),
   stitcher_end: L('stitcher', 'Is it... finished?', 'breaking slow'),
-  mothking_intro: L('mothking', 'You’ve come about the ending. They all come about the ending. I have it here, little lights. Come closer, and I’ll read it to you.', 'low .6, low .7, whisper .5, sly slow'),
+  mothking_intro: L('mothking', 'Looking for the last line? I have it here, little lights. Come closer. I’ll read it to you.', 'plain'),
   mothking_phase2: L('mothking', 'You burn so brightly. Give it to me.', 'whisper .3, loud'),
   mothking_phase3: L('mothking', 'Then burn! Burn, and let me look!', 'shout .2, shout'),
   mothking_win: L('mothking', 'Holes. You were always mostly holes.', 'low .6, whisper slow'),
   mothking_end: L('mothking', 'So bright... So very bright...', 'whisper .5, breaking slow'),
-  biglint_intro: L('biglint', 'Fluff.'),
+  biglint_intro: L('biglint', 'Never.', 'low'),
   snapper_intro: L('snapper', 'Ooh, who left lunch on the line? Snip, snap, sit still!', 'sly .3, quick'),
   marshal_intro: L('marshal', 'Good evening. There is cheese. Do step up. A little closer. Closer...', 'low .5, warm .6, plain .4, low .5, whisper'),
   crackjaw_intro: L('crackjaw', 'Halt! No toys past this point without a hall pass! Is that a hall pass? That is a button!', 'shout .2, loud .6, low .4, shout'),
   // --- souvenirs
-  tusk_intro: L('tusk', 'Who goes there, on my ice? Forty winters I’ve held this globe, through every storm some fool could shake up. I’ll not strike my colours for a sewing kit!', 'loud .4, low .4, shout'),
-  tusk_phase2: L('tusk', 'Hull’s cracked! All hands! Shake her again!', 'loud .1, loud .15, shout'),
-  tusk_win: L('tusk', 'Man overboard. Log it, and carry on.', 'low .4, plain'),
-  tusk_end: L('tusk', 'The snow’s... stopped. Well. So that’s the horizon.', 'breaking .4, soft .5, soft slow'),
-  cayenne_intro: L('cayenne', 'Do sit, darling. You’ll find the sand is warm. The tea is warm. I am not warm. I am hot!', 'sly .4, sly .4, low .5, low .5, shout'),
+  tusk_intro: L('tusk', 'All hands on deck! Who shook my snow globe?!', 'plain'),
+  tusk_phase2: L('tusk', 'Oh, shake it again!', 'plain'),
+  tusk_win: L('tusk', 'Man overboard! Tiny one.', 'plain'),
+  tusk_end: L('tusk', 'The snow’s stopped. Is that… the horizon?', 'plain'),
+  cayenne_intro: L('cayenne', 'Tea, darling? The sand is warm. The tea is warm. Me? I’m HOT!', 'plain'),
   cayenne_phase2: L('cayenne', 'Mild? You thought that was mild?', 'low .4, shout'),
   cayenne_win: L('cayenne', 'Pity. They never do ask for water.', 'sly .4, low'),
-  cayenne_end: L('cayenne', 'Oh, I’ve lost my bite. How perfectly... restful.', 'breaking .4, soft slow'),
-  octavo_intro: L('octavo', 'Late! And dripping on my floor, which is, I grant you, also dripping. Today’s lecture is on pressure. There will be a practical.', 'loud .3, plain .5, plain .5, sly'),
-  octavo_phase2: L('octavo', 'Eight questions! Answer them all at once!', 'loud .15, shout'),
-  octavo_win: L('octavo', 'See me after class. If you float.', 'plain .5, sly'),
-  octavo_end: L('octavo', 'Oh. Full marks. I’ve never had to give those before.', 'soft .4, plain .5, breaking'),
-  flora_intro: L('flora', 'Silence! The Dame is about to sing. You may applaud, you may weep, and at the end, my sweets, you may be eaten!', 'shout .5, low .4, bright'),
-  flora_phase2: L('flora', 'No one leaves before the second act!', 'shout'),
-  flora_win: L('flora', 'Such a tender audience.', 'sly slow'),
-  flora_end: L('flora', 'Was that... applause? Oh, throw me a flower. Any flower.', 'breaking .5, bright .3, sad slow'),
-  lune_intro: L('lune', 'Ah. An audience, at last. Every night I rise, on two bits of string, and every night the seats are empty. Stay. I will make you stay.', 'soft .4, warm .5, sad .6, soft .5, low'),
-  lune_phase2: L('lune', 'Now, the dark side. Nobody ever claps for the dark side.', 'low .4, loud'),
-  lune_phase3: L('lune', 'Look up! Look up, all of you! I’m still here!', 'loud .2, loud .2, breaking'),
-  lune_win: L('lune', 'And so, goodnight. They all go home in the end.', 'soft .5, sad'),
+  cayenne_end: L('cayenne', 'Oh, I’ve lost my bite. How perfectly restful!', 'plain'),
+  octavo_intro: L('octavo', 'Pop quiz! How long can you hold your breath?', 'plain'),
+  octavo_phase2: L('octavo', 'Eight questions! All at once!', 'plain'),
+  octavo_win: L('octavo', 'See me after class. If you float.', 'plain'),
+  octavo_end: L('octavo', 'Full marks?! I’ve never given those!', 'plain'),
+  flora_intro: L('flora', 'Silence! I shall sing! Then I shall eat you!', 'plain'),
+  flora_phase2: L('flora', 'Nobody leaves at intermission!', 'plain'),
+  flora_win: L('flora', 'Such a tender audience!', 'plain'),
+  flora_end: L('flora', 'Applause? Oh, toss me a rose! A daisy?', 'plain'),
+  lune_intro: L('lune', 'An audience! At last! Lock the doors.', 'plain'),
+  lune_phase2: L('lune', 'The dark side! Nobody claps for this bit.', 'plain'),
+  lune_phase3: L('lune', 'Look up! I’m still here!', 'plain'),
+  lune_win: L('lune', 'Goodnight! Oh, there they go.', 'plain'),
   lune_end: L('lune', 'You stayed... for the whole show.', 'breaking slow'),
   slump_intro: L('slump', 'I was three snowballs and a dream, once. Now I’m mostly slush. Come and have a cuddle.', 'sad .4, sad .5, sly'),
   humps_intro: L('humps', 'One lump, or two? Trick question. They’re mine. Get off!', 'warm .4, sly .3, low .3, shout'),
-  pinch_intro: L('pinch', 'Occupied! This cup’s taken! Go and find your own crockery!', 'shout .1, quick .1, shout'),
-  stag_intro: L('stag', 'Hold, knave! None shall pass the begonias! I swore an oath. To the begonias.', 'shout .2, loud .4, low .5, plain'),
-  comet_intro: L('comet', 'Hi! Hi! Are you a planet? I’m going to go round you really, really fast!', 'bright .1, shout .2, bright .2, quick'),
+  pinch_intro: L('pinch', 'Occupied! This cup is taken. Go and find your own crockery!', 'shout .1, quick .1, shout'),
+  stag_intro: L('stag', 'Halt, knave! None shall pass the begonias! I swore an oath. To the begonias.', 'plain'),
+  comet_intro: L('comet', 'Hi! Hi! Are you a planet? I’m gonna go round you really, really fast!', 'plain'),
   // --- strays: nobody has to meet any of them
-  cuckoo_intro: L('cuckoo', 'You’re late! Everyone is late. I’ve been shouting the hour at an empty house since winter. Cuckoo!', 'loud .3, low .3, sad .5, shout'),
-  cuckoo_phase2: L('cuckoo', 'Right! We’re on overtime!', 'shout .1, shout'),
-  cuckoo_end: L('cuckoo', 'Is that the time? I never once looked.', 'soft .5, sad slow'),
+  cuckoo_intro: L('cuckoo', 'You’re late! I’ve been going cuckoo!', 'plain'),
+  cuckoo_phase2: L('cuckoo', 'Overtime! Cuckoo!', 'plain'),
+  cuckoo_end: L('cuckoo', 'Is that the time? I never look.', 'plain'),
   eight_intro: L('eight', 'Nobody touches me till the end. That’s the rules. So who said you could break?', 'low .4, plain .5, loud'),
   eight_phase2: L('eight', 'Oh, you want angles? I’ve got angles.', 'low .3, sly'),
   eight_end: L('eight', 'Corner pocket. Lovely shot, that.', 'breaking .4, warm'),
   oddsock_intro: L('oddsock', 'Have you seen the other one? We went in together. Only I came out. You’ve got two feet. What have you done with her?', 'soft .4, sad .4, breaking .6, low .3, loud'),
   oddsock_phase2: L('oddsock', 'Don’t you fold me! Don’t you dare fold me!', 'shout .15, shout'),
   oddsock_end: L('oddsock', 'If you find her, she’s got the same stripes. She used to hide down the back of the drawer. Tell her I waited.', 'breaking .4, sad .5, breaking slow'),
-  wobble_intro: L('wobble', 'Do not poke me. Everybody pokes me. I was made for a party, and nobody came, and I have never set!', 'low .4, sad .5, loud'),
-  wobble_phase2: L('wobble', 'Now look! You’ve got my wobble going!', 'shout .15, shout'),
-  wobble_end: L('wobble', 'Oh, go on, then. One spoonful.', 'breaking .4, soft'),
-  underbed_intro: L('underbed', 'You looked. You’re not supposed to look. You keep your feet in, and I keep quiet. That was the arrangement.', 'whisper slow .7, low .5, low .5, whisper slow'),
-  underbed_phase2: L('underbed', 'Lights out.', 'low slow'),
-  underbed_phase3: L('underbed', 'Don’t turn it on. Don’t turn it on!', 'breaking .3, shout'),
-  underbed_end: L('underbed', 'I only ever wanted somebody to say goodnight to.', 'breaking slow'),
-  fortune_intro: L('fortune', 'Cross my palm with buttons. I see a journey. I see a tall, dark ceiling. I see you, lying down, looking at it.', 'low .5, sly .5, low .6, sly'),
-  fortune_phase2: L('fortune', 'I did not see that coming. I’ll see the next one!', 'low .3, loud'),
-  fortune_end: L('fortune', 'It’s the strangest thing. I saw this yesterday, and wore my good scarf.', 'soft .5, sad slow'),
+  wobble_intro: L('wobble', 'Do NOT poke me! I’m very impressionable!', 'plain'),
+  wobble_phase2: L('wobble', 'You’ve set me wobbling!', 'plain'),
+  wobble_end: L('wobble', 'All right. One spoonful.', 'plain'),
+  underbed_intro: L('underbed', 'You peeked! You keep your feet in, I keep quiet. That was the deal!', 'plain'),
+  underbed_phase2: L('underbed', 'Lights out!', 'plain'),
+  underbed_phase3: L('underbed', 'Don’t turn it on! Don’t turn it on!', 'plain'),
+  underbed_end: L('underbed', 'I just wanted somebody to say goodnight to.', 'plain'),
+  fortune_intro: L('fortune', 'I see a ceiling! You’ll be looking at it. Flat on your back!', 'plain'),
+  fortune_phase2: L('fortune', 'Didn’t see that coming! I’ll see the next one!', 'plain'),
+  fortune_end: L('fortune', 'I foresaw this! I wore my good scarf.', 'plain'),
   goose_intro: L('goose', 'Honk.', 'low'),
   goose_phase2: L('goose', 'Honk! Honk! Honk!', 'loud .1, loud .1, shout'),
   goose_end: L('goose', 'Honk?', 'soft'),
   brolly_intro: L('brolly', 'Nobody goes out in this! Thirty years I’ve stood by this door, and I’ve not let one drop past me. Stand back!', 'loud .3, low .4, shout'),
   brolly_phase2: L('brolly', 'Here it comes! Everybody under!', 'loud .15, shout'),
   brolly_end: L('brolly', 'She went without me. Clear skies, she said. I said, take me anyway.', 'sad .6, soft .6, breaking slow'),
-  tape_intro: L('tape', 'Let’s have a look at you. Shoulders, poor. Inside leg, hilarious. Oh, you’ll want taking in.', 'sly .4, low .3, bright .4, sly'),
+  tape_intro: L('tape', 'Let’s have a look at you. Shoulders, poor. Inside leg, hilarious.', 'sly .4, low .3, bright'),
   tape_end: L('tape', 'Sixty inches. I always told people sixty-one.', 'breaking .5, sad'),
   soak_intro: L('soak', 'I’ve soaked up every spill this house ever had. Tea. Ink. Tears, mostly. Would you like some back?', 'low .4, plain .3, plain .3, sad .6, sly'),
   soak_end: L('soak', 'Ah. Wrung out. That’s the lightest I’ve felt in years.', 'breaking .3, soft .4, warm slow'),
-  cheese_intro: L('cheese', 'You don’t walk in on a man in his rind. I run this shelf. The crackers answer to me.', 'low .5, low .4, sly'),
-  cheese_end: L('cheese', 'I should have quit... while I was mild.', 'breaking slow'),
+  cheese_intro: L('cheese', 'I’m in my rind! I run this shelf, see? The crackers answer to ME!', 'plain'),
+  cheese_end: L('cheese', 'I should’ve quit while I was mild.', 'plain'),
   dapple_intro: L('dapple', 'Ten thousand miles I’ve galloped, and I’ve never once left this room. Get on, or get out of the way!', 'low .4, shout'),
   dapple_phase2: L('dapple', 'Faster! She always said, faster!', 'shout .15, shout'),
   dapple_end: L('dapple', 'Whoa, there. Whoa. Was it far?', 'soft .4, soft .6, breaking slow'),
@@ -256,20 +268,20 @@ export const LINES: Record<string, Line> = {
   enough_warns: L('enough', 'That’s twenty. I’m not counting. But that was twenty.', 'plain .5, low .4, low'),
   enough_storms: L('enough', 'Fifty! Right. That is it. Through there. You and me.', 'shout .4, low .3, loud .3, loud .3, low'),
   enough_intro: L('enough', 'I’ve watched every swing you’ve got. You drop your left. Here, let me show you what it feels like!', 'low .4, sly .4, loud'),
-  enough_phase2: L('enough', 'Ooh, it’s much more fun from this end!', 'bright'),
+  enough_phase2: L('enough', 'Ooh, that’s much more fun from this end!', 'bright'),
   enough_end: L('enough', 'Good session. Same time tomorrow?', 'breaking .4, warm'),
   sock_found: L('rightsock', 'Is it Thursday? I only popped down here for a minute. He waited? Oh, the great soft thing!', 'plain .4, bright .5, soft .5, warm'),
   pair1: L('oddsock', 'We’re never going in the wash again.', 'warm'),
-  pair2: L('rightsock', 'We are, my love. You smell.', 'soft .5, plain'),
-  telescope: L('narrator', 'A long way off, somebody is looking back at you, through a telescope. They wave.', 'warm .8, soft'),
-  mat: L('narrator', 'The mat says welcome. You lift up the corner, in case there’s a key. There’s only more welcome.', 'plain .4, low .7, warm slow'),
-  sampler: L('narrator', 'A stitch in time saves nine, it says. Somebody has unpicked the nine.', 'warm .7, sly'),
+  pair2: L('rightsock', 'You are, my love. You smell.', 'soft .5, plain'),
+  telescope: L('narrator', 'See that speck? It’s looking back at you. Hey! It waved!', 'plain'),
+  mat: L('narrator', 'The mat says welcome. Underneath? More welcome.', 'plain'),
+  sampler: L('narrator', 'A stitch in time saves… Hey, who unpicked the nine?', 'plain'),
   // --- behind the puzzles
-  measure_intro: L('measure', 'You rang? Stand up straight. Oh dear. Oh dear, no. You’ll all have to be taken in.', 'low .3, loud .4, low .3, low .3, sly'),
+  measure_intro: L('measure', 'You rang? Stand up straight. Oh dear. Oh dear, no. You have to be taken in!', 'low .3, loud .4, low .3, low .3, sly'),
   crust_intro: L('crust', 'One does not walk in, you know. One is served. And you, I think, are the starter.', 'plain .4, plain .4, sly'),
   roly_intro: L('roly', 'Everybody pushes me over. Nobody ever says sorry. Go on, then. Push!', 'sad .4, sad .5, low .3, shout'),
   unpicker_intro: L('unpicker', 'She puts them in. I take them out. Hold still. You’ll hardly notice you’re gone.', 'low .4, low .5, soft .4, whisper slow'),
-  metronome_intro: L('metronome', 'You’re rushing. They always rush. From the top, please. And this time, on the beat.', 'plain .4, low .4, plain .4, loud'),
+  metronome_intro: L('metronome', 'They always rush. From the top, please. And this time, on the beat.', 'low .4, plain .4, loud'),
   cactus_intro: L('cactus', 'Come for a cuddle, have you? Everybody wants a cuddle, until they get one.', 'warm .4, sly'),
   // --- the two places past the threads
   prima_intro: L('prima', 'You’re late. The music has already started, and it does not stop. It never, ever stops. Dance!', 'low .4, soft .4, breaking .4, shout'),
@@ -281,7 +293,7 @@ export const LINES: Record<string, Line> = {
   vane_win: L('vane', 'Blown clean away. I did forecast it.', 'low .4, sly'),
   vane_end: L('vane', 'Calm. Dead calm. I never... saw it... coming.', 'soft .5, sad .5, breaking slow'),
   // --- the Penny Theatre: it was made for one birthday, and has been waiting for the next performance ever since
-  poster: L('narrator', 'Tonight only, says the poster. The date on it is eleven winters ago. Underneath, somebody small has written: and again tomorrow?', 'warm .4, plain .6, soft slow'),
+  poster: L('narrator', 'Tonight only! Eleven winters ago. Underneath, in crayon… again tomorrow?', 'plain'),
   panto_intro: L('panto', 'Ladies and gentlemen! Behold, the dragon! Breathe in, Basil. I said in, Basil!', 'shout .3, loud .5, low .3, shout'),
   panto_phase2: L('basil', 'Eleven years I’ve been the back half! It’s my turn to lead!', 'loud .2, shout'),
   panto_win: L('panto', 'And that is what we do with hecklers. Take a bow, Basil. The other way, Basil.', 'sly .4, low .4, low'),
@@ -301,7 +313,7 @@ export const LINES: Record<string, Line> = {
   go2: L('narrator', 'Mind the gap... and mend it!', 'shout'),
   go3: L('narrator', 'Once more, with thread!', 'shout'),
   win1: L('narrator', 'Unstitched!', 'shout'),
-  lose1: L('narrator', 'Unravelled.', 'sad'),
+  lose1: L('narrator', 'Unravel!', 'loud'),
 };
 
 // ---- words you read rather than hear, so none of them are recorded
@@ -373,114 +385,148 @@ export const CURIOS: Record<string, { name: string; text: string }> = {
 export const lineTicks = (id: string) => VOICE_TICKS[id] ?? Math.round(70 + (LINES[id]?.text.length ?? 0) * 3.6);
 
 export type CardArt =
-  | 'lane' | 'duet' | 'leaving' | 'letter' | 'waiting' | 'shroud' | 'machine' | 'lamp' | 'title'
+  | 'lane' | 'duet' | 'leaving' | 'letter' | 'waiting' | 'shroud' | 'machine' | 'lamp' | 'title' | 'oath' | 'warning' | 'velvet'
   | 'freed' | 'spool' | 'king' | 'door' | 'needle' | 'dawn' | 'cloth' | 'chair' | 'silver' | 'key' | 'home' | 'quiet' | 'curtain';
-/** Where the camera looks on a 1600 x 900 plate, and how close: x, y, zoom. */
-export type Framing = readonly [number, number, number];
+/** All clocks are simulation ticks. Camera and performance are sampled locally
+ * from the same cue sheet, including for a guest who arrives partway through. */
 export interface Card {
   art: CardArt;
   lines: string[];
-  /** The camera's journey over the shot. Without one it drifts in a little. */
-  from?: Framing;
-  to?: Framing;
-  /** How the shot opens: the iris, a fade up from black, or a plain cut. */
-  open?: 'iris' | 'fade' | 'cut';
-  weather?: 'snow' | 'dust' | 'embers' | 'petals';
-  /** Ticks of picture before the first line and after the last. */
+  /** Fade across a change of room. The other cuts keep the action continuous. */
+  open?: 'fade' | 'cut';
   lead?: number;
   tail?: number;
-  /** Sounds, by name: at a tick of the shot (from its end if negative), or as a line starts. */
+  /** Extra room for a breath, in addition to the air already on the recording. */
+  gap?: number;
+  /** Tick in shot, negative tick from end, or line id. */
   cues?: (readonly [name: string, at: number | string])[];
-  /** The record and the noise of the place, where they are not the picture's own (`PLATES` in client/score.ts). '' is silence. */
   music?: string;
-  /** `here` is wherever the players are. */
   air?: string;
-  /** Thread colour, for `spool` and `freed`. */
   tint?: string;
-  /** Who is being let go, for `freed`. */
   boss?: BossKind;
 }
 
-/** Two quiet shots of whoever kept the thread, then the thread itself. */
+/** Jack pops up on the last syllable of "again", then settles before the cut. */
+export const ENCORE_PEAK = -54;
+
+/** The keeper gets the last word on camera. Playing the line on the scene
+ * clock also means that a replay includes it, at exactly the same tempo. */
+const lastWord = (boss: BossKind, air = 'here'): Card => ({
+  art: 'freed', boss, lines: [boss + '_end'], open: 'fade', lead: 19, tail: 6, air,
+  music: boss === 'stitcher' ? '' : 'letter',
+});
 const freed = (boss: BossKind, id: string, tint: string, air: { before?: string; after?: string } = {}): { cards: Card[] } => ({
   cards: [
-    { art: 'freed', boss, tint, lines: [`${id}1`], from: [800, 470, 1], to: [800, 500, 1.12], weather: 'dust', open: 'fade', air: air.before ?? 'here' },
-    { art: 'freed', boss, tint, lines: [`${id}2`], from: [800, 540, 1.55], to: [800, 520, 1.75], weather: 'dust', open: 'cut', lead: 24, tail: 60, air: air.before ?? 'here' },
-    { art: 'spool', tint, lines: [`${id}3`], from: [760, 450, 1.35], to: [800, 450, 1], weather: 'dust', cues: [['spool', 4]], air: air.after ?? air.before ?? 'here' },
+    lastWord(boss, air.before),
+    { art: 'freed', boss, tint, lines: [id + '1'], lead: 9, air: air.before ?? 'here', cues: [[boss === 'jack' ? 'boing' : 'poof', 22]] },
+    { art: 'freed', boss, tint, lines: [id + '2'], lead: 8, tail: 24, air: air.before ?? 'here',
+      cues: boss === 'mangle' ? [['pop', 92], ['pop', 183]] : boss === 'jack' ? [['boing', 72]] : [] },
+    { art: 'spool', boss, tint, lines: [id + '3'], lead: 20, tail: 34,
+      cues: boss === 'jack' ? [['spool', 4], ['pickup', 121], ['boing', ENCORE_PEAK]] : [['spool', 4], ['pickup', 121]], air: air.after ?? air.before ?? 'here' },
   ],
 });
-const END: Card = { art: 'curtain', lines: [], tail: 420, from: [800, 450, 1.08], to: [800, 450, 1], cues: [['curtain', 0]] };
+const END: Card = { art: 'curtain', lines: [], lead: 0, tail: 280, cues: [['curtain', 0]] };
 
 export const SCENES: Record<string, { cards: Card[] }> = {
   intro: {
     cards: [
-      { art: 'lane', lines: ['intro1'], from: [900, 330, 1], to: [780, 560, 1.75], weather: 'snow', open: 'fade', lead: 170, tail: 50, cues: [['wind', 0]] },
-      { art: 'duet', lines: ['intro2'], from: [820, 480, 1.42], to: [840, 480, 1.02], weather: 'dust', open: 'fade' },
-      { art: 'duet', lines: ['intro3'], from: [850, 420, 1.55], to: [870, 410, 1.72], weather: 'dust', open: 'cut', lead: 20, tail: 50 },
-      { art: 'leaving', lines: ['intro4'], from: [800, 460, 1.06], to: [800, 500, 1.32], weather: 'snow', open: 'fade', tail: 80, cues: [['wind', 0], ['door', -112]] },
-      { art: 'letter', lines: ['intro5', 'intro6'], from: [780, 400, 1.6], to: [810, 440, 1.02], weather: 'dust', open: 'fade', cues: [['page', 20]] },
-      { art: 'waiting', lines: ['intro7'], from: [520, 450, 1.25], to: [860, 460, 1.04], open: 'fade', lead: 60, weather: 'dust' },
-      { art: 'waiting', lines: ['intro8'], from: [1010, 440, 1.7], to: [1010, 420, 2.15], open: 'cut', lead: 30, tail: 40, music: 'dread', cues: [['spark', 14], ['treadle', 'intro8']] },
-      { art: 'shroud', lines: ['intro9', 'intro13'], from: [780, 560, 1.5], to: [820, 440, 1], weather: 'snow', open: 'cut', tail: 60, cues: [['needle', 0], ['snap', -50]] },
-      { art: 'machine', lines: ['intro10'], from: [800, 640, 1.3], to: [800, 420, 1.12], weather: 'embers', open: 'cut', lead: 60, tail: 70, cues: [['boss_stitcher', 6], ['heart', 'intro10']] },
-      { art: 'lamp', lines: ['intro11', 'intro12'], from: [980, 480, 1.5], to: [760, 560, 1.12], weather: 'dust', open: 'fade', lead: 70, tail: 90, cues: [['match', 'intro11']] },
-      { art: 'title', lines: [], from: [800, 450, 1.12], to: [800, 450, 1], open: 'cut', weather: 'embers', tail: 300, cues: [['stitch', 10], ['stitch', 70], ['spool', 150]] },
+      { art: 'lane', lines: ['intro1'], open: 'fade', lead: 26, tail: 7, cues: [['treadle', 0], ['stitch', 49], ['stitch', 92]] },
+      { art: 'duet', lines: ['intro3'], lead: 2, tail: 7, cues: [['spark', 2]] },
+      { art: 'duet', lines: ['intro2'], lead: 48, tail: 17, cues: [['pop', 3], ['step_glass', 29], ['chime', 31]] },
+      { art: 'leaving', lines: ['intro4'], open: 'fade', lead: 14, tail: 18, cues: [['wind', 0], ['step_wood', 17], ['step_wood', 33], ['step_wood', 49], ['door', -64], ['page', -24]] },
+      { art: 'letter', lines: ['intro5', 'intro6'], lead: 8, gap: 14, tail: 10, cues: [['page', 'intro6'], ['whoosh', -102]] },
+      { art: 'waiting', lines: ['intro7'], lead: 12, tail: 7, cues: [['clock', 8]] },
+      { art: 'waiting', lines: ['intro8'], lead: 3, tail: 14, music: 'dread' },
+      { art: 'shroud', lines: ['intro9', 'intro13'], lead: 4, gap: 8, tail: 10, cues: [['needle', 'intro13'], ['stitch', -204], ['stitch', -168], ['stitch', -132], ['stitch', -96], ['snap', -65]] },
+      { art: 'machine', lines: ['intro10'], lead: 4, tail: 5, cues: [['heart', 2]] },
+      { art: 'oath', lines: ['oath', 'prisoner', 'lookout', 'caught'], lead: 24, gap: 2, tail: 21, cues: [['swingbig', 0], ['bonk', 19], ['snare', 'caught']] },
+      { art: 'lamp', lines: ['intro11', 'intro12'], music: 'upandat', open: 'fade', lead: 21, tail: 18, gap: 12, cues: [['match', 8], ['boing', -82], ['land', -44]] },
+      { art: 'title', lines: [], lead: 0, tail: 163, cues: [['spool', 4]] },
     ],
   },
-  // The house remembers what a fire sounds like, and so should you.
+  // In play Auntie's call runs over the player's first steps.
+  advice: {
+    cards: [
+      { art: 'lamp', lines: ['wake1'], open: 'fade' },
+      { art: 'warning', lines: ['wake2'], music: 'hope', lead: 5, tail: 6 },
+      { art: 'lamp', lines: ['wake_home'], air: 'box', lead: 7, tail: 32 },
+    ],
+  },
+  audience: {
+    cards: [
+      { art: 'warning', lines: ['halt', 'sits', 'pounce'], music: 'fencing', lead: 15, gap: 3, tail: 2, cues: [['pins', 8], ['boing', 'pounce']] },
+      { art: 'warning', lines: ['warning'], music: 'fencing', lead: 1, tail: 4, cues: [['hop', 45], ['dodge', 88], ['slam', 116], ['swing', 182], ['bonk', 198]] },
+      { art: 'velvet', lines: ['velvet', 'furious'], lead: 4, gap: 4, tail: 32, cues: [['step_soft', 67], ['step_soft', 84], ['whoosh', 201], ['spark', 235]] },
+    ],
+  },
   red: freed('baron', 'red', '#d8432f', { after: 'hearth' }),
   blue: freed('mangle', 'blue', '#3f7fc4'),
-  // A kitchen that has never been so quiet cannot be bubbling.
   gold: freed('kettle', 'gold', '#e8b03a', { before: 'still', after: 'hearth' }),
   green: freed('jack', 'green', '#4f9a4a'),
   silver: {
     cards: [
-      { art: 'king', lines: ['silver1'], from: [800, 420, 1], to: [800, 520, 1.15], weather: 'dust', open: 'fade' },
-      { art: 'king', lines: ['silver2'], from: [800, 600, 1.7], to: [800, 590, 1.9], weather: 'dust', open: 'cut', lead: 24, tail: 60 },
-      { art: 'letter', lines: ['silver3'], from: [800, 520, 1.6], to: [800, 430, 1.05], weather: 'dust', open: 'fade', music: 'hope', air: 'still', cues: [['page', 10]] },
+      lastWord('mothking'),
+      { art: 'king', lines: ['silver1'], lead: 9 },
+      { art: 'king', lines: ['silver2'], lead: 7, tail: 32 },
+      { art: 'letter', lines: ['silver3'], music: 'hope', air: 'still', cues: [['page', 10], ['spool', 62]] },
     ],
   },
   door: {
     cards: [
-      { art: 'door', lines: ['door1'], from: [800, 250, 1.5], to: [800, 500, 1.3], weather: 'embers', open: 'fade', cues: [['creak', 20]] },
-      { art: 'door', lines: ['door2'], from: [800, 560, 1.12], to: [800, 450, 1], weather: 'embers', open: 'cut', tail: 60, cues: [['heart', -60]] },
+      { art: 'door', lines: ['door1'], open: 'fade', cues: [['creak', 20], ['snap', -58]] },
+      { art: 'door', lines: ['door2'], tail: 35, cues: [['needle', 10], ['heart', -60]] },
     ],
   },
   ending: {
     cards: [
-      { art: 'needle', lines: ['end1'], from: [800, 600, 1.4], to: [800, 380, 1.02], weather: 'dust', open: 'fade', cues: [['heart', 0], ['snap', 20]] },
-      { art: 'dawn', lines: ['end2'], from: [820, 600, 1.6], to: [820, 440, 1], weather: 'petals', cues: [['door', 10]] },
-      { art: 'cloth', lines: ['end3'], from: [660, 450, 1.05], to: [820, 520, 1.3], weather: 'dust', open: 'fade' },
-      { art: 'chair', lines: ['end4', 'end5'], from: [560, 520, 1.4], to: [860, 440, 1.02], weather: 'dust', open: 'fade', tail: 80 },
+      lastWord('stitcher', 'machine'),
+      { art: 'needle', lines: ['end1'], lead: 9, cues: [['heart', 0], ['snap', 93]] },
+      { art: 'dawn', lines: ['end2'], cues: [['door', 38]] },
+      { art: 'cloth', lines: ['end3'], open: 'fade' },
+      { art: 'chair', lines: ['end4', 'end5'], gap: 26, tail: 42 },
       END,
     ],
   },
   truth: {
     cards: [
-      { art: 'silver', lines: ['true1'], from: [800, 640, 1.35], to: [800, 390, 0.98], weather: 'dust', open: 'fade', cues: [['page', 'true1']] },
-      { art: 'quiet', lines: ['true2'], from: [800, 460, 1], to: [820, 470, 1.25], weather: 'dust', open: 'fade' },
-      { art: 'quiet', lines: ['true3'], from: [860, 440, 1.8], to: [860, 430, 2.1], weather: 'dust', open: 'cut', lead: 40, tail: 80 },
-      { art: 'key', lines: ['true4'], from: [800, 420, 1], to: [1010, 500, 1.6], weather: 'dust', open: 'fade', tail: 70, cues: [['door', -90]] },
-      { art: 'home', lines: ['true5', 'true6'], from: [800, 420, 1.7], to: [800, 460, 1], weather: 'petals', tail: 110, cues: [['bell', 0]] },
+      lastWord('stitcher', 'machine'),
+      { art: 'silver', lines: ['true1'], lead: 9, cues: [['page', 123]] },
+      { art: 'quiet', lines: ['true2'] },
+      { art: 'quiet', lines: ['true3'], lead: 17, tail: 30 },
+      { art: 'key', lines: ['true4'], tail: 30, cues: [['door', -73]] },
+      { art: 'home', lines: ['true5', 'true6'], gap: 17, tail: 50, cues: [['bell', 0]] },
       END,
     ],
   },
 };
-const GAP = 26;
-export const leadOf = (c: Card) => c.lead ?? 48;
-export const cardTicks = (c: Card) => leadOf(c) + c.lines.reduce((s, l) => s + lineTicks(l), 0) + GAP * Math.max(0, c.lines.length - 1) + (c.tail ?? 40);
+export const WAKE_LINES = SCENES.advice!.cards.flatMap(c => c.lines);
+const gapOf = (c: Card) => c.gap ?? 7;
+export const leadOf = (c: Card) => c.lead ?? 22;
+export const cardTicks = (c: Card) => leadOf(c) + c.lines.reduce((s, l) => s + lineTicks(l), 0) + gapOf(c) * Math.max(0, c.lines.length - 1) + (c.tail ?? 16);
 export const sceneTicks = (id: string) => SCENES[id]!.cards.reduce((s, c) => s + cardTicks(c), 0);
+/** Let go of the button that started the scene before taking a vote. */
+export const canSkip = (t: number) => t > 30;
 /** When the nth line of a card starts. */
-export const lineStart = (c: Card, n: number) => leadOf(c) + c.lines.slice(0, n).reduce((s, l) => s + lineTicks(l) + GAP, 0);
+export const lineStart = (c: Card, n: number) => leadOf(c) + c.lines.slice(0, n).reduce((s, l) => s + lineTicks(l) + gapOf(c), 0);
 
 /** Where a scene is at tick t: which card, how far in, and which line is being spoken. */
-export function sceneAt(id: string, t: number): { index: number; card: Card; t: number; ticks: number; line: string } {
+export function sceneAt(id: string, t: number) {
   const cards = SCENES[id]!.cards;
   let index = 0;
   while (index < cards.length - 1 && t >= cardTicks(cards[index]!)) t -= cardTicks(cards[index++]!);
   const c = cards[index]!;
-  const line = c.lines.findLast((l, n) => t >= lineStart(c, n) && t < lineStart(c, n) + lineTicks(l)) ?? '';
-  return { index, card: c, t, ticks: cardTicks(c), line };
+  const at = c.lines.findLastIndex((l, n) => t >= lineStart(c, n) && t < lineStart(c, n) + lineTicks(l));
+  const line = c.lines[at] ?? '';
+  const progress = line ? (t - lineStart(c, at)) / lineTicks(line) : 0;
+  return { index, card: c, t, ticks: cardTicks(c), line, progress };
+}
+
+/** Audio can keep playing through a browser stall. Only catch up the part
+ * of a line that was heard. Never skip another line, an input or a fight. */
+export function sceneRecovery(scene: { id: string; t: number }, lost: number): number {
+  if (lost < 1) return 0;
+  const { line, progress } = sceneAt(scene.id, scene.t);
+  return line ? Math.max(0, Math.floor(Math.min(lost, (1 - progress) * lineTicks(line) - 1))) : 0;
 }
 
 /** The sound cues that fall in (from, to], in scene ticks. */

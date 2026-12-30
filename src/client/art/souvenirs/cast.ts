@@ -1,6 +1,8 @@
 import type { Away } from './places.ts';
+import { detail } from '../paint.ts';
+import { oval, sheen } from '../brass.ts';
 import { box, crossStitch, dot, face, poly, steam, type Rig } from '../bodies.ts';
-import { INK, blob, blobPath, gouache, grin, hose, line, pen, pieEye, round, star, type Ctx, type Pt } from '../ink.ts';
+import { INK, blob, blobPath, gouache, grin, hose, line, pen, pieEye, round, star, wash, type Ctx, type Pt } from '../ink.ts';
 
 const tube = (c: Ctx, pts: Pt[], w: number, fill: string) => {
   for (const [q, color] of [[w + 9, INK], [w, fill]] as const) line(c, pts, q, color);
@@ -23,11 +25,15 @@ export const CAST: Record<Away, Rig> = {
     },
     body: (c, p, r) => {
       const cold = p.phase > 1;
-      gouache(c, () => blobPath(c, [[-122, 40], [-116, -30], [-70, -92], [0, -108], [70, -92], [116, -30], [122, 40], [84, 98], [0, 108], [-84, 98]]), '#a9826e', { line: 8, shade: 0.24, dx: -15, dy: -14 });
+      gouache(c, () => blobPath(c, [[-122, 40], [-116, -30], [-70, -92], [0, -108], [70, -92], [116, -30], [122, 40], [84, 98], [0, 108], [-84, 98]]), wash(c, 0, 0, 123, '#e7c09a', '#b18469', '#673e3b'), { line: 8, shade: 0.24, dx: -15, dy: -14 });
       // Dress coat, straining.
-      gouache(c, () => blobPath(c, [[-122, 28], [-60, 34], [-16, 46], [0, 108], [-84, 98]]), '#2f4769', { line: 6, dx: -6, dy: -6 });
-      gouache(c, () => blobPath(c, [[122, 28], [72, 34], [34, 46], [14, 108], [84, 98]]), '#2f4769', { line: 6, dx: -6, dy: -6 });
-      for (const [x, y] of [[-42, 66], [-34, 88], [56, 66], [46, 88]] as const) blob(c, round(x, y, 7, 7, r), '#d9b252', { line: 3.5 });
+      gouache(c, () => blobPath(c, [[-122, 28], [-60, 34], [-16, 46], [0, 108], [-84, 98]]), wash(c, 0, 20, 125, '#57818c', '#274566', '#191c32'), { line: 6, dx: -6, dy: -6 });
+      gouache(c, () => blobPath(c, [[122, 28], [72, 34], [34, 46], [14, 108], [84, 98]]), wash(c, 0, 20, 125, '#57818c', '#274566', '#191c32'), { line: 6, dx: -6, dy: -6 });
+      for (const s of [-1, 1]) {
+        line(c, [[s * 104, 33], [s * 64, 60], [s * 14 + 6, 44]], 3, '#edbb64');
+        line(c, [[s * 77, 85], [s * 68, 89], [s * 51, 94]], 2, '#ffce62');
+      }
+      for (const [x, y] of [[-42, 66], [-34, 88], [56, 66], [46, 88]] as const) oval(c, x, y, 7, 7, sheen(c, x - 7, y - 7, 12, 10), 2.5);
       for (const s of [-1, 1]) {
         gouache(c, box(c, s * 104 - 27, 8, 54, 19, 9), '#d9b252', { line: 6 });
         for (let i = -2; i < 3; i++) line(c, [[s * 104 + i * 10, 27], [s * 104 + i * 10, 40]], 5, '#b98a2e');
@@ -36,22 +42,30 @@ export const CAST: Record<Away, Rig> = {
       // Tusks behind the moustache, moustache behind nothing.
       for (const s of [-1, 1]) gouache(c, () => blobPath(c, [[14 + s * 20, 10], [14 + s * 38, 12], [14 + s * 38, 62], [14 + s * 26, 92], [14 + s * 20, 58]]), '#fbf3dc', { line: 6, dx: -4, dy: -3 });
       if (p.mouth === 'roar' || p.mouth === 'teeth') grin(c, 14, 28, 25, 22, 0);
-      gouache(c, () => blobPath(c, [[14, -6], [46, -18], [84, 0], [92, 34], [62, 28], [36, 26], [14, 14], [-8, 26], [-34, 28], [-64, 34], [-56, 0], [-18, -18]]), '#efe3c6', { line: 6, shade: 0.12, dx: -6, dy: -7 });
-      for (const s of [-1, 1]) for (const k of [0, 1, 2]) line(c, [[14 + s * (26 + k * 14), 0 + k * 3], [14 + s * (30 + k * 15), 18 + k * 2]], 3, '#b5a37c');
+      gouache(c, () => blobPath(c, [[14, -6], [46, -18], [84, 0], [92, 34], [62, 28], [36, 26], [14, 14], [-8, 26], [-34, 28], [-64, 34], [-56, 0], [-18, -18]]), wash(c, 14, 4, 80, '#fffae3', '#e6c48d', '#986f48'), { line: 6, shade: 0.12, dx: -6, dy: -7 });
+      for (const s of [-1, 1]) for (let k = 0; k < 8; k++) {
+        const x = 14 + s * (12 + k * 7);
+        line(c, [[x, -5 + k], [x + s * 7, 0], [x + s * (3 + k * 0.8), 15 + k * 1.2]], 2.2, k % 2 ? '#fff3cb' : '#93705b');
+      }
       blob(c, round(14, -14, 17, 12, r), '#5a3a34', { line: 5, dx: -3, dy: -4 });
       pieEye(c, -14, -40, 16, 22, p.eye, p.look, -0.32);
       pieEye(c, 42, -40, 16, 22, p.eye, p.look, 0.32);
       // Bicorne, with a rime of frost.
-      gouache(c, () => blobPath(c, [[-106, -72], [-72, -118], [0, -166], [78, -118], [112, -72], [50, -92], [-44, -92]]), '#22304a', { line: 7, dx: -7, dy: -7 });
-      line(c, [[-92, -78], [2, -106], [98, -78]], 7, '#d9b252');
-      blob(c, round(2, -128, 15, 15, r), '#c8412f', { line: 5 });
+      if (!detail(c, 'bicorne', -123, -180, 246, 121)) {
+        gouache(c, () => blobPath(c, [[-106, -72], [-72, -118], [0, -166], [78, -118], [112, -72], [50, -92], [-44, -92]]), '#22304a', { line: 7, dx: -7, dy: -7 });
+        line(c, [[-92, -78], [2, -106], [98, -78]], 7, '#d9b252');
+        blob(c, round(2, -128, 15, 15, r), '#c8412f', { line: 5 });
+      }
       if (cold) {
         for (const [x, h] of [[-84, 34], [-60, 22], [64, 26], [90, 38]] as const) gouache(c, poly(c, [[x - 9, -80], [x + 9, -80], [x, -80 + h]]), '#d3eefa', { line: 4, shade: 0 });
         steam(c, 40, 20, p.t, 3, r);
       }
     },
     held: (c, tint) => {
-      gouache(c, () => blobPath(c, [[0, -9], [90, -22], [176, -18], [188, -2], [150, 12], [90, 8], [0, 9]]), tint ?? '#dfe6e4', { line: 6, dx: 0, dy: -5 });
+      const blade = sheen(c, 0, -19, 0, 35, ['#464860', '#adbbbc', '#fffcea', '#7f8798', '#353049', '#ffecad']);
+      gouache(c, () => blobPath(c, [[0, -9], [90, -22], [176, -18], [188, -2], [150, 12], [90, 8], [0, 9]]), tint ?? blade, { line: 6, dx: 0, dy: -5 });
+      line(c, [[24, -3], [82, -9], [156, -8]], 2.5, '#fffad4');
+      for (const x of [10, 16]) line(c, [[x, -9], [x, 7]], 5, '#e4ad47');
       c.beginPath();
       c.ellipse(-8, 0, 17, 29, 0, 0, Math.PI * 2);
       c.lineWidth = 13;
@@ -88,13 +102,15 @@ export const CAST: Record<Away, Rig> = {
         gouache(c, () => blobPath(c, [[-15, -16], [15, -16], [13, 18], [2, 48], [-12, 18]]), i % 2 ? '#d8432f' : '#a8261a', { line: 5, dx: -4, dy: -4 });
         c.restore();
       });
-      gouache(c, () => blobPath(c, [[-82, 40], [-70, -18], [0, -36], [70, -18], [82, 40], [0, 62]]), hot ? '#ef6a2c' : '#c8321f', { line: 7, shade: 0.24, dx: -11, dy: -10 });
+      gouache(c, () => blobPath(c, [[-82, 40], [-70, -18], [0, -36], [70, -18], [82, 40], [0, 62]]), wash(c, 0, 15, 84, '#f79445', hot ? '#ef6a2c' : '#c8321f', '#6e071c'), { line: 7, shade: 0.24, dx: -11, dy: -10 });
       gouache(c, () => blobPath(c, [[-94, -92], [-46, -24], [0, -8], [46, -24], [94, -92], [70, -14], [0, 16], [-70, -14]]), '#5f8f3a', { line: 6, dx: -5, dy: -6 });
-      gouache(c, () => blobPath(c, round(4, -56, 66, 56, pen(6), 0.015, 16)), hot ? '#ff8a3c' : '#e8502c', { line: 7, shade: 0.2, dx: -11, dy: -11 });
-      dot(c, -28, -88, 18, 8, 'rgba(255,240,215,.5)');
-      // Stalk for a hairpin.
-      gouache(c, poly(c, [[-34, -100], [-16, -120], [0, -106], [18, -124], [28, -104], [46, -104], [30, -92], [-22, -92]]), '#5f8f3a', { line: 5 });
-      hose(c, [4, -110], [-16, -144], 9, 9, '#5f8f3a');
+      if (!detail(c, 'capsicum', -75, -155, 158, 171)) {
+        gouache(c, () => blobPath(c, round(4, -56, 66, 56, pen(6), 0.015, 16)), hot ? '#ff8a3c' : '#e8502c', { line: 7, shade: 0.2, dx: -11, dy: -11 });
+        dot(c, -28, -88, 18, 8, 'rgba(255,240,215,.5)');
+        // Stalk for a hairpin.
+        gouache(c, poly(c, [[-34, -100], [-16, -120], [0, -106], [18, -124], [28, -104], [46, -104], [30, -92], [-22, -92]]), '#5f8f3a', { line: 5 });
+        hose(c, [4, -110], [-16, -144], 9, 9, '#5f8f3a');
+      }
       face(c, p, 12, -62, 0.8, { teeth: 7, mouthY: 44 });
       if (p.eye !== 'cross') for (const [x, s] of [[-14, -1], [38, 1]] as const) for (const k of [0, 1]) line(c, [[x + s * (12 + k * 5), -78 + k * 6], [x + s * (24 + k * 7), -90 + k * 7]], 4);
       blob(c, round(46, -20, 4, 4, r), INK, { line: 1, shade: 0 });
@@ -124,17 +140,19 @@ export const CAST: Record<Away, Rig> = {
     },
     body: (c, p, r) => {
       const cross = p.phase > 1;
-      gouache(c, () => blobPath(c, [[-78, 40], [-60, 76], [0, 90], [60, 76], [78, 40], [0, 26]]), '#a063b0', { line: 7, dx: -8, dy: -7 });
+      gouache(c, () => blobPath(c, [[-78, 40], [-60, 76], [0, 90], [60, 76], [78, 40], [0, 26]]), wash(c, 0, 33, 90, '#fac1cd', '#b562b6', '#4e2261'), { line: 7, dx: -8, dy: -7 });
       // Copper breastplate and the helmet's bolts.
       gouache(c, () => blobPath(c, [[-88, 30], [-62, 4], [62, 4], [88, 30], [60, 58], [0, 66], [-60, 58]]), '#b97a3d', { line: 7, shade: 0.24, dx: -9, dy: -8 });
       for (const x of [-60, -30, 0, 30, 60]) blob(c, round(x, 42 - Math.abs(x) * 0.12, 6, 6, r), '#e8c06a', { line: 3.5 });
-      gouache(c, () => blobPath(c, round(0, -46, 94, 82, pen(7), 0.01, 18)), '#d9a13a', { line: 8, shade: 0.24, dx: -13, dy: -13 });
-      for (const s of [-1, 1]) {
-        blob(c, round(s * 92, -44, 17, 25, r), '#b97a3d', { line: 6 });
-        for (const y of [-54, -44, -34]) line(c, [[s * 92 - 8, y], [s * 92 + 8, y]], 3.5);
+      if (!detail(c, 'diver', -111, -148, 241, 202)) {
+        gouache(c, () => blobPath(c, round(0, -46, 94, 82, pen(7), 0.01, 18)), '#d9a13a', { line: 8, shade: 0.24, dx: -13, dy: -13 });
+        for (const s of [-1, 1]) {
+          blob(c, round(s * 92, -44, 17, 25, r), '#b97a3d', { line: 6 });
+          for (const y of [-54, -44, -34]) line(c, [[s * 92 - 8, y], [s * 92 + 8, y]], 3.5);
+        }
+        gouache(c, box(c, -17, -146, 34, 26, 6), '#b97a3d', { line: 6 });
+        hose(c, [-8, -144], [-88, -150], 26, 13, '#5f6b52');
       }
-      gouache(c, box(c, -17, -146, 34, 26, 6), '#b97a3d', { line: 6 });
-      hose(c, [-8, -144], [-88, -150], 26, 13, '#5f6b52');
       // Behind the glass.
       blob(c, round(12, -46, 68, 60, r, 0.006, 18), '#7a5420', { line: 6, shade: 0 });
       c.save();
@@ -195,7 +213,10 @@ export const CAST: Record<Away, Rig> = {
           c.save();
           c.translate(Math.cos(a) * q * 0.72, Math.sin(a) * q * 0.66 - 8);
           c.rotate(a);
-          gouache(c, () => blobPath(c, [[-size * 0.5, 0], [size * 0.1, -size * 0.72], [size, -size * 0.3], [size * 1.12, 0], [size, size * 0.3], [size * 0.1, size * 0.72]]), color, { line: 6, dx: -4, dy: -5 });
+          if (n === 9 && !wild) c.globalAlpha *= 0.9;
+          if (!detail(c, 'peony', -size * 0.6, -size * 0.83, size * 1.9, size * 1.7)) {
+            gouache(c, () => blobPath(c, [[-size * 0.5, 0], [size * 0.1, -size * 0.72], [size, -size * 0.3], [size * 1.12, 0], [size, size * 0.3], [size * 0.1, size * 0.72]]), color, { line: 6, dx: -4, dy: -5 });
+          }
           c.restore();
         }
       }
@@ -210,7 +231,7 @@ export const CAST: Record<Away, Rig> = {
         c.rotate(s * gape);
         const teeth = Array.from({ length: 13 }, (_, i): Pt => [18 + i * 10.4, i % 2 ? s * -13 : s * 7]);
         gouache(c, poly(c, [[14, s * 9], ...teeth, [148, s * 9]]), '#fffaf0', { line: 4, shade: 0 });
-        gouache(c, () => blobPath(c, [[-26, s * 3], [60, s * 3], [142, s * 5], [156, s * 20], [118, s * 62], [40, s * 74], [-20, s * 46]]), '#7fbb57', { line: 7, shade: 0.2, dx: -8, dy: -9 });
+        gouache(c, () => blobPath(c, [[-26, s * 3], [60, s * 3], [142, s * 5], [156, s * 20], [118, s * 62], [40, s * 74], [-20, s * 46]]), wash(c, 65, 0, 94, '#c4e771', wild ? '#739428' : '#7fbb57', '#1f5533'), { line: 7, shade: 0.2, dx: -8, dy: -9 });
         for (const [x, y, q] of [[30, 42, 7], [64, 54, 9], [96, 40, 6]] as const) dot(c, x, s * y, q, q * 0.8, '#5f9447');
         c.restore();
       }
@@ -261,7 +282,7 @@ export const CAST: Record<Away, Rig> = {
         c.quadraticCurveTo(28, -40, 22, -62);
         c.quadraticCurveTo(20, -96, 30, -116);
         c.closePath();
-      }, paper, { line: 8, shade: 0.18, dx: -11, dy: -10 });
+      }, wash(c, 0, -18, 104, '#fff6cd', paper, dark > 0 ? '#b04725' : '#c18643'), { line: 8, shade: 0.18, dx: -11, dy: -10 });
       for (const [x, y, q] of [[-66, -62, 13], [-78, -4, 9], [-52, 40, 12], [-30, -92, 8]] as const) dot(c, x, y, q, q * 0.9, 'rgba(150,110,50,.35)');
       // Fold lines.
       c.globalAlpha = 0.35;
@@ -276,9 +297,16 @@ export const CAST: Record<Away, Rig> = {
       else line(c, [[-18, 18], [6, 32], [28, 14]], 5.5);
       // Nightcap at a rake.
       const flop = Math.sin(p.t * Math.PI * 2) * 8;
-      gouache(c, () => blobPath(c, [[-86, -84], [-64, -136], [-8, -160], [-60, -196], [-128, -168 + flop], [-138, -140 + flop], [-108, -146], [-104, -104]]), '#4a4f9c', { line: 7, dx: -6, dy: -7 });
-      tube(c, [[-94, -78], [-40, -122], [26, -122]], 15, '#fffaf0');
-      star(c, -138, -130 + flop, 18, '#f2c230');
+      c.save();
+      c.translate(-36, -98);
+      c.rotate(-0.23 + flop / 160);
+      const cap = detail(c, 'nightcap', -114, -113, 188, 133);
+      c.restore();
+      if (!cap) {
+        gouache(c, () => blobPath(c, [[-86, -84], [-64, -136], [-8, -160], [-60, -196], [-128, -168 + flop], [-138, -140 + flop], [-108, -146], [-104, -104]]), '#4a4f9c', { line: 7, dx: -6, dy: -7 });
+        tube(c, [[-94, -78], [-40, -122], [26, -122]], 15, '#fffaf0');
+        star(c, -138, -130 + flop, 18, '#f2c230');
+      }
       if (dark > 0) crossStitch(c, [[-60, -28], [-70, 18]], '#4a4f9c');
       if (dark > 1) for (let i = 0; i < 5; i++) star(c, Math.cos(p.t * 6.28 + i * 1.26) * 128, -18 + Math.sin(p.t * 6.28 + i * 1.26) * 46, 13, '#f6d25a');
     },
@@ -307,20 +335,22 @@ export const CAST: Record<Away, Rig> = {
       blob(c, round(-78, 0, 38, 10, r), '#cfe6f2', { line: 5 });
     },
     body: (c, p, r) => {
-      blob(c, round(0, 36, 94, 66, pen(3), 0.03, 14), '#f3f9fc', { line: 7, shade: 0.18, dx: -11, dy: -11 });
+      blob(c, round(0, 36, 94, 66, pen(3), 0.03, 14), wash(c, 0, 36, 94, '#fffef1', '#f1f9ff', '#91adce'), { line: 7, shade: 0.18, dx: -11, dy: -11 });
       for (const y of [22, 50, 76]) blob(c, round(10, y, 9, 9, r), INK, { line: 2, shade: 0 });
       // The head has slid.
       c.save();
       c.rotate(0.12);
-      blob(c, round(6, -52, 74, 62, pen(4), 0.03, 14), '#fbfdff', { line: 8, shade: 0.18, dx: -11, dy: -11 });
+      blob(c, round(6, -52, 74, 62, pen(4), 0.03, 14), wash(c, 6, -52, 76, '#fffef1', '#f3fbff', '#93abd2'), { line: 8, shade: 0.18, dx: -11, dy: -11 });
       pieEye(c, -14, -66, 15, 21, p.eye, p.look, -0.32);
       pieEye(c, 36, -66, 15, 21, p.eye, p.look, 0.32);
       if (p.mouth === 'roar' || p.mouth === 'teeth') grin(c, 10, -26, 36, p.mouth === 'roar' ? 26 : 15, 5, false);
       else fringe(5, 10, -40, 32, 18, Math.PI * 0.12, Math.PI * 0.88, (x, y) => blob(c, round(x, y, 5, 5, r), INK, { line: 1, shade: 0 }));
       gouache(c, () => blobPath(c, [[8, -56], [20, -58], [92, -36], [18, -38]]), '#f0902c', { line: 5, dx: -3, dy: -4 });
-      gouache(c, box(c, -48, -170, 96, 66, 8), '#26232e', { line: 7, dx: -7, dy: -5 });
-      line(c, [[-46, -116], [46, -116]], 13, '#c8412f');
-      tube(c, [[-72, -104], [0, -96], [72, -104]], 12, '#26232e');
+      if (!detail(c, 'topper', -87, -198, 177, 111)) {
+        gouache(c, box(c, -48, -170, 96, 66, 8), '#26232e', { line: 7, dx: -7, dy: -5 });
+        line(c, [[-46, -116], [46, -116]], 13, '#c8412f');
+        tube(c, [[-72, -104], [0, -96], [72, -104]], 12, '#26232e');
+      }
       c.restore();
       tube(c, [[-66, -4], [0, 14], [70, -8]], 20, '#c8412f');
       tube(c, [[-50, 2], [-66, 40], [-56, 66]], 18, '#c8412f');
@@ -341,7 +371,7 @@ export const CAST: Record<Away, Rig> = {
     },
     body: (c, p, r) => {
       // Teapot-bodied: a hump for a lid, a neck for a spout.
-      gouache(c, () => blobPath(c, round(-26, 14, 100, 74, pen(5), 0.012, 18)), '#d99a4e', { line: 8, shade: 0.24, dx: -13, dy: -13 });
+      gouache(c, () => blobPath(c, round(-26, 14, 100, 74, pen(5), 0.012, 18)), wash(c, -26, 14, 100, '#fff4b7', '#e8a345', '#884321'), { line: 8, shade: 0.24, dx: -13, dy: -13 });
       gouache(c, () => blobPath(c, [[-92, -40], [-76, -92], [-28, -112], [20, -92], [36, -44], [-28, -34]]), '#c8412f', { line: 7, dx: -8, dy: -8 });
       line(c, [[-84, -52], [-28, -44], [28, -54]], 8, '#f0b23c');
       blob(c, round(-28, -120, 13, 12, r), '#f0b23c', { line: 5 });
@@ -349,11 +379,13 @@ export const CAST: Record<Away, Rig> = {
       for (const x of [-100, 40]) line(c, [[x, -40], [x + 2, -18]], 6, '#f0b23c');
       const reach = p.mouth === 'roar' ? 16 : p.busy ? 6 : 0;
       tube(c, [[54, 18], [112 + reach, 26], [104 + reach, -58]], 38, '#d99a4e');
-      gouache(c, () => blobPath(c, [[72 + reach, -100], [108 + reach, -116], [162 + reach, -92], [176 + reach, -62], [150 + reach, -46], [96 + reach, -52], [70 + reach, -70]]), '#d99a4e', { line: 7, dx: -8, dy: -8 });
+      gouache(c, () => blobPath(c, [[72 + reach, -100], [108 + reach, -116], [162 + reach, -92], [176 + reach, -62], [150 + reach, -46], [96 + reach, -52], [70 + reach, -70]]), wash(c, 113 + reach, -79, 58, '#ffd789', '#d99a4e', '#904121'), { line: 7, dx: -8, dy: -8 });
       blob(c, [[72 + reach, -100], [58 + reach, -128], [84 + reach, -114]], '#b5762f', { line: 5 });
       // Fez.
-      gouache(c, poly(c, [[84 + reach, -110], [90 + reach, -148], [124 + reach, -150], [130 + reach, -112]]), '#8f2a1c', { line: 6, dx: -5, dy: -4 });
-      line(c, [[107 + reach, -149], [76 + reach, -146], [74 + reach, -122]], 4, '#f0b23c');
+      if (!detail(c, 'fez', 66 + reach, -169, 73, 65)) {
+        gouache(c, poly(c, [[84 + reach, -110], [90 + reach, -148], [124 + reach, -150], [130 + reach, -112]]), '#8f2a1c', { line: 6, dx: -5, dy: -4 });
+        line(c, [[107 + reach, -149], [76 + reach, -146], [74 + reach, -122]], 4, '#f0b23c');
+      }
       pieEye(c, 102 + reach, -88, 11, 15, p.eye === 'angry' ? 'open' : p.eye, p.look);
       pieEye(c, 130 + reach, -86, 11, 15, p.eye === 'angry' ? 'open' : p.eye, p.look);
       // Half-shut lids: he has seen it all.
@@ -378,7 +410,7 @@ export const CAST: Record<Away, Rig> = {
         c.strokeStyle = color;
         c.stroke();
       }
-      gouache(c, () => blobPath(c, [[-104, -84], [-40, -128], [36, -116], [66, -54], [50, 14], [-10, 36], [-84, 18], [-114, -34]]), '#f4efe2', { line: 8, shade: 0.18, dx: -11, dy: -11 });
+      gouache(c, () => blobPath(c, [[-104, -84], [-40, -128], [36, -116], [66, -54], [50, 14], [-10, 36], [-84, 18], [-114, -34]]), wash(c, -31, -44, 94, '#fffdf0', '#ebeddc', '#8092aa'), { line: 8, shade: 0.18, dx: -11, dy: -11 });
       for (const [x, y, q] of [[-66, -66, 17], [-14, -88, 14], [-58, -8, 12], [-20, -30, 19]] as const) {
         star(c, x, y, q, '#5b7fc4', 5);
         blob(c, round(x, y, q * 0.3, q * 0.3, r), '#f2c230', { line: 2, shade: 0 });
@@ -423,7 +455,7 @@ export const CAST: Record<Away, Rig> = {
         gouache(c, () => blobPath(c, [[s * -10, 10], [s * 20, -8], [s * 66, -54], [s * 58, -112], [s * 14, -138], [s * 34, -100], [s * 30, -76], [s * 8, -72], [s * 22, -56], [s * 2, -30]]), '#7a3a2c', { line: 7, dx: -5, dy: -6 });
         c.restore();
       }
-      gouache(c, () => blobPath(c, [[-92, 44], [-82, -26], [-36, -60], [36, -60], [82, -26], [92, 44], [48, 96], [-48, 96]]), '#2f6a56', { line: 8, shade: 0.28, dx: -13, dy: -12 });
+      gouache(c, () => blobPath(c, [[-92, 44], [-82, -26], [-36, -60], [36, -60], [82, -26], [92, 44], [48, 96], [-48, 96]]), wash(c, 0, 16, 96, '#86aa88', '#266553', '#0d3038'), { line: 8, shade: 0.28, dx: -13, dy: -12 });
       line(c, [[4, -50], [4, 92]], 6);
       for (const s of [-1, 1]) {
         line(c, [[4 + s * 24, -34], [4 + s * 46, 20], [4 + s * 34, 74]], 4, 'rgba(170,230,190,.5)');
@@ -433,7 +465,9 @@ export const CAST: Record<Away, Rig> = {
       gouache(c, poly(c, [[-34, 8], [42, 8], [42, 58], [4, 86], [-34, 58]]), '#f4e7c5', { line: 6, dx: -4, dy: -4 });
       blob(c, [[-20, 56], [4, 22], [28, 56]], '#6b4a2e', { line: 4 });
       blob(c, [[4, 26], [14, 10], [20, 24]], '#6fa650', { line: 3.5 });
-      gouache(c, () => blobPath(c, [[-56, -46], [-54, -104], [4, -126], [64, -104], [66, -46], [4, -26]]), '#3f8a6c', { line: 7, shade: 0.24, dx: -9, dy: -9 });
+      if (!detail(c, 'helm', -77, -144, 165, 138)) {
+        gouache(c, () => blobPath(c, [[-56, -46], [-54, -104], [4, -126], [64, -104], [66, -46], [4, -26]]), '#3f8a6c', { line: 7, shade: 0.24, dx: -9, dy: -9 });
+      }
       // Visor, up for shouting.
       const up = p.mouth === 'roar' ? -30 : 0;
       gouache(c, () => blobPath(c, [[-42, -92], [6, -102], [56, -92], [54, -62], [6, -54], [-40, -62]]), '#1d1a26', { line: 5, shade: 0 });
@@ -473,14 +507,16 @@ export const CAST: Record<Away, Rig> = {
         return [Math.cos(a) * q, Math.sin(a) * q * 0.96];
       });
       gouache(c, () => blobPath(c, pts), '#ffd45a', { line: 8, shade: 0.2, dx: -14, dy: -14 });
-      blob(c, round(10, 2, 74, 68, r, 0.01), '#ffeaa0', { line: 0, shade: 0 });
+      blob(c, round(10, 2, 74, 68, r, 0.01), wash(c, 10, 2, 76, '#fffdd7', '#ffe595', '#ffac39'), { line: 0, shade: 0 });
       for (const x of [-42, 72]) blob(c, round(x, 20, 17, 12, r), '#f79a6a', { line: 0, shade: 0 });
       face(c, p, 16, -18, 1.02, { teeth: 4, mouthY: 48 });
       // Goggles pushed up, propeller beanie on.
       tube(c, [[-78, -50], [0, -84], [84, -46]], 11, '#8a5a34');
-      for (const x of [-22, 34]) {
-        blob(c, round(x, -76, 23, 18, r), '#a9d2e6', { line: 7, dx: -4, dy: -4 });
-        line(c, [[x - 10, -80], [x + 2, -86]], 4, '#fff');
+      if (!detail(c, 'goggles', -58, -105, 131, 62)) {
+        for (const x of [-22, 34]) {
+          blob(c, round(x, -76, 23, 18, r), '#a9d2e6', { line: 7, dx: -4, dy: -4 });
+          line(c, [[x - 10, -80], [x + 2, -86]], 4, '#fff');
+        }
       }
       gouache(c, () => blobPath(c, [[-50, -90], [-34, -126], [6, -138], [46, -126], [62, -88], [6, -100]]), '#c8412f', { line: 6, dx: -5, dy: -6 });
       line(c, [[6, -136], [6, -156]], 7);

@@ -24,8 +24,8 @@ function portrait(e: Entry): HTMLCanvasElement {
   }
   c.restore();
   if (!e.found) {
-    c.globalCompositeOperation = 'source-in';
-    c.fillStyle = '#5a4638';
+    c.globalCompositeOperation = e.count ? 'source-atop' : 'source-in';
+    c.fillStyle = e.count ? '#88664299' : '#5a4638';
     c.fillRect(0, 0, 200, 200);
   }
   return art;
@@ -43,11 +43,16 @@ export function openBook(host: HTMLElement, flags: string[]): void {
   });
   const show = (page: Page) => {
     tabs.forEach((t) => t.b.setAttribute('aria-pressed', String(t.page === page)));
-    const read = (e: Entry) => says.replaceChildren(el('b', '', e.found ? e.name : 'Not found yet'), el('span', '', e.says));
+    const label = (e: Entry) => e.found || e.count ? e.name : 'Not found yet';
+    const read = (e: Entry) => says.replaceChildren(el('b', '', label(e)), el('span', '', e.says));
     const { all } = tabs.find((t) => t.page === page)!;
+    grid.classList.toggle('patches', page === 'Patches');
     grid.replaceChildren(...all.map((e) => {
-      const b = button('', `cell${e.found ? '' : ' lost'}`, () => read(e), portrait(e), el('small', '', e.name));
-      b.setAttribute('aria-label', e.found ? e.name : 'Not found yet');
+      const caption = el('small', '', e.name);
+      if (e.count) caption.append(el('span', '', e.count));
+      const b = button('', `cell${e.found ? '' : ' lost'}`, () => read(e), portrait(e), caption);
+      b.setAttribute('aria-label', label(e));
+      if (e.count) b.setAttribute('aria-description', e.count);
       b.onfocus = b.onmouseenter = () => read(e);
       return b;
     }));

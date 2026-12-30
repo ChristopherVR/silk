@@ -11,6 +11,7 @@ import type { Rnd, Skin } from './looks/look.ts';
 import { SKINS } from './looks/materials.ts';
 import { CORNER, rim, type Run } from './rim.ts';
 import { hem, raise } from './walls.ts';
+import { detail, hasDepth, rug } from './paint.ts';
 
 /** How far down the side of the floor can be seen. */
 const DEPTH = 170;
@@ -86,12 +87,15 @@ function paintArena(c: Ctx, a: Arena, trim: string, r: Rnd): void {
   c.save();
   // Turned back to face the camera, so pictures and lettering are the right way up.
   c.rotate(-Math.PI / 4);
-  arenaPaint(a.id)(c, a.r, r);
+  // Stretch the inlay to the exact lip of the playable circle. Keep a quiet
+  // central area for tells and let a few strands of the weave catch the light.
+  const radius = a.r * 1.014;
+  if (!detail(c, 'ring_' + a.id, -radius, -radius, radius * 2, radius * 2)) arenaPaint(a.id)(c, a.r, r);
   c.restore();
   washes(c, -a.r, -a.r, a.r * 2, a.r * 2, 40, r);
   const edge = c.createRadialGradient(0, 0, a.r * 0.72, 0, 0, a.r);
   edge.addColorStop(0, 'rgba(50,20,30,0)');
-  edge.addColorStop(1, 'rgba(50,20,30,.38)');
+  edge.addColorStop(1, 'rgba(50,20,30,.29)');
   c.fillStyle = edge;
   c.fillRect(-a.r, -a.r, a.r * 2, a.r * 2);
   c.restore();
@@ -238,6 +242,13 @@ export function drawDeep(c: Ctx, zone: Zone, near: boolean): void {
     }
   };
   if (!near) {
+    if (detail(c, 'below_' + zone.theme, 0, 0, DEEP, DEEP)) {
+      // Atmospheric colour holds the resting plane apart from the distant one.
+      const mist = zone.theme === 'sill' ? '#9baad64d' : zone.theme === 'laundry' ? '#2c73995e'
+        : zone.theme === 'drawer' ? '#30111b69' : '#180f2487';
+      fill(c, mist, 0, 0, DEEP, DEEP);
+      return;
+    }
     fill(c, look.void, 0, 0, DEEP, DEEP);
     if (look.under) {
       // Its own squares, made to fit an even number of times.
@@ -340,7 +351,8 @@ export function drawGround(c: Ctx, zone: Zone, open: number, box: Box = groundBo
   };
 
   if (look.under && look.afloat) onFloor(() => {
-    lay(look.under!, () => true);
+    // The wash below the floating platforms is visible through the foam.
+    if (!hasDepth(zone.theme)) lay(look.under!, () => true);
     for (const [x, y] of cells(l, t, right, b, 420, 180)) {
       const r = diceAt(x, y, salt + 1);
       const [ax, ay] = [(x + r()) * 420, (y + r()) * 420];
@@ -419,25 +431,28 @@ export function drawGround(c: Ctx, zone: Zone, open: number, box: Box = groundBo
       else path.moveTo(x, y);
     });
     const [worn, stitch] = look.worn;
-    for (const wide of [150, 96]) {
+    for (const wide of [131, 83]) {
       c.lineWidth = wide;
       c.strokeStyle = worn;
       c.stroke(path);
     }
-    c.setLineDash([34, 62]);
-    c.lineWidth = 8;
+    c.setLineDash([25, 56]);
+    c.lineWidth = 5;
     c.strokeStyle = stitch;
     c.stroke(path);
     c.setLineDash([]);
   }
   for (const [x, y] of cells(l, t, right, b, 400, 250)) if (shows((x + 0.5) * 400, (y + 0.5) * 400, 540)) washes(c, x * 400, y * 400, 400, 400, 5, diceAt(x, y, salt + 3));
+  for (const s of zone.snags ?? []) {
+    if (s.kind !== 'fight') continue;
+    const q = s.points[0]!;
+    if (!shows(q.x, q.y, 300)) continue;
+    rug(c, zone.id === 'floor' || zone.id === 'musicbox' ? 'moon' : 'tulip', q.x, q.y, 226);
+  }
   for (const q of zone.lamps) {
     if (!shows(q.x, q.y, 340)) continue;
-    const glow = c.createRadialGradient(q.x, q.y, 10, q.x, q.y, 330);
-    glow.addColorStop(0, 'rgba(255,232,150,.6)');
-    glow.addColorStop(1, 'rgba(255,220,130,0)');
-    c.fillStyle = glow;
-    c.fillRect(q.x - 330, q.y - 330, 660, 660);
+    const name = zone.id === 'musicbox' || zone.id === 'floor' ? 'moon' : zone.id === 'laundry' || zone.id === 'pantry' ? 'crochet' : 'oak';
+    rug(c, name, q.x, q.y, zone.id === 'quilt' ? 144 : q.id === 'drawer' ? 279 : 217);
   }
   c.restore();
   // Nobody gets to see a room behind a wall until the wall is down.
@@ -466,6 +481,26 @@ export function drawGround(c: Ctx, zone: Zone, open: number, box: Box = groundBo
   }
   if (zone.rides) drawRoutes(c, zone, true);
   c.restore();
+
+  // Brass piping follows the outer silhouette only. Room joins and open doors stay clear.
+  if (!look.afloat) for (const run of runs) {
+    if (run.wall || run.pts.length < 3) continue;
+    const hemline = new Path2D();
+    run.pts.forEach((p, i) => i ? hemline.lineTo(p.x, p.y) : hemline.moveTo(p.x, p.y));
+    c.save();
+    c.lineJoin = c.lineCap = 'round';
+    for (const [width, shade] of [[13, '#351622ad'], [8, '#c48642'], [3, '#f2c479']] as const) {
+      c.lineWidth = width;
+      c.strokeStyle = shade;
+      c.stroke(hemline);
+    }
+    c.translate(0, -11);
+    c.setLineDash([10, 9]);
+    c.strokeStyle = '#ffe4aa9e';
+    c.lineWidth = 2.5;
+    c.stroke(hemline);
+    c.restore();
+  }
 
   const walls = runs.filter((q) => q.wall && q.pts.some((p) => p.h > 0));
   if (!walls.length || !look.wall) return;

@@ -1,9 +1,10 @@
 import { PLAYER } from '../sim/data.ts';
 import { Btn } from '../sim/types.ts';
-import { spotNear, zoneOf } from '../sim/world.ts';
+import { joinRing, spotNear, zoneOf } from '../sim/world.ts';
 import type { View } from './session.ts';
 import { onSettings, settings } from './settings.ts';
 import { el } from './ui.ts';
+import { thumbScale } from './viewport.ts';
 
 /** What the thumbs on the glass are doing. `input.ts` reads this like any other device. */
 export const thumbs = {
@@ -65,11 +66,14 @@ export class TouchPad {
     this.eye.addEventListener('pointerdown', () => void (thumbs.lock = true));
     this.root.append(menu, this.kit, this.map, this.eye);
     const fit = () => {
-      this.root.style.setProperty('--k', String(settings.thumbSize));
+      const size = thumbScale(innerWidth, innerHeight, settings.thumbSize);
+      this.root.style.setProperty('--k', String(size));
+      document.documentElement.style.setProperty('--thumb-size', String(size));
       this.root.style.setProperty('--solid', String(settings.thumbInk));
       this.root.classList.toggle('lefty', settings.lefty);
     };
     onSettings(fit);
+    addEventListener('resize', fit);
     fit();
     this.root.hidden = true;
     this.root.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -169,7 +173,7 @@ export class TouchPad {
     this.keys.get(Btn.Item)!.hidden = !p.item || !p.itemCount;
     const pal = view!.players.some((o) => (o.state === 'down' || o.state === 'pinned') && o.id !== pid && Math.hypot(o.x - p.x, o.y - p.y) < PLAYER.revive.range);
     // Never take it from under a thumb that is on it.
-    this.keys.get(Btn.Interact)!.hidden = !pal && !spotNear(view!, p) && !(thumbs.held & Btn.Interact);
+    this.keys.get(Btn.Interact)!.hidden = !pal && !joinRing(view!, p) && !spotNear(view!, p) && !(thumbs.held & Btn.Interact);
     this.kit.hidden = view!.fight === 'active';
     this.map.hidden = this.kit.hidden || stage;
   }

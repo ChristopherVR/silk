@@ -12,7 +12,7 @@ export class DrawerLook extends Look {
   readonly skin: Skin = SKINS.felt!;
   readonly under: Skin = planks(['#c9945a', '#c28a4f', '#cf9d63'], '#8a5a2a', 330, 'rgba(110,62,24,.45)');
   readonly rims: [number, string][] = [[30, '#7a4720'], [22, '#a86c36'], [7, INK]];
-  readonly mood: Mood = mood(0xdcd2c4, 0xffcf8a, 0xf4e0b0, 2.8, 9, -7);
+  readonly mood: Mood = mood(0xd1c8ce, 0xffbf68, 0xffdb89, 3.1, 11, -9);
   readonly wall: WallPaint = WALLS.drawer;
 
   override beyond(c: Ctx, r: Rnd): void {

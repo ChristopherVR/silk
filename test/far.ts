@@ -83,7 +83,7 @@ export function farDuel(kind: BossKind, hero: HeroId, line: Line, o: { level?: n
     const { w, ps } = party([hero], 'box', o);
     return { p: ps[0]!, bag: w.bags.get(ps[0]!.id)!.bag };
   })();
-  const flags = ['seen:intro', 'seen:door', 'seen:quilt', ...(o.flags ?? []), ...(trip ? ['boss:baron'] : []), ...(a.needs ? [a.needs] : [])];
+  const flags = ['seen:intro', 'seen:door', 'seen:quilt', 'seen:audience', ...(o.flags ?? []), ...(trip ? ['boss:baron'] : []), ...(a.needs ? [a.needs] : [])];
   const far = new Far(line, { ...newCampaign(), lamp: trip ? 'box' : z.lamps[0]!.id, flags }, { name: 'Far', hero, stats: p.stats, buttons: 0, bag });
   const { world } = far.room;
   if (trip) embark(world, z.id);

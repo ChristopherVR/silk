@@ -1,15 +1,18 @@
 import type { Player } from '../sim/types.ts';
+import { remaining, snagFlag } from '../sim/snags.ts';
 import { exitsOf, floorsOf, isleAt, type Zone, zoneById } from '../sim/zone.ts';
 import { boundsOf, type Shape } from '../sim/shape.ts';
 import { npcsOf } from '../sim/world.ts';
 import { isVoyage } from '../sim/voyage.ts';
 import { TAU } from '../sim/math.ts';
 import { SLOT_COLORS } from './art/hero.ts';
+import { detail, exitArt, paint } from './art/paint.ts';
 import { INK, type Ctx } from './art/ink.ts';
 import { ONTO_FLOOR, fromAbove, px, py } from './iso.ts';
 import { land, landBox } from './map.ts';
 import type { View } from './session.ts';
 import { store } from './store.ts';
+import type { Guide } from './guide.ts';
 
 /**
  * The map draws itself as you walk. It shows the ground you have covered and nothing else: a way
@@ -216,7 +219,7 @@ export class Atlas {
   }
 
   /** Lamps, doors, friends, whatever you dropped, and you. `at` puts a floor point on the picture; `s` is the size of a mark. */
-  marks(c: Ctx, z: Zone, view: View | null, flags: string[], mine: number[], at: (x: number, y: number) => [number, number], s: number, eyes: number[] = []): void {
+  marks(c: Ctx, z: Zone, view: View | null, flags: string[], mine: number[], at: (x: number, y: number) => [number, number], s: number, eyes: number[] = [], page = false): void {
     const seen = (o: { x: number; y: number }) => z.id === 'quilt' || this.walked.has(z, o.x, o.y);
     c.lineJoin = c.lineCap = 'round';
     c.strokeStyle = INK;
@@ -232,6 +235,17 @@ export class Atlas {
       if (!seen(e)) continue;
       const [x, y] = at(e.x, e.y);
       const open = !e.needs || e.needs.every((f) => flags.includes(f));
+      // The main chart has space for the actual landmarks. In particular two
+      // onward doors in the trunk must be recognisable before choosing one.
+      if (page && e.art !== 'frontdoor') {
+        c.save();
+        c.translate(x, y);
+        const scale = e.art === 'boat' ? 0.25 : 0.36;
+        c.scale(scale, scale);
+        const drew = paint(c, exitArt(e), open ? 1 : 0);
+        c.restore();
+        if (drew) continue;
+      }
       c.beginPath();
       c.roundRect(x - s * 0.55, y - s * 1.1, s * 1.1, s * 1.4, [s * 0.55, s * 0.55, 0, 0]);
       c.lineWidth = s * 0.3;
@@ -273,27 +287,77 @@ export class Atlas {
       const e = view.enemies.find((o) => o.id === id);
       if (e) dot(...at(e.x, e.y), s * 0.4, '#c8412f');
     }
-    for (const p of [...view.players].sort((a, b) => Number(mine.includes(a.id)) - Number(mine.includes(b.id)))) if (p.state !== 'dead') this.arrow(c, p, at, s);
+    for (const p of [...view.players].sort((a, b) => Number(mine.includes(a.id)) - Number(mine.includes(b.id)))) if (p.state !== 'dead') this.pin(c, p, at, s);
   }
-  private arrow(c: Ctx, p: Player, at: (x: number, y: number) => [number, number], s: number): void {
+  private pin(c: Ctx, p: Player, at: (x: number, y: number) => [number, number], s: number): void {
     const [x, y] = at(p.x, p.y);
-    const [fx, fy] = at(p.x + p.dx * 100, p.y + p.dy * 100);
     c.save();
-    c.translate(x, y);
-    c.rotate(Math.atan2(fy - y, fx - x));
     c.beginPath();
-    c.moveTo(s, 0);
-    c.lineTo(-s * 0.7, s * 0.75);
-    c.lineTo(-s * 0.35, 0);
-    c.lineTo(-s * 0.7, -s * 0.75);
-    c.closePath();
-    c.lineWidth = s * 0.45;
+    c.arc(x, y, s * .74, 0, Math.PI * 2);
+    c.lineWidth = s * .55;
     c.strokeStyle = INK;
+    c.stroke();
+    c.lineWidth = s * .26;
+    c.strokeStyle = '#ffebac';
     c.stroke();
     c.fillStyle = SLOT_COLORS[p.slot] ?? SLOT_COLORS[0]!;
     c.fill();
+    c.beginPath();
+    c.arc(x - s * .2, y - s * .22, s * .24, 0, Math.PI * 2);
+    c.fillStyle = '#fffce3';
+    c.fill();
     c.restore();
   }
+}
+
+/** Keep the corner view local. A folded-out chart can trace all the way to
+ * the goal on familiar ground. Taper into dots at the edge of known cloth. */
+function guideMarks(c: CanvasRenderingContext2D, guide: Guide | undefined, at: (x: number, y: number) => [number, number], size: number, seen?: (x: number, y: number) => boolean): void {
+  if (!guide?.steps.length) return;
+  c.save();
+  c.beginPath();
+  c.moveTo(...at(guide.from.x, guide.from.y));
+  let last = at(guide.from.x, guide.from.y);
+  let heading = 0;
+  let more = false;
+  for (const [i, q] of guide.steps.entries()) {
+    const here = at(q.x, q.y);
+    heading = Math.atan2(here[1] - last[1], here[0] - last[0]);
+    if (seen ? !seen(q.x, q.y) : i === 18) {
+      more = true;
+      break;
+    }
+    last = here;
+    c.lineTo(...last);
+  }
+  c.lineJoin = c.lineCap = 'round';
+  c.strokeStyle = '#683422';
+  c.lineWidth = size * 1.8;
+  c.stroke();
+  c.strokeStyle = '#ffcb42';
+  c.lineWidth = size;
+  c.stroke();
+  c.translate(...last);
+  if (more) {
+    c.rotate(heading);
+    for (let i = 0; i < 3; i++) {
+      c.beginPath();
+      c.arc(size * i * 1.95, 0, size * (0.78 - i * 0.19), 0, Math.PI * 2);
+      c.strokeStyle = '#683422';
+      c.lineWidth = size * 0.45;
+      c.stroke();
+      c.fillStyle = '#ffdf6d';
+      c.fill();
+    }
+    c.restore();
+    return;
+  }
+  c.rotate(Math.PI / 4);
+  c.fillStyle = '#742325';
+  c.fillRect(-size * 1.45, -size * 1.45, 2.9 * size, 2.9 * size);
+  c.fillStyle = '#ffe794';
+  c.fillRect(-size * 0.88, -size * 0.88, 1.76 * size, 1.76 * size);
+  c.restore();
 }
 
 /** The corner of the map around you. Page units across the little window. */
@@ -308,7 +372,7 @@ export class MiniMap {
     this.root.setAttribute('role', 'img');
     this.root.setAttribute('aria-label', 'Map of the ground around you');
   }
-  update(view: View, mine: number[], z: Zone, on: boolean, eyes: number[], now: number): void {
+  update(view: View, mine: number[], z: Zone, on: boolean, eyes: number[], now: number, guide?: Guide): void {
     const show = on && !z.stage && !view.scene;
     if (this.root.hidden === show) this.root.hidden = !show;
     if (!show || now < this.due) return;
@@ -328,10 +392,11 @@ export class MiniMap {
       c.arc(size / 2, size / 2, size / 2, 0, TAU);
       c.clip();
       // The Patchwork is an island in every direction, further than its page goes.
-      c.fillStyle = z.id === 'quilt' ? '#7fb4c4' : 'rgba(29,20,16,.78)';
+      c.fillStyle = z.id === 'quilt' ? '#15434b' : 'rgba(29,20,16,.78)';
       c.fillRect(0, 0, size, size);
       const q = SPAN * sheet.k;
       c.drawImage(sheet.canvas, (x - sheet.l) * sheet.k - q / 2, (y - sheet.t) * sheet.k - q / 2, q, q, 0, 0, size, size);
+      guideMarks(c, guide, (fx, fy) => [size / 2 + (px(fx, fy) - x) * k, size / 2 + (py(fx, fy) - y) * k], size * 0.015);
       this.atlas.marks(c, z, view, view.flags, mine, (fx, fy) => {
         const [mx, my] = [(px(fx, fy) - x) * k, (py(fx, fy) - y) * k];
         // Your own things and people hang on to the rim when they are further off than it reaches.
@@ -346,7 +411,7 @@ export class MiniMap {
 }
 
 /** One place, as big as the page allows, with its marks on. */
-export function drawPlaceMap(atlas: Atlas, id: string, open: number, view: View | null, flags: string[], mine: number[]): HTMLCanvasElement {
+export function drawPlaceMap(atlas: Atlas, id: string, open: number, view: View | null, flags: string[], mine: number[], guide?: Guide): HTMLCanvasElement {
   const z = zoneById(id)!;
   const sheet = atlas.sheet(z, open);
   const { width, height } = sheet.canvas;
@@ -359,15 +424,25 @@ export function drawPlaceMap(atlas: Atlas, id: string, open: number, view: View 
     if (known.length) {
       const [xs, ys] = [known.map((q) => q[0]), known.map((q) => q[1])];
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-      box.part = Math.min(1, Math.max(0.42, (x1 - x0) / width + 0.2, (y1 - y0) / height + 0.2));
-      box.x = Math.max(0, Math.min(width * (1 - box.part), (x0 + x1 - width * box.part) / 2));
-      box.y = Math.max(0, Math.min(height * (1 - box.part), (y0 + y1 - height * box.part) / 2));
+      box.part = Math.min(1, Math.max(0.19, (x1 - x0) / width + 0.1, (y1 - y0) / height + 0.1));
+      // The first square is often in a corner of the room. Centre the discovered part,
+      // letting the canvas clip off-map paper rather than shifting everything to the edge.
+      box.x = (x0 + x1 - width * box.part) / 2;
+      box.y = (y0 + y1 - height * box.part) / 2;
     }
     c.drawImage(sheet.canvas, box.x, box.y, width * box.part, height * box.part, 0, 0, width, height);
     const at = (x: number, y: number): [number, number] => {
       const [sx, sy] = onSheet(x, y);
       return [(sx - box.x) / box.part, (sy - box.y) / box.part];
     };
+    for (const [i, s] of (z.snags ?? []).entries()) {
+      if (flags.includes(snagFlag(s))) continue;
+      const state = view?.snags[i];
+      const point = (state ? remaining(s, state) : s.points).find(q => atlas.walked.has(z, q.x, q.y));
+      if (!point) continue;
+      const [x, y] = at(point.x, point.y);
+      detail(c, 'token_' + s.kind, x - 28, y - 28, 56, 56);
+    }
     for (const l of z.lamps) {
       if (!l.name || !flags.includes(`lamp:${l.id}`)) continue;
       const [x, y] = at(l.x, l.y);
@@ -380,7 +455,10 @@ export function drawPlaceMap(atlas: Atlas, id: string, open: number, view: View 
       c.fillText(l.name, x, y + 56);
     }
     // Over the names: where you are matters more than what it is called.
-    atlas.marks(c, z, view, flags, mine, at, 24);
+    guideMarks(c, guide, at, 9, (x, y) => z.id === 'quilt' || atlas.walked.has(z, x, y));
+    atlas.marks(c, z, view, flags, mine, at, 24, [], true);
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', [z.name, guide?.title, guide?.action].filter(Boolean).join('. '));
   });
   return canvas;
 }

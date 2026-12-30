@@ -6,9 +6,30 @@ import { DIFFICULTY, HERO_IDS, PLAYER, WEAPON_IDS, WEAPONS, derive, levelCost, n
 import { BOSSES } from '../src/sim/enemies/bosses/index.ts';
 import { SCENES, sceneAt, sceneTicks, talkFor, LINES } from '../src/sim/story.ts';
 import { Btn, type BossKind, type Player, type World } from '../src/sim/types.ts';
-import { addPlayer, applyAct, arenaOf, campaignOf, createWorld, give, newCampaign, spotNear, stepWorld, zoneOf } from '../src/sim/world.ts';
+import { addPlayer, applyAct, arenaOf, campaignOf, createWorld, give, joinRing, newCampaign, spotNear, stepWorld, zoneOf } from '../src/sim/world.ts';
 import { ZONES } from '../src/sim/zone.ts';
 import { bossOf, bot, duel, input, party, run, startMove } from './helpers.ts';
+
+test('a distant partner can opt into a sealed fight exactly once without resting', () => {
+  const { w, ps: [a, b] } = party(['zip', 'patch'], 'court');
+  const arena = zoneOf(w).arenas.find(o => o.id === 'baron')!;
+  Object.assign(a!, { x: arena.x, y: arena.y + 360 });
+  b!.hp = 45;
+  b!.flasks = 0;
+  expect(joinRing(w, b!)).toBeNull();
+  run(w, 2);
+  expect(joinRing(w, b!)).toBe(arena);
+  expect(joinRing(w, a!)).toBeNull();
+  const use = () => run(w, 1, p => p === b ? { buttons: Btn.Interact } : {});
+  use();
+  expect(b).toMatchObject({ inArena: true, hp: 45, flasks: 0 });
+  expect(Math.hypot(b!.x - arena.x, b!.y - arena.y)).toBeLessThan(arena.r - 100);
+  expect(joinRing(w, b!)).toBeNull();
+  const safe = b!.iframes;
+  run(w, 2);
+  use();
+  expect(b!.iframes).toBeLessThan(safe);
+});
 
 const seen = (w: World, ticks: number, name: string, brain?: Parameters<typeof run>[2]) => {
   for (let t = 0; t < ticks; t++) {
@@ -393,6 +414,8 @@ describe('the open road', () => {
   const far = (buttons: number) => {
     const { w, ps: [p] } = party(['bobbin']);
     w.enemies = [];
+    // Both runners have a straight stretch down the ribbon, clear of the first ambush.
+    Object.assign(p!, { x: 300, y: 3080 });
     const [y, full] = [p!.y, p!.stamina];
     run(w, 240, () => ({ my: -1, buttons }));
     return { went: y - p!.y, tired: full - p!.stamina };

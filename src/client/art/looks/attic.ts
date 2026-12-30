@@ -1,4 +1,4 @@
-import { disc, fill, ringOf } from '../brush.ts';
+import { disc, fill, ringOf, starAt } from '../brush.ts';
 import { INK, line, type Ctx } from '../ink.ts';
 import { Look, mood, type Mood, type Rnd, type Skin } from './look.ts';
 import { SKINS, planks, turned } from './materials.ts';
@@ -21,9 +21,65 @@ export class AtticLook extends Look {
 
   override dress(c: Ctx): void {
     drawStreets(c);
+    platform(c);
   }
   /** The streets are enough. */
   override mark(): void {}
+}
+
+/** The southern track cuts diagonally across the town. Its platform runs
+ * parallel to the sleepers, with a gap in the carpet at the crossing. */
+function platform(c: Ctx): void {
+  turned(c, 3200, 4400, -Math.PI / 4, () => {
+    const left = -740, top = -776, width = 1450;
+    c.save();
+    c.beginPath();
+    c.roundRect(left, top, width, 1020, 95);
+    c.clip();
+    fill(c, '#412522', left, top, width, 1020);
+    const boards = ['#b47847', '#965b39', '#ab6b43', '#a45f3b', '#b37442'];
+    for (let i = 0; i < 15; i++) {
+      const y = top + i * 70;
+      fill(c, boards[i % boards.length]!, left, y + 3, width, 66);
+      fill(c, '#ffdfa17d', left, y + 4, width, 4);
+      fill(c, '#44141c66', left, y + 64, width, 5);
+      for (let j = 0; j < 7; j++) {
+        const x = left + 18 + ((i * 59 + j * 231) % width);
+        const t = y + 15 + (i * 37 + j * 13) % 41;
+        line(c, [[x, t], [x + 60, t - 4], [x + 135, t + 1]], 2, '#47202043');
+      }
+      const joint = left + 113 + (i * 397 % 1213);
+      fill(c, '#562c22', joint, y, 4, 69);
+      for (const x of [joint - 13, joint + 17, left + 37, 674]) for (const dy of [18, 53]) {
+        disc(c, x, y + dy, 5.8, '#40201c');
+        disc(c, x, y + dy - 1, 3.6, '#f3c376');
+      }
+    }
+    for (const [w, ink] of [[38, '#422226'], [26, '#cc8533'], [9, '#f0d080']] as const) {
+      c.lineWidth = w;
+      c.strokeStyle = ink;
+      c.strokeRect(left + 12, top + 12, width - 24, 996);
+    }
+    for (let i = -4; i <= 4; i++) {
+      const x = i * 151;
+      disc(c, x, top + 70, 26, '#532323');
+      ringOf(c, x, top + 70, 23, 3, '#e9b359');
+      starAt(c, x, top + 70, 17, '#f8d489');
+    }
+    c.restore();
+    c.lineCap = 'butt';
+    for (const [w, ink] of [[346, '#291524'], [332, '#e8ae53'], [314, '#712739'], [295, '#b02a35'], [282, '#812337']] as const) {
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(82, -654);
+      c.lineWidth = w;
+      c.strokeStyle = ink;
+      c.stroke();
+    }
+    c.setLineDash([10, 12]);
+    for (const x of [-129, 129]) line(c, [[x, 0], [x + 82, -654]], 5, '#efbf66');
+    c.setLineDash([]);
+  });
 }
 
 /** The town's streets, between the houses that sim/places/attic.ts puts up. */
