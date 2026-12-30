@@ -139,7 +139,14 @@ async function play(edition: 'server' | 'static' | 'offline', url: string) {
     await page.locator('.veil .hero').nth(1).click();
     await page.waitForSelector('#hud .party .plate:nth-child(2)');
     await page.keyboard.press('Escape');
-    await button('Save and leave').click();
+    // The title appears before its music and ambience have finished loading.
+    // Reloading immediately cancels both downloads on a remote host.
+    const titleTracks = offline ? [] : ['music', 'air'].map(async group => {
+      const ext = edition === 'server' ? 'opus' : 'mp3';
+      const response = await page.waitForResponse(`**/audio/${group}/title.${ext}`);
+      assert.equal(await response.finished(), null, response.url());
+    });
+    await Promise.all([...titleTracks, button('Save and leave').click()]);
     await start.waitFor();
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 120_000 });
     await start.waitFor();
